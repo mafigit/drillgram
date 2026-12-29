@@ -48,15 +48,20 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// A pin pressed: its thread.
   public var onCommentPin: ((String) -> Void)?
   /// While set, the next tap places a comment there (J17), on the card under it where there is one.
-  public var placingComment: ((CGPoint, String?) -> Void)? { didSet { placeTap.isEnabled = placingComment != nil } }
-  private let placeTap = UITapGestureRecognizer()
+  public var placingComment: ((CGPoint, String?) -> Void)?
+  /// A tap on the paper beside the diagram, outside its bounds, where the diagram's own taps are not.
+  private let besideTap = UITapGestureRecognizer()
   private var pinButtons: [String: UIButton] = [:]
 
-  /// A comment placed beside the diagram, where its own taps are not.
-  @objc private func placedBeside(_ tap: UITapGestureRecognizer) {
+  /// The paper beside the diagram: a comment placed there, else what is selected let go, as a tap
+  /// on the paper inside it does.
+  @objc private func tappedBeside(_ tap: UITapGestureRecognizer) {
     let at = tap.location(in: content)
-    guard let placingComment, !content.bounds.contains(at) else { return }
-    placingComment(inScene(at), nil)
+    guard !content.bounds.contains(at) else { return }
+    if let placingComment { placingComment(inScene(at), nil); return }
+    onTap?()
+    // Not `select(nil)`: that is UIResponder's Select of the edit menu.
+    take(nil, adding: false)
   }
 
   private func makePins() {
@@ -254,10 +259,10 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     theme = .canvas(dark: traitCollection.userInterfaceStyle == .dark)
     backgroundColor = UIColor(cgColor: theme.paper)
     scroll.delegate = self
-    // Placing a comment, a tap beside the diagram too: the diagram's own taps are on it alone.
-    placeTap.addTarget(self, action: #selector(placedBeside))
-    placeTap.isEnabled = false
-    scroll.addGestureRecognizer(placeTap)
+    // The diagram's own taps are on it alone.
+    besideTap.addTarget(self, action: #selector(tappedBeside))
+    besideTap.delegate = self
+    scroll.addGestureRecognizer(besideTap)
     scroll.backgroundColor = backgroundColor
     scroll.minimumZoomScale = 0.05
     scroll.maximumZoomScale = 4
@@ -1439,6 +1444,7 @@ extension CanvasView {
   }
 
   public func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    if recognizer === besideTap { return !content.bounds.contains(touch.location(in: content)) }
     finger = touch.type == .direct
     if recognizer === movingRecognizer {
       downAt = touch.location(in: content)

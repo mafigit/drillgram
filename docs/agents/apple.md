@@ -121,6 +121,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   zoom steps in equal factors about one point. The selection is on layers of its own over the
   tiles (a ring, dots flowing on its lines), so a tap redraws no tile. Reduce Motion: a crossfade,
   a ring that only fades, dots that stand. Tiles show without a fade of their own.
+  The paper beside the diagram, outside its bounds, is the scroll view's: a tap there lets the
+  selection go as one on the paper inside does (`CanvasView.besideTap`); a pinch and a pan there are the scroll view's own.
 - Focus on one object (J22): each change of the cards selected goes to the session (`select`) and
   the core says what fades and which lines flow (`session_look`'s `focus`, `Session.focus`), off
   the main thread. Veils of paper over the tiles, under the rings: a card at 0.55, a line at 0.35,

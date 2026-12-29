@@ -1072,6 +1072,12 @@ export interface CoreSessions extends CanvasSessions {
    */
   iconsOffered(handle: number, box: string, asked?: IconsAsked): IconsOffered | IconsWanted | null | { refused: string } | { unported: string }
   /**
+   * What "Import icons…" says and allows (J183, #104; apps/web session/iconImport.ts, `workspaceIconImport`), the
+   * icons going into the workspace: what came of the files, the set in the fields, what is wrong with it, and
+   * what the tool `import_icons` takes once it can come in.
+   */
+  iconImport(handle: number, asked?: IconImportAsked): IconImportOffered | { refused: string } | { unported: string }
+  /**
    * What the key asks where an entry's meaning is written (J92; apps/web session/keyMenu.ts, `keyMenu`): what C4
    * means by a kind, `about` by the ids `read_diagram` gives the key's entries, and what it `asks` for any other.
    * The same for every view and workspace.
@@ -1193,6 +1199,41 @@ export interface IconsOffered {
   /** Said where not all are shown. */
   more?: string
   words: { title: string; search: string; hint: string; sets: string; import: string; loading: string; none: string; remove: { workspace: string; browser: string; space: string }; licences: string }
+}
+
+/** The fields of "Import icons…"; `prefix` is made of the name until it is typed (`prefixTyped`). */
+export interface IconSetFields {
+  name: string
+  prefix: string
+  prefixTyped: boolean
+  licence: string
+  author: string
+}
+
+export interface IconImportAsked {
+  /** The files chosen, SVG or one Iconify set: each its name and its text. */
+  files?: readonly { name: string; text: string }[]
+  /** The fields as they stand; without them empty. */
+  form?: IconSetFields
+  /** The files were chosen just now: what a set says of itself fills the fields. */
+  chosen?: boolean
+}
+
+export interface IconImportOffered {
+  /** What the fields show now. */
+  form: IconSetFields
+  /** What came of the files, in a sentence; none before any is chosen. */
+  ready?: string
+  skipped: { name: string; reason: string }[]
+  licences: string[]
+  /** What is wrong with the set, once the fields are filled. */
+  problem?: string
+  /** What `import_icons` takes, once it can. */
+  take?: { set: { prefix: string; name: string; licence: string; author?: string }; icons?: { name: string; svg: string }[]; iconify?: string }
+  /** The tab of the icon picker that shows the set then. */
+  tab?: string
+  /** What stands between backticks is code. */
+  words: { title: string; about: string; files: string; reading: string; skipped: string; name: string; prefix: string; licence: string; licences: string; author: string; authorHint: string; cleaned: string; cancel: string; import: string }
 }
 
 /** What "Notation" offers on a view: any shapes or as around it, C4, then a language's in a group, unfolded where it is `used`. */
@@ -1584,6 +1625,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       shapesFound: (handle, query, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'shapesFound', query })),
       kindsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'kinds', box })),
       iconsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'icons', box })),
+      iconImport: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'importIcons' })),
       keyAsked: (handle) => answered(ask(core.session_editor, { handle, do: 'key' })),
       comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),

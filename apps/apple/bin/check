@@ -5,14 +5,16 @@
 #
 #   bin/check                       all of it, the journeys all: once per patch
 #   bin/check MoveJourney ...       all but the journeys, of those the ones named (a class, or
-#                                   `Class/testName`): while working on what they touch
+#                                   `Class/testName`): while working on what they touch; where two
+#                                   simulators fit, on both systems
 #   bin/check build                 GitHub's Macs: all but the journeys, the app built for them
 #   bin/check share K/N             GitHub's Macs: share K of N of the journeys (bin/shares), on what
 #                                   `build` built
 #
 # One heavy step at a time, each with 4 jobs, and none under 40% free memory (docs/agents/apple.md):
 # the rule of the owner's Mac. GitHub's (CI) have a few gigabytes and run nothing else beside. All the
-# journeys are played on two simulators side by side where the Mac has room for them.
+# journeys are played on two simulators side by side where the Mac has room for them, the second on
+# iOS 26 as GitHub's Macs have it.
 set -eu
 cd "$(dirname "$0")/.."
 export CARGO_BUILD_JOBS=4
@@ -31,17 +33,39 @@ ipad() {
   xcrun simctl list devices available -j | python3 -c 'import json, sys; print(next(d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"].startswith("iPad")))'
 }
 
-# A second one beside it, of the same type and system: "Drillgram two", made where it is missing.
+# The second one: on the newest iOS 26 installed, what GitHub's Macs play, "Drillgram iOS 26" of their
+# iPad's type (iPad Pro 13-inch (M5)), made where it is missing; without an iOS 26, "Drillgram two"
+# beside the first, of its type and system.
 second() {
-  # shellcheck disable=SC2046 # its id, or a type and a system to make it of
-  set -- $(xcrun simctl list devices available -j | python3 -c '
-import json, sys
-for system, devices in json.load(sys.stdin)["devices"].items():
-    first = next((d for d in devices if d["udid"] == sys.argv[1]), None)
-    if first:
-        two = [d["udid"] for d in devices if d["name"] == "Drillgram two" and d["deviceTypeIdentifier"] == first["deviceTypeIdentifier"]]
-        print(two[0] if two else first["deviceTypeIdentifier"] + " " + system)' "$1")
-  if [ $# -eq 1 ]; then echo "$1"; else xcrun simctl create "Drillgram two" "$1" "$2"; fi
+  # shellcheck disable=SC2046 # its id, or a name, a type and a system to make it of
+  set -- $(python3 -c '
+import json, subprocess, sys
+def simctl(what): return json.loads(subprocess.check_output(["xcrun", "simctl", "list", what, "available", "-j"] if what == "devices" else ["xcrun", "simctl", "list", what, "-j"]))
+devices, runtimes, types = simctl("devices")["devices"], simctl("runtimes")["runtimes"], simctl("devicetypes")["devicetypes"]
+first = next(((system, d) for system, ds in devices.items() for d in ds if d["udid"] == sys.argv[1]))
+ios26 = [r for r in runtimes if r.get("isAvailable") and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-26-")]
+if ios26:
+    runtime = max(ios26, key=lambda r: [int(part) for part in r["version"].split(".")])["identifier"]
+    kind = next((t["identifier"] for t in types if t["name"] == "iPad Pro 13-inch (M5)"), first[1]["deviceTypeIdentifier"])
+    name = "Drillgram iOS 26"
+else:
+    runtime, kind, name = first[0], first[1]["deviceTypeIdentifier"], "Drillgram two"
+there = [d["udid"] for d in devices.get(runtime, []) if d["name"] == name and d["deviceTypeIdentifier"] == kind]
+print(there[0] if there else name.replace(" ", "_") + " " + kind + " " + runtime)' "$1")
+  [ $# -eq 1 ] && { echo "$1"; return; }
+  made=$(xcrun simctl create "$(echo "$1" | tr _ ' ')" "$2" "$3")
+  # Booted once and shut down before the journeys: an app installed on its first boot was refused
+  # ("Failed to set metadata", iOS 26.5, 2026-12-29).
+  xcrun simctl boot "$made" && xcrun simctl bootstatus "$made" >/dev/null && xcrun simctl shutdown "$made"
+  echo "$made"
+}
+
+# The system a simulator runs, as Xcode names it: "iOS 26.5".
+system() {
+  xcrun simctl list devices -j | python3 -c '
+import json, subprocess, sys
+runtimes = {r["identifier"]: r["name"] for r in json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "-j"]))["runtimes"]}
+print(next(runtimes.get(system, system) for system, ds in json.load(sys.stdin)["devices"].items() for d in ds if d["udid"] == sys.argv[1]))' "$1"
 }
 
 # Boots a simulator. One whose appearance was never set (new or erased) ignores XCUIDevice's changes
@@ -136,15 +160,27 @@ enough_memory "the journeys"
 xcrun simctl shutdown all >/dev/null 2>&1 || true
 ipad=$(ipad)
 # Two simulators take about 20% of the owner's 48 GB: less than 60% free, or fewer cores, one plays all.
-if [ $# -eq 0 ] && [ "$(free_memory)" -ge 60 ] && [ "$(sysctl -n hw.ncpu)" -ge 12 ]; then
+if [ "$(free_memory)" -ge 60 ] && [ "$(sysctl -n hw.ncpu)" -ge 12 ]; then
   second=$(second "$ipad")
   boot "$ipad"
   boot "$second"
-  # shellcheck disable=SC2046 # one argument a class
-  (play "$ipad" build/journeys-1-2.xcresult $(bin/shares 1/2)) &
+  if [ $# -gt 0 ]; then
+    # The ones named on both systems.
+    first_half="$*" second_half="$*"
+    echo "apps/apple: the journeys named on $(system "$ipad") and on $(system "$second")"
+  else
+    # The halves change places from one commit to the next, by the count of commits: each journey is
+    # played on each system every other commit, and a commit played again plays the same.
+    turn=$(( $(git rev-list --count HEAD 2>/dev/null || echo 0) % 2 + 1 ))
+    other=$(( 3 - turn ))
+    first_half=$(bin/shares "$turn/2" | tr '\n' ' ') second_half=$(bin/shares "$other/2" | tr '\n' ' ')
+    echo "apps/apple: share $turn/2 of the journeys on $(system "$ipad"), share $other/2 on $(system "$second")"
+  fi
+  # shellcheck disable=SC2086 # one argument a class
+  (play "$ipad" build/journeys-1-2.xcresult $first_half) &
   one=$!
-  # shellcheck disable=SC2046
-  (play "$second" build/journeys-2-2.xcresult $(bin/shares 2/2)) &
+  # shellcheck disable=SC2086
+  (play "$second" build/journeys-2-2.xcresult $second_half) &
   two=$!
   trap 'kill $one $two 2>/dev/null || true; xcrun simctl shutdown all >/dev/null 2>&1 || true' EXIT
   while kill -0 $one 2>/dev/null || kill -0 $two 2>/dev/null; do

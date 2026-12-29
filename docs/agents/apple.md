@@ -27,8 +27,14 @@ target after the other, and stop before a step when `memory_pressure` gives 40% 
 All the journeys are played on two simulators side by side (`bin/shares 1/2` and `2/2`) where 60%
 is free and the Mac has 12 cores, else on one: 23 minutes in place of 38 on the owner's Mac, never
 under 54% free (2026-12-29, Docker off: its virtual machine held 17 GB, and with it the two came to
-38%). While both play, the check looks every 3 seconds and stops at 40%. The second simulator is
-"Drillgram two", made by the check where it is missing. The check shuts every simulator down before
+38%). While both play, the check looks every 3 seconds and stops at 40%. The second simulator runs
+the newest iOS 26 installed, as GitHub's Macs do (Xcode 26 there, iOS 27 here; what differs between
+the two systems is not seen otherwise before a push): "Drillgram iOS 26", an "iPad Pro 13-inch (M5)",
+GitHub's iPad, made by the check where it is missing; without an iOS 26, "Drillgram two" of the
+first's type and system. The halves change places by the count of commits (`git rev-list --count`),
+so every journey plays on each system every other commit and a commit played again plays the same;
+a line says which half ran on which system. Journeys named (`bin/check MoveJourney …`) play on both
+systems where two fit. The check shuts every simulator down before
 the journeys and when it ends, failed or not. By hand, keep to one: nothing heavy beside another,
 one simulator, shut down after use.
 

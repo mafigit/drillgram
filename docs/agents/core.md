@@ -1804,6 +1804,20 @@ for every session: a search took 4.9 ms with the list in each call and 0.5 ms wi
 names of a library's icons go across with each call (2,000 names: 1.2 ms), a picture only when a
 card takes it.
 
+**Widths first, then the change** (one rule for every tool). A text with a sign no font of the core
+has (`→`, `≤`, Greek) is as wide as the client says, and the core asks (`{needs}`). A tool has one
+way to the history to change it, `Session::changing`: while a width is lacking (`text::measure`
+notes it for the call under way) it gives none, so the tool ends there and the client is asked. A
+tool that ends without an answer for any other reason (`{wants}`, `{unported}`, an error) after a
+change leaves nothing behind either: `tool_json` keeps the session as it was (`lesson::Before`,
+the history copied before the first change alone) and puts it back. Until 2026-12-29 each tool
+had to keep the order itself, and `add_box` and `edit_box` with such a description made the
+change and then answered an error. The tests missed it because the reference ran first and had
+the core measure the same cards, so the widths were kept when the core's tool ran:
+`sessionWorld.ts` now forgets them before each call and holds the session unchanged whenever it is
+asked for one and whenever no answer comes. `session.widths.spec.ts` calls every tool that takes a
+text with such signs; a tool in neither of its lists fails it.
+
 Ported in slice 4a (`bring.rs`): `load_example`, `gather_workspaces` and `update_from_sources`,
 and the history's words for what a gather added, changed and deleted.
 

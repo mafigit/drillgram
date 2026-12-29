@@ -430,7 +430,7 @@ fn add_comment(session: &mut Session, args: Option<&Value>, given: &Given) -> An
         ("author", Some(json!(AGENT))),
         ("text", args.get("text").cloned()),
     ]);
-    session.history.comment(&started, given.at);
+    session.changing()?.comment(&started, given.at);
     Ok(event(vec![
         ("id", Some(json!(thread_id))),
         ("view", Some(json!(opened.view_id))),
@@ -450,7 +450,7 @@ fn reply_to_comment(session: &mut Session, args: Option<&Value>, given: &Given) 
         "author": AGENT,
         "text": args["text"],
     });
-    session.history.comment(&replied, given.at);
+    session.changing()?.comment(&replied, given.at);
     Ok(json!({ "changed": true }))
 }
 
@@ -467,7 +467,7 @@ fn resolve_comment(session: &mut Session, args: Option<&Value>, at: &str) -> Ans
     } else {
         json!({ "type": "reopened", "thread": found["id"] })
     };
-    session.history.comment(&change, at);
+    session.changing()?.comment(&change, at);
     Ok(json!({ "changed": true }))
 }
 

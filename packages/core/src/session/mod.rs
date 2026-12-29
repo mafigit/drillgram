@@ -253,8 +253,7 @@ pub struct Session {
     /// The message or the state change the hand has (`item_drag.rs`).
     item: Option<item_drag::Dragged>,
     pub(crate) lesson: lesson::Lesson,
-    /// The session as it was before the tool that runs, for one that changes it before it has all
-    /// it needs; put back where it is to be asked again.
+    /// The session as it was before the tool that runs, put back where the tool gives no answer.
     pub(crate) before: Option<Box<lesson::Before>>,
     /// What the client is to keep and show of the courses, for the answer of the tool that ran.
     pub(crate) told: Option<Value>,
@@ -375,13 +374,29 @@ impl Session {
             return refused(problem);
         }
         let by = (!self.person).then_some(AGENT);
-        Ok(self.history.record(event, at, by, None)?)
+        Ok(self.changing()?.record(event, at, by, None)?)
+    }
+
+    /// The history, to change it: **the one way a tool has to it**. While the width of a text is
+    /// lacking nothing is changed (`Unported`, which nobody sees: the client is asked for the width
+    /// first). The history as it was is kept before the first change of a tool, so that one that ends
+    /// without an answer all the same leaves nothing behind (`tool_json`).
+    pub(crate) fn changing(&mut self) -> crate::event::Applied<&mut History> {
+        if crate::text::measure::lacking() {
+            return Err(NotApplied::Unported(
+                "a change made of a text whose width is not known yet".into(),
+            ));
+        }
+        if let Some(before) = &mut self.before {
+            before.hold(&self.history);
+        }
+        Ok(&mut self.history)
     }
 
     /// `travel`: to a place in the history, and to the view of the change undone or applied.
     fn travel(&mut self, position: f64) -> Result<(), Fault> {
         let from = self.history.cursor();
-        self.history.go_to(position);
+        self.changing()?.go_to(position);
         let open = self.opened()?.view_id;
         if let Some(target) = self.view_after_travel(from, &open)? {
             self.view = target;
@@ -1058,15 +1073,8 @@ pub fn tool_json(input: &str) -> String {
         client: &asked.client,
     };
     with(handle, |session| {
-        let place = |session: &Session| {
-            (
-                session.history.cursor(),
-                session.history.log().len(),
-                session.view.clone(),
-            )
-        };
-        let before = place(session);
         session.told = None;
+        session.before = Some(Box::new(lesson::Before::of(session)));
         let ran = crate::text::ask::measured(&asked.widths, asked.forget, |measure| {
             run_tool(
                 session,
@@ -1093,20 +1101,11 @@ pub fn tool_json(input: &str) -> String {
         };
         match ran {
             Err(why) => error(why),
-            Ok((_, needs)) if !needs.is_empty() => {
-                // A tool that changes the session measures first: asked again, it must not
-                // change it twice.
-                if place(session) != before {
-                    return error("a tool changed the session before it had the widths it needs");
-                }
-                crate::text::ask::needs_json(needs)
-            }
+            // Asked again, it does what it does once: the session is as it was.
+            Ok((_, needs)) if !needs.is_empty() => crate::text::ask::needs_json(needs),
             Ok((Ok(answer), _)) => said("answer", answer),
             Ok((Err(Fault::Refused(words)), _)) => said("refused", json!(words)),
             Ok((Err(Fault::Unported(why)), _)) => json!({ "unported": why }).to_string(),
-            Ok((Err(Fault::Wants(_)), _)) if place(session) != before => {
-                error("a tool changed the session before it had what it wants of the client")
-            }
             Ok((Err(Fault::Wants(wants)), _)) => json!({ "wants": wants }).to_string(),
         }
     })

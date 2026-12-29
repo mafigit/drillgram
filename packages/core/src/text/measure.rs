@@ -1,6 +1,6 @@
 //! The width of a text in a role: the embedded runs shaped, the client's runs as it measured them.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -57,6 +57,22 @@ impl ClientWidths {
     }
 }
 
+thread_local! {
+    /// Whether the measuring under way (`ask::measured`) lacks the width of a run.
+    static LACKING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the measuring under way lacks a width: what is made of what it said is not to be done, the
+/// client is asked first (`Session::changing`).
+pub(crate) fn lacking() -> bool {
+    LACKING.get()
+}
+
+/// A measuring begins, or is done.
+pub(super) fn lacks_none() {
+    LACKING.set(false);
+}
+
 /// Measures with the embedded fonts and the client's widths, and notes the runs it lacks.
 pub struct Measure<'c> {
     client: &'c ClientWidths,
@@ -109,6 +125,7 @@ impl<'c> Measure<'c> {
     /// more in each round: a line of 20 ideographs took 20 (#119).
     fn lacks(&self, role: Role, run: &str) -> Option<f64> {
         (self.needs.borrow_mut()).insert((role, run.to_string()));
+        LACKING.set(true);
         run.graphemes(true)
             .map(|cluster| self.client.get(role, cluster))
             .sum()

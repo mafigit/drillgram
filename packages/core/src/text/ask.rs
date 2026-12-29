@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 use super::card::{CardText, card_fits, card_room};
 use super::itemise::{Source, blanks, runs};
-use super::measure::{ClientWidths, Measure};
+use super::measure::{ClientWidths, Measure, lacks_none};
 use super::roles::{Family, Role};
 use super::wrap::{truncate, wrap};
 use crate::from_text::from_text;
@@ -150,7 +150,9 @@ fn with_widths(
             kept.give(role, run, *width);
         }
         let measure = Measure::new(&kept);
+        lacks_none();
         run(&measure);
+        lacks_none();
         Ok(measure.needs())
     })
 }

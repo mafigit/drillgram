@@ -10,8 +10,8 @@
 //! (`tutorials` beside `answer` or `refused`).
 //!
 //! A tool changes the workspace, then checks its step, and the key a check reads may need widths of
-//! the client: `Before` keeps the session as it was, and `tool_json` puts it back where a tool is to
-//! be asked again, or met what the core does not follow.
+//! the client: `Before` keeps the session as it was, for these tools as for all, and `tool_json` puts
+//! it back where a tool is to be asked again, or met what the core does not follow.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -76,7 +76,7 @@ pub(crate) struct Lesson {
     visited: bool,
 }
 
-/// The session as it was before a tool of the tutorials ran: the history only once it changed.
+/// The session as it was before a tool ran: the history only once it changed.
 #[derive(Clone, Debug)]
 pub(crate) struct Before {
     view: String,
@@ -85,6 +85,19 @@ pub(crate) struct Before {
 }
 
 impl Before {
+    pub(crate) fn of(session: &Session) -> Before {
+        Before {
+            view: session.view.clone(),
+            lesson: session.lesson.clone(),
+            history: None,
+        }
+    }
+
+    /// The history as it was, kept before the first change of the call.
+    pub(crate) fn hold(&mut self, history: &History) {
+        self.history.get_or_insert_with(|| history.clone());
+    }
+
     /// Puts the session back.
     pub(crate) fn restore(self, session: &mut Session) {
         session.view = self.view;
@@ -308,11 +321,6 @@ fn run_tutorial_tool(
     if tool == "list_tutorials" {
         return Ok(list(&courses, tutorials));
     }
-    session.before = Some(Box::new(Before {
-        view: session.view.clone(),
-        lesson: session.lesson.clone(),
-        history: None,
-    }));
     let mut run = Run::begin(session, given.at, measure, courses, tutorials)?;
     let answer = match tool {
         "start_tutorial" => run.start(args.get("tutorial_id").and_then(Value::as_str)),
@@ -533,25 +541,16 @@ impl<'a> Run<'a> {
         self.bookmark = Some(kept);
     }
 
-    /// The history as it was, kept before the first change of the call.
-    fn hold(&mut self) {
-        if let Some(before) = &mut self.session.before
-            && before.history.is_none()
-        {
-            before.history = Some(self.session.history.clone());
-        }
-    }
-
     /// `store.dispatch`: a change of the lesson's own, as the learner's.
     fn dispatch(&mut self, event: &Value) -> Applied<()> {
-        self.hold();
-        self.session.history.record(event, self.at, None, None)?;
+        self.session
+            .changing()?
+            .record(event, self.at, None, None)?;
         Ok(())
     }
 
     /// `tab.commit`: a change as the agent's.
     fn commit(&mut self, event: &Value) -> Result<(), Fault> {
-        self.hold();
         self.session.commit(event, self.at)?;
         self.arrive()
     }

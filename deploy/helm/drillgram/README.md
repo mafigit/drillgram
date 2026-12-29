@@ -271,10 +271,6 @@ not wait for a server that never takes it, and every other change is kept.
 
 ## Agents and shared sessions
 
-An agent with an access token (**Account**, **Access tokens**) reads the diagrams of its person with no tab open. The
-server does that work itself: it needs about 0.25 GB of memory more from the first such call on, and up to 256 MB for each of
-the two calls that run at a time. If you set a memory limit in `resources`, leave 1Gi for it, on top of what git needs.
-
 Both need WebSockets that stay open for a long time: a tab that shares its workspace with an
 agent keeps one for up to an hour, and so does every browser of a shared session. Drillgram
 pings each one every 25 seconds, so a proxy sees traffic on a quiet connection.
@@ -296,6 +292,10 @@ talk through Drillgram after 3 seconds, encrypted. Set `stunUrl` to a STUN serve
 or a public one such as `stun:stun.cloudflare.com:3478`) so browsers on different networks
 connect directly. The browsers then ask it for their public address: it learns that address
 and nothing of the session.
+
+An agent with an access token (**Account**, **Access tokens**) reads the diagrams of its person with no tab open. The
+server does that work itself: it needs about 0.15 GB of memory more from the first such call on, and up to 256 MB for each of
+the two calls that run at a time. If you set a memory limit in `resources`, leave 1Gi for it, on top of what git needs.
 
 The chart runs one replica, on purpose: the tabs that share with an agent and the rooms of
 shared sessions live in the memory of the Drillgram process. A second replica would not know

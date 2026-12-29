@@ -420,7 +420,7 @@ font for, a very large workspace), it says, and a shared tab can.
 
 A proxy that signs people in must let `/mcp` through to the server with its `Authorization` header as it came.
 
-The first call after a start takes some 3 seconds longer, and the server needs about 0.25 GB of memory more from then on. A
+The first call after a start takes some 3 seconds longer, and the server needs about 0.15 GB of memory more from then on. A
 call may take 256 MB on top, two at a time.
 
 ##### Behind a proxy that signs people in (an MCP portal)

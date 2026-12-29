@@ -49,6 +49,11 @@ const SCRIPTS: Record<string, () => Promise<{ said: Said[]; calls: readonly Next
       { name: 'import_icons', args: { set: { prefix: 'mine', name: words('Mine'), licence: words('MIT') }, icons: [{ name: 'a', svg: '<svg viewBox="0 0 9 9"><path d="M0 0h1"/></svg>' }] } },
     ])
   },
+  // Until 2026-12-29 a box with one of these in its name or description was not saved: `{unported}`.
+  scripts: async () => run([...shop], ['Paid ✓ 😀', '订单服务，数据库。', 'データベース「注文」', '데이터베이스 결제를', 'ระบบชำระเงินออนไลน์', 'ការបញ្ជាទិញ ລະບົບ ဝန်ဆောင်မှု', 'Daten\u00adbank\u2003x'].flatMap((signs, i) => [
+    { name: 'add_box', args: { name: signs, description: `${signs} `.repeat(12).trim(), at: { x: 300 * i, y: 900 } } },
+    { name: 'edit_box', args: { box_id: ids()[0], name: signs, description: `Sells ${signs}` } },
+  ])),
   views: async () => {
     const [s, b] = ids() as [string, string]
     return run([...shop, { type: 'connected', view: 'landscape', from: b, to: s } as WorkspaceEvent], [

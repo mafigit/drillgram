@@ -632,25 +632,27 @@ fn signs_and_notes_keep_their_size_and_what_the_core_does_not_lay_out_says_so() 
             "{text}: {said:?}"
         );
     }
-    // Where the browsers break a line otherwise than at blanks and hyphens: between ideographs,
-    // around emoji, by a dictionary (Thai), at a soft hyphen (which then shows), at a space of a
-    // width of its own.
-    for odd in [
+}
+
+/// Ideographs, Hangul, emoji, Thai, a soft hyphen and a space of a width of its own: the card has a
+/// height, though the browsers break some of them by a dictionary the core has not (how far off it is
+/// then: js/__tests__/cardSigns.spec.ts).
+#[test]
+fn a_card_of_any_script_has_a_height() {
+    for signs in [
         "東京",
         "서울",
         "Shop \u{1f6d2}",
+        "✓ paid",
         "ภาษาไทย",
         "soft\u{ad}ware",
         "a\u{2003}b",
     ] {
-        assert!(
-            room(&card(odd, "container", Some("x"))).is_err(),
-            "a name {odd:?}"
-        );
-        assert!(
-            room(&card("Shop", "container", Some(odd))).is_err(),
-            "a text {odd:?}"
-        );
+        let long = [signs; 40].join(" ");
+        let height =
+            |name: &str, text: &str| room(&card(name, "container", Some(text))).unwrap().height;
+        assert!(height("Shop", &long) > height("Shop", signs), "{signs:?}");
+        assert!(height(signs, "x") >= 120.0, "a name {signs:?}");
     }
 }
 

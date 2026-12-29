@@ -19,4 +19,6 @@ image=${2:-drillgram:helm-test}
 previous=${PREVIOUS_CHART:-https://github.com/mafigit/drillgram/releases/latest/download/drillgram.tgz}
 export CHART=$chart IMAGE_REPOSITORY=${image%:*} IMAGE_TAG=${image##*:} PREVIOUS_CHART=$previous
 # One test after the other: the releases pull PostgreSQL and start the app on a small cluster.
-exec chainsaw test --test-dir deploy/helm/tests --parallel 1
+# A namespace with the app in it takes about 32 s to go, as its pod serves on for 5 s: more than
+# the 30 s a test has for it.
+exec chainsaw test --test-dir deploy/helm/tests --parallel 1 --cleanup-timeout 2m

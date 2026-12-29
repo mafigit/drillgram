@@ -120,6 +120,10 @@ that is done; the old pod serves until then. Workspaces, their history and view 
 (`/join/…`) stay as they were, and so do the addresses of workspaces (`/w/…`). Shared sessions
 and agents that were connected end, as with any restart.
 
+On Kubernetes 1.30 or later no request is refused while the pods change: the old pod serves on for 5 s after it
+is told to end, until the Service sends it nothing more, then finishes the requests still open. On an earlier version, and
+at the upgrade from a chart before this one, requests may fail for a fraction of a second.
+
 You can go from any version to any later one directly. To keep the values you set before, give the same
 `-f` and `--set` again, or `--reset-then-reuse-values`. `--reuse-values` works too, but keeps the defaults of the
 version before where they have changed since, such as the annotations of the Ingress.

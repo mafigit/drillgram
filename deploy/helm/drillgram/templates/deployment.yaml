@@ -94,6 +94,16 @@ spec:
             tcpSocket:
               port: http
             initialDelaySeconds: 15
+          {{- /* The app ends its open requests by itself, in up to 10 s, but takes no new one, and the cluster
+          still sends some to it for a moment: it hears of its end after that. The two and what is left over fit
+          into the 30 s a pod has. Kubernetes knows `sleep` without a gate from 1.30 on (the image has no shell
+          for another way), and one before refuses it. */}}
+          {{- if semverCompare ">=1.30-0" .Capabilities.KubeVersion.Version }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

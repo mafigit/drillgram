@@ -109,10 +109,17 @@ git (J199; `git.authorEmail`, `git.privateAddresses`), with an `emptyDir` for th
 container's root is read only; `networkPolicy.enabled` adds a NetworkPolicy, off by default. Memory for a sync,
 and how the secret is changed: the chart's README.
 
+On its end (SIGTERM) the server closes its listener at once and finishes the requests that are open, for up to 10 s.
+The cluster takes the ending pod out of the Service at the same moment but not in the same instant: for 0.1 to 0.2 s new
+connections still went to it and were refused, and one sent as the pod was gone hung until its client gave up (the node
+goes on sending its packets to the address of the dead pod, and those of a later connection from the same port). So on Kubernetes 1.30 or later the chart lets the pod serve on for 5 s
+first (`lifecycle.preStop.sleep`; the image has no shell for a command, and earlier clusters refuse the setting).
+It is not a value: 5 s and the 10 s fit into the pod's 30 s, and nobody has a reason to change it.
+
 The chart's tests are [Chainsaw](https://kyverno.github.io/chainsaw) tests in
 `deploy/helm/tests`, a folder each, each in a namespace of its own: `rendering` (lint, the
 settings the chart refuses, an HTTPS setup the cluster takes, the Ingress's timeouts, one
-replica, `stunUrl`, `nameOverride` and `service.port`, the backup Job before an upgrade, the settings for git, the
+replica, `stunUrl`, `nameOverride` and `service.port`, how an ending pod serves on, the backup Job before an upgrade, the settings for git, the
 NetworkPolicy), `bundled` (the admin signs in; the app's files, `/sw.js` asked for anew
 each time and no app page for a missing `/assets/` file; a WebSocket to the agent's socket and
 to a room; `/mcp` refuses who has no token (`app-check.sh`); a workspace survives a restart of
@@ -123,6 +130,7 @@ and an invite link; after the upgrade to this chart and image the workspace, its
 links are there and open it for somebody new (`kept.sh`), and the backup the upgrade took
 restores into a database of its own (`backups.sh`); a second upgrade keeps `backup.keep` dumps; then a workspace is kept in a git repository on a host
 in the cluster, and still is after an upgrade that changes the secret (`git-host.sh`)).
+`rolling` replaces the pod three times while a pod in the cluster asks the Service without a pause: every request is answered.
 `upgrade` needs the network, and a release to start from (`PREVIOUS_CHART`, default the latest
 one). The Helm workflow runs on a pull
 request that changes the chart, the image's build, the server or the web app. `bin/helm-check [chart] [image]` runs them against the cluster kubectl points at,

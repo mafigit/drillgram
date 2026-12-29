@@ -966,6 +966,13 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// Where a frame of the scene is on this view now.
   private func onScreen(_ frame: CGRect) -> CGRect { content.convert(content.local(frame), to: self) }
 
+  /// What the canvas shows, for the core to put a new card in sight (`Session.addBox`): where the
+  /// diagram's origin lies on it, the zoom, and its size, in points.
+  public var seen: (camera: Session.Camera, canvas: CGSize) {
+    let origin = onScreen(.zero).origin
+    return (Session.Camera(x: Double(origin.x), y: Double(origin.y), zoom: Double(scroll.zoomScale)), bounds.size)
+  }
+
   /// The ring around the selected card and the flowing dots on its lines, or the selected line
   /// drawn over in the accent, over the tiles.
   private func mark(_ hit: Scene.Hit?, motion: Motion?) {

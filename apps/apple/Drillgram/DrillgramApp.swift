@@ -345,6 +345,7 @@ struct WorkspaceScreen: View {
   @State private var deleting: Deleting?
   /// The title of Delete, the core's.
   @State private var deleteTitleSaid: String?
+  @State private var canvasLink = CanvasLink()
   /// Counts the answers to changes, refused or not: the inspector's fields say the workspace again.
   @State private var answers = 0
   /// The inspector put away on the phone, until another selection.
@@ -933,7 +934,7 @@ struct WorkspaceScreen: View {
       pins: commentPins, commentPin: { threadShown = ThreadShown(id: $0) },
       badges: badges.map { CanvasView.DecisionBadge(box: $0.box, says: $0.says, about: $0.about) }, badge: { decisionsAsk = DecisionsAsk(about: $0) },
       placingComment: commenting ? { at, card in commenting = false; commentDraft = CommentDraft(at: at, card: card) } : nil,
-      keysBack: keysBack) { open($0) }
+      keysBack: keysBack, link: canvasLink) { open($0) }
   }
 
   /// Drawing a line from `from`: what to do, a card found instead, or cancel.
@@ -2353,12 +2354,19 @@ struct WorkspaceScreen: View {
   /// where notes were hidden, as the web's toolbar adds one.
   private func addNote() {
     if shown?.lens.notesHidden == true, let lens = shown?.lens { var shownNotes = lens; shownNotes.notesHidden = false; look(shownNotes) }
-    // A note is its text alone, named by its first line (the core's `note_title`).
-    change("add_box", ["name": "Sticky note", "kind": "box", "shape": "stickyNote", "description": "Sticky note"]) { answer in
-      if let id = (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["id"] as? String {
-        revealing = id
-        naming = id
-      }
+    // A note is its text alone, named by its first line (the core's `note_title`), put where the
+    // canvas shows it, beside the card selected (`Session.addBox`, J124); brought into sight only
+    // where the core puts it out of sight.
+    guard let session, editing, let details = try? JSONSerialization.data(withJSONObject: ["shape": "stickyNote", "description": "Sticky note"]) else { return }
+    guard let seen = canvasLink.view?.seen else {
+      failed = "The note was not added: no diagram is shown to put it on."
+      return
+    }
+    ask(failing: { said($0) }, keep: true) {
+      let added = try await session.addBox(kind: "box", name: "Sticky note", details: details, camera: seen.camera, canvas: seen.canvas)
+      // In sight it is selected where it is; out of sight the view goes to it (`reveal` zooms to read).
+      if let box = added.box { await MainActor.run { if added.unseen { revealing = box } else { selected = .card(box) }; naming = box } }
+      return (session, added.shown, nil)
     }
   }
 
@@ -3434,6 +3442,11 @@ struct SearchPanel: View {
   }
 }
 
+/// The canvas shown, held for what it shows when a card is added (J124).
+@MainActor final class CanvasLink {
+  weak var view: CanvasView?
+}
+
 /// The canvas of DrillgramKit in SwiftUI.
 struct Canvas: UIViewRepresentable {
   let scene: DrillgramKit.Scene
@@ -3484,6 +3497,8 @@ struct Canvas: UIViewRepresentable {
   /// Grown each time a panel over the canvas goes (the search, a popover, a sheet): the canvas takes
   /// the keys again where nothing holds them.
   var keysBack = 0
+  /// The canvas, for what it shows (`CanvasView.seen`).
+  var link: CanvasLink? = nil
   let open: (String) -> Void
 
   final class Coordinator { var fits = 0; var reveal = 0; var glided = 0; var keysBack = 0; var played: Played? }
@@ -3491,6 +3506,7 @@ struct Canvas: UIViewRepresentable {
 
   func makeUIView(context: Context) -> CanvasView {
     let view = CanvasView(scene: scene)
+    link?.view = view
     view.kind = kind
     view.onSelect = { selected = $0 }
     view.onOpen = open

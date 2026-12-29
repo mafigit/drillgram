@@ -438,6 +438,12 @@ test('J7 An agent reuses boxes, exports images and removes diagram content', asy
     await expect(editor.element('Shop').getByRole('img', { name: 'acme:vault' })).toBeVisible()
     expect((await client.callTool({ name: 'import_icons', arguments: { set: { prefix: 'aws', name: 'Mine', licence: 'MIT' }, icons: [{ name: 'vault', svg: vault }] } })).isError).toBe(true)
     expect((await client.callTool({ name: 'set_box_icons', arguments: { box_id: shop.id, icons: ['acme:unknown'] } })).isError).toBe(true)
+    // The set out of the workspace again, as "Remove from the workspace" in the picker does, and back.
+    await call('remove_icon_set', { prefix: 'acme' })
+    await expect(editor.element('Shop').getByTestId('icon-missing')).toBeVisible()
+    expect((await client.callTool({ name: 'remove_icon_set', arguments: { prefix: 'acme' } })).isError).toBe(true)
+    await call('move_history', { action: 'undo' })
+    await expect(editor.element('Shop').getByTestId('icon-missing')).toHaveCount(0)
     const edge = await call('add_relationship', { from: shop.id, to: bank.id, label: 'Pays' })
     // The camera is still as far out as the example needed. There, on a tablet, the label of
     // the selected Bank's short line has no room clear of the two names and waits in the bar

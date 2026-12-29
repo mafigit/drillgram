@@ -57,7 +57,11 @@ const ICONS = {
     }
     if (roll < 0.84) return { name: 'move_history', args: { action: random() < 0.7 ? 'undo' : 'redo' } }
     if (roll < 0.88) return { name: 'read_diagram', args: {} }
-    if (roll < 0.91) {
+    if (roll < 0.9) {
+      const prefixes = [...(ws.iconSets ?? []).map((set) => set.prefix), 'acme', 'zoo', 'mine', 'nobody', 'aws']
+      return { name: 'remove_icon_set', args: random() < 0.9 ? { prefix: pick(random, prefixes) } : pick(random, [{}, { prefix: '' }, { prefix: 5 }, { prefix: 'Acme' }, { prefix: 'a'.repeat(41) }, { prefix: ' acme ' }]) }
+    }
+    if (roll < 0.93) {
       const icon = pick(random, [pick(random, APP_ICONS), pick(random, APP_ICONS), pick(random, held.length > 0 ? held : listed), 'nope'])
       const shape = random() < 0.8 ? 'icon' : pick(random, ['cylinder', 'stickyNote'])
       if (random() < 0.5) return { name: 'add_box', args: { name: 'Orders', shape, ...(random() < 0.9 && { icons: [icon] }) } }
@@ -77,10 +81,10 @@ const ICON_STARTS: Partial<Record<keyof typeof ICONS, Prepare>> = {
     ]
   },
 }
-const ICON_TOOLS = ['search_icons', 'set_box_icons', 'import_icons'] as const
-/** The fewest calls compared, a little below what was measured on 2026-12-23 (3998 of 4000), and the fewest each tool answered, well below (1061, 664, 362), as they come by luck: never lowered. */
+const ICON_TOOLS = ['search_icons', 'set_box_icons', 'import_icons', 'remove_icon_set'] as const
+/** The fewest calls compared, a little below what was measured on 2026-12-23 (3998 of 4000), and the fewest each tool answered, well below (1061, 664, 362, and 24 sets removed on 2026-12-29), as they come by luck: never lowered. */
 const ICON_FLOOR = 3970
-const ICON_ANSWERS: Record<(typeof ICON_TOOLS)[number], number> = { search_icons: 690, set_box_icons: 375, import_icons: 200 }
+const ICON_ANSWERS: Record<(typeof ICON_TOOLS)[number], number> = { search_icons: 690, set_box_icons: 375, import_icons: 200, remove_icon_set: 12 }
 /** Why a picture does not come, as svgIcon.ts and iconFiles.ts say it, and the fewest seeded calls that say each. */
 const SKIPPED = ['This is no SVG.', 'It declares entities of its own', 'Nothing of it can be shown', 'It has no size', 'Another file makes the same name', 'It has no picture.', 'It is turned or mirrored', 'Its name is not lower-case'] as const
 const SKIPPED_FLOOR = 180
@@ -236,6 +240,23 @@ describe('each tool of slice 4c by hand, with its refusals (#119)', () => {
       expect.stringContaining('nobody'),
     ])
     expect(said.slice(12, 16).every((one) => 'refused' in one)).toBe(true)
+  })
+
+  it('takes a set out of the workspace, its icons with it, as one change, and refuses one it does not hold (J183)', async () => {
+    const outside = { icons: libraries() }
+    const events = [...box, importSet(libraries().browser[0]!, ['billing'])]
+    const remove = (prefix: unknown) => ({ name: 'remove_icon_set', args: { prefix } })
+    const search = { name: 'search_icons', args: { query: 'acme:billing' } }
+    const read = { name: 'read_history', args: {} }
+    const said = await inBoth(emptyWorkspace(), events, [
+      set('acme:billing'), search, remove('acme'), search, read, remove('acme'), remove('zoo'), remove('aws'), { name: 'move_history', args: { action: 'undo' } }, search, remove('Acme!'), remove(''), remove(undefined),
+    ], outside)
+    expect(said[2]).toEqual({ answer: { changed: true } })
+    // The library keeps the set.
+    expect([1, 3, 9].map((n) => found(said[n])[0]!.where)).toEqual(['workspace', 'browser', 'workspace'])
+    expect(JSON.stringify(said[4])).toContain('Removed the icon set \\"Acme symbols\\" from the workspace')
+    expect([5, 6, 7].map((n) => refusedAs(said[n]))).toEqual(['acme', 'zoo', 'aws'].map((prefix) => `This workspace holds no icon set with the prefix "${prefix}". search_icons says where an icon is.`))
+    expect(said.slice(10).every((one) => 'refused' in one)).toBe(true)
   })
 
   it('sets and imports icons on a view that opening completes', async () => {

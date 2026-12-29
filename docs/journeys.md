@@ -629,7 +629,9 @@ between them, as `read_workspace` shows; the answer gives the new kind and `drop
 kind could not carry, in words (`its technology "Go"`). With `shape` it takes that outline (a
 container drawn as a cylinder), with `uml` a metaclass (a UML class), with `sysml` a SysML
 metaclass (a part def, «part def» on its card; its UML goes), with the shape `icon` and an `icon`
-a shape of a cloud's library (AWS Lambda, J76), as `add_box` adds one with `icons`. A box at the top made a
+a shape of a cloud's library (AWS Lambda, J76), as `add_box` adds one with `icons`.
+An icon set of its own the agent brought in goes again with `remove_icon_set`, as with "Remove from the
+workspace" in the picker (J183): "Shop" shows the placeholder, and undo brings the icon back. A box at the top made a
 port is refused in words: a port stands on the border of a box.
 
 An agent's import of MagicDraw's gates (#45) answers with the report "… 1 message skipped: on a

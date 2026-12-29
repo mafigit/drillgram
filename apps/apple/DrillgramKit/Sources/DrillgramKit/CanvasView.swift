@@ -396,12 +396,12 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       return
     }
     onTap?()
-    let point = inScene(tap.location(in: content))
+    let (point, zoom) = tapPlace(tap)
     // With Shift or Command, or while "Select several" holds, a card joins those selected or
     // leaves them, as the web's (J2, J47).
     let adding = severalHeld || !tap.modifierFlags.intersection([.shift, .command]).isEmpty
     guard let press else { take(scene.card(at: point).map { .card($0) }, adding: adding); return }
-    let zoom = Double(scroll.zoomScale), finger = self.finger
+    let finger = self.finger
     Task { @MainActor [weak self] in
       let answer = await press(point, zoom, finger)
       self?.pressed(answer, adding: adding)
@@ -453,14 +453,35 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// A second press: on a card it opens its box, as it always has in the app, one with nothing in it
   /// onto a view made for it (the web writes its text there); on a frame's name the frame's form.
   @objc private func tappedTwice(_ tap: UITapGestureRecognizer) {
-    let point = inScene(tap.location(in: content))
+    let (point, zoom) = tapPlace(tap)
     guard let press else { if let id = scene.card(at: point) { onOpen?(id) }; return }
-    let zoom = Double(scroll.zoomScale), finger = self.finger
+    let finger = self.finger
     Task { @MainActor [weak self] in
       guard let taken = await press(point, zoom, finger)?.hit, let thing = taken.thing else { return }
       if taken.of == "group", taken.twice == "form" { self?.onFrameForm?(thing) }
       else if let self, case .card(let card)? = self.scene.taken(Session.Hit(hit: taken, frame: nil)) { self.onOpen?(card) }
     }
+  }
+
+  /// The first tap of a pair: where it was on the scene and on the screen, at which zoom, and when.
+  private var firstTap: (point: CGPoint, screen: CGPoint, zoom: Double, at: CFTimeInterval)?
+  /// How soon and how near a second tap is one of a pair with the first: the system's double tap
+  /// is quicker, and its taps nearer each other than a finger's width.
+  private static let tapPair: CFTimeInterval = 0.5
+  private static let tapNear: CGFloat = 44
+
+  /// Where a tap was on the scene, and the zoom it was at. The second tap of a pair, and the double
+  /// tap they make, are where the first was: what the first selected may move the canvas meanwhile
+  /// (its inspector comes up beside it and a view fitted is fitted again), and the second lands on
+  /// what was under the finger before.
+  private func tapPlace(_ tap: UITapGestureRecognizer) -> (point: CGPoint, zoom: Double) {
+    let now = CACurrentMediaTime(), screen = tap.location(in: nil)
+    if let first = firstTap, now - first.at < Self.tapPair, hypot(screen.x - first.screen.x, screen.y - first.screen.y) < Self.tapNear {
+      return (first.point, first.zoom)
+    }
+    let place = (point: inScene(tap.location(in: content)), zoom: Double(scroll.zoomScale))
+    if tap.numberOfTapsRequired == 1 { firstTap = (place.point, screen, place.zoom, now) }
+    return place
   }
 
   /// A tap selects at once and a double tap opens: neither waits for the other.

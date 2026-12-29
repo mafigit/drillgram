@@ -1126,7 +1126,7 @@ it back.
 
 ## J22 Focus on one object
 
-Test: `apps/web/e2e/j22-focus-on-one-object.spec.ts`
+Test: `apps/web/e2e/j22-focus-on-one-object.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/FocusJourney.swift`
 
 1. Open the app and add a person "Customer" and the software systems "Online Shop", "Mail Server"
    and "Billing".

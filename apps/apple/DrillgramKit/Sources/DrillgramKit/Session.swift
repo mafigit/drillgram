@@ -504,13 +504,83 @@ public actor Session {
   public func iconMenu(box: String, text: String = "", set: String? = nil, appIcons: @Sendable () -> Data? = { Icons.bundled?.catalogue() }) throws -> IconMenu? {
     var asked = [("box", Core.text(box)), ("text", Core.text(text))]
     if let set { asked.append(("set", Core.text(set))) }
-    var answer = try editor("icons", asked)
-    if RawJSON.member("wants", of: answer) != nil {
-      guard let icons = appIcons() else { throw CoreError.refused("The app's icons could not be read.") }
-      answer = try editor("icons", asked + [("appIcons", icons)])
-    }
+    let answer = try editor("icons", asked, appIcons: appIcons)
     if String(decoding: answer, as: UTF8.self) == "null" { return nil }
     return try JSONDecoder().decode(IconMenu.self, from: answer)
+  }
+
+  /// An editor's question that may want the app's icons: asked again with them where it does.
+  func editor(_ request: String, _ asked: [(String, Data)], appIcons: @Sendable () -> Data?) throws -> Data {
+    let answer = try editor(request, asked)
+    guard RawJSON.member("wants", of: answer) != nil else { return answer }
+    guard let icons = appIcons() else { throw CoreError.refused("The app's icons could not be read.") }
+    return try editor(request, asked + [("appIcons", icons)])
+  }
+
+  /// A shape of "+" (`shapes`, `shapesFound`): its words, and what `add_box` takes for it beside a
+  /// name, as the core wrote it.
+  public struct Shape: Decodable, Sendable, Equatable, Identifiable {
+    public let kind, label, about, says: String
+    /// Its library, where it was found by a search.
+    public let library: String?
+    public let technology, icon, shape: String?
+    public let add: RawObject
+    public var id: String { "\(library ?? "")\u{0}\(label)" }
+  }
+
+  /// What "+" offers: every library with its shapes, the one first and those with a tab, and its words.
+  public struct ShapeMenu: Decodable, Sendable, Equatable {
+    public struct Library: Decodable, Sendable, Equatable, Identifiable {
+      public let name, about: String
+      public let shapes: [Shape]
+      public var id: String { name }
+    }
+    public struct Words: Decodable, Sendable, Equatable { public let title, search, more, none: String }
+    public let libraries: [Library]
+    public let first: String
+    public let tabs: [String]
+    public let words: Words
+  }
+
+  /// `recent`: the libraries picked last, the newest first; `here`: those picked since the view opened.
+  public func shapeMenu(recent: [String], here: [String], appIcons: @Sendable () -> Data? = { Icons.bundled?.catalogue() }) throws -> ShapeMenu {
+    let list = { (names: [String]) in try JSONSerialization.data(withJSONObject: names) }
+    let answer = try editor("shapes", [("recent", try list(recent)), ("here", try list(here))], appIcons: appIcons)
+    return try JSONDecoder().decode(ShapeMenu.self, from: answer)
+  }
+
+  /// The shapes a search finds (`shapesFound`), those found by their name first.
+  public func shapesFound(_ query: String, appIcons: @Sendable () -> Data? = { Icons.bundled?.catalogue() }) throws -> [Shape] {
+    struct Found: Decodable { let shapes: [Shape] }
+    return try JSONDecoder().decode(Found.self, from: try editor("shapesFound", [("query", Core.text(query))], appIcons: appIcons)).shapes
+  }
+
+  /// "Change kind…" (`kinds`): the kinds of the libraries the workspace uses, each with whether the
+  /// box is that now and why it cannot become it, and what `change_box_kind` takes. None for a sticky
+  /// note or a port.
+  public struct KindMenu: Decodable, Sendable, Equatable {
+    public struct Kind: Decodable, Sendable, Equatable, Identifiable {
+      public let label, about, says: String
+      public let now: Bool
+      public let problem: String?
+      public let to: RawObject
+      public var id: String { says }
+    }
+    public struct Group: Decodable, Sendable, Equatable, Identifiable {
+      public let name: String
+      public let shapes: [Kind]
+      public var id: String { name }
+    }
+    public struct Words: Decodable, Sendable, Equatable { public let search, list, now, none: String }
+    public let title, says: String
+    public let groups: [Group]
+    public let words: Words
+  }
+
+  public func kindMenu(box: String, appIcons: @Sendable () -> Data? = { Icons.bundled?.catalogue() }) throws -> KindMenu? {
+    let answer = try editor("kinds", [("box", Core.text(box))], appIcons: appIcons)
+    if String(decoding: answer, as: UTF8.self) == "null" { return nil }
+    return try JSONDecoder().decode(KindMenu.self, from: answer)
   }
 
   /// What is said after a gather (`gatherSaid`): a card for each way a workspace was not read, and
@@ -982,6 +1052,51 @@ extension ISO8601DateFormatter {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return formatter
+  }
+}
+
+/// A JSON object of the core's answer passed on whole to a tool (what `add_box` or
+/// `change_box_kind` takes for a shape): nothing of it is read in Swift.
+public struct RawObject: Decodable, Sendable, Equatable {
+  public let json: Data
+
+  public init(from decoder: Decoder) throws {
+    json = try JSONEncoder().encode(Value(from: decoder))
+  }
+
+  /// The tool's arguments: this object with `more` beside it.
+  public func arguments(adding more: [String: Any]) -> Arguments { Arguments(dictionary(adding: more)) }
+
+  /// The same as a dictionary, for what takes one.
+  public func dictionary(adding more: [String: Any]) -> [String: Any] {
+    var object = (try? JSONSerialization.jsonObject(with: json) as? [String: Any]) ?? [:]
+    for (key, value) in more { object[key] = value }
+    return object
+  }
+
+  /// Any JSON value, read and written again as it was.
+  private indirect enum Value: Codable {
+    case null, bool(Bool), number(Double), text(String), list([Value]), object([String: Value])
+    init(from decoder: Decoder) throws {
+      let single = try decoder.singleValueContainer()
+      if single.decodeNil() { self = .null }
+      else if let bool = try? single.decode(Bool.self) { self = .bool(bool) }
+      else if let number = try? single.decode(Double.self) { self = .number(number) }
+      else if let text = try? single.decode(String.self) { self = .text(text) }
+      else if let list = try? single.decode([Value].self) { self = .list(list) }
+      else { self = .object(try single.decode([String: Value].self)) }
+    }
+    func encode(to encoder: Encoder) throws {
+      var single = encoder.singleValueContainer()
+      switch self {
+      case .null: try single.encodeNil()
+      case .bool(let bool): try single.encode(bool)
+      case .number(let number): try single.encode(number)
+      case .text(let text): try single.encode(text)
+      case .list(let list): try single.encode(list)
+      case .object(let object): try single.encode(object)
+      }
+    }
   }
 }
 

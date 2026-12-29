@@ -447,6 +447,12 @@ struct WorkspaceScreen: View {
   @State private var examplesMenu: Session.ExamplesMenu?
   @State private var examplesShown = false
   @State private var catalogue: [Examples.Group]?
+  /// "+" (J41, J46): the core's libraries; the libraries picked, the newest first, and those picked
+  /// on the view open, which the core takes to say which have a tab; "More libraries".
+  @State private var shapeMenu: Session.ShapeMenu?
+  @State private var recentLibraries: [String] = []
+  @State private var hereLibraries: [String] = []
+  @State private var shapesShown = false
   /// "From other workspaces" (J99), the core's entry on the Overview; its sheet, the button spinning
   /// while the workspaces are read, and the core's problem where none could be.
   @State private var gatherEntry: Session.GatherMenu?
@@ -576,7 +582,10 @@ struct WorkspaceScreen: View {
       notations = shown == nil ? nil : try? await session?.notations()
       examplesMenu = shown == nil ? nil : try? await session?.examples()
       gatherEntry = shown == nil ? nil : try? await session?.gatherMenu(current: nil, workspaces: [])
+      shapeMenu = shown == nil ? nil : try? await session?.shapeMenu(recent: recentLibraries, here: hereLibraries)
     }
+    // Picked on this view: none on another.
+    .onChange(of: shown?.view) { hereLibraries = [] }
     // Now reached again, by Redo or another workspace: the past is no longer viewed (J149).
     .onChange(of: shown?.place) { _, place in if let place, place.cursor == place.length { viewingPast = false } }
   }
@@ -735,6 +744,15 @@ struct WorkspaceScreen: View {
           ExamplesSheet(menu: examplesMenu, catalogue: $catalogue) { id in
             examplesShown = false
             addExample(id)
+          }
+        }
+      }
+      // "More libraries" (J41, J46): every library and the core's search.
+      .sheet(isPresented: $shapesShown) {
+        if let shapeMenu, let session {
+          ShapesSheet(menu: shapeMenu, find: { query in (try? await session.shapesFound(query)) ?? [] }) { shape, library in
+            shapesShown = false
+            addShape(shape, from: library)
           }
         }
       }
@@ -1127,7 +1145,8 @@ struct WorkspaceScreen: View {
   @ToolbarContentBuilder private var adding: some ToolbarContent {
     if !compact || unlocked {
     ToolbarItem(placement: .topBarTrailing) {
-      // The web's palette of kinds ("Add shape": Basic's box and C4's elements).
+      // The web's "Add shape" (J41, J46): the core's libraries that have a tab, the first first,
+      // and "More libraries" for every library and the core's search.
       Menu {
         // The web's "Sticky note" beside "Add shape" (J69): a note, its text typed at once.
         Button("Sticky note", systemImage: "note.text") { addNote() }
@@ -1135,9 +1154,16 @@ struct WorkspaceScreen: View {
         // The web's "Add existing object" (J48): a box of the model this view can take.
         Button("Add existing object", systemImage: "plus.square.on.square") { pickExisting() }
           .accessibilityIdentifier("Add existing object")
-        ForEach(Kinds.all) { kind in
-          Button { add(kind) } label: { Text(kind.label); Text(kind.about) }
-            .accessibilityIdentifier("add: \(kind.label)")
+        if let shapeMenu {
+          ForEach(tabbed(shapeMenu)) { library in
+            Section(library.name) {
+              ForEach(library.shapes) { shape in
+                Button { addShape(shape, from: library.name) } label: { Text(shape.label); Text(shape.about) }
+                  .accessibilityIdentifier("add: \(shape.label)")
+              }
+            }
+          }
+          Button(shapeMenu.words.more, systemImage: "square.grid.2x2") { shapesShown = true }
         }
       } label: {
         Label("Add", systemImage: "plus")
@@ -1391,6 +1417,7 @@ struct WorkspaceScreen: View {
               iconMenu: { [session] id, text, set in try? await session?.iconMenu(box: id, text: text, set: set) },
               setIcons: { change("set_box_icons", ["box_id": $0, "icons": $1], words: true) },
               contextView: { change("create_view", ["context_of": $0], words: true) },
+              kindMenu: { [session] id in try? await session?.kindMenu(box: id) },
               grouping: { await groupAsk() }, grouped: { group($0) },
               stuck: shown.map { now in now.workspace.views.first { $0.id == now.view }?.attached ?? [:] } ?? [:],
               takeOff: { change("detach_note", ["note_id": $0], words: true) },
@@ -2204,12 +2231,21 @@ struct WorkspaceScreen: View {
     }
   }
 
-  /// A box of a kind added on the view open where the core's tool puts a box given no place
-  /// (`add_box`), named as its kind, then selected and brought into sight, its name ready to type
-  /// over in the inspector. Nothing is presented between the menu and the box: an alert raised
-  /// from the menu's press was sometimes taken away with the menu.
-  private func add(_ kind: Kinds.Kind) {
-    change("add_box", ["name": kind.label, "kind": kind.id]) { answer in
+  /// The libraries of "+" that have a tab, the one the core shows first first.
+  private func tabbed(_ menu: Session.ShapeMenu) -> [Session.ShapeMenu.Library] {
+    let tabs = menu.libraries.filter { menu.tabs.contains($0.name) }
+    return tabs.filter { $0.name == menu.first } + tabs.filter { $0.name != menu.first }
+  }
+
+  /// A shape added as the core says (`add_box` with what it takes for it, where the core's tool puts
+  /// a box given no place), named after it, selected and brought into sight, its name ready to type
+  /// over in the inspector; its library is the one picked last, and picked on this view. Nothing is
+  /// presented between the menu and the box: an alert raised from the menu's press was sometimes
+  /// taken away with the menu.
+  private func addShape(_ shape: Session.Shape, from library: String) {
+    recentLibraries = [library] + recentLibraries.filter { $0 != library }
+    if !hereLibraries.contains(library) { hereLibraries.append(library) }
+    change("add_box", shape.add.dictionary(adding: ["name": shape.label])) { answer in
       if let id = (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["id"] as? String {
         revealing = id
         naming = id
@@ -3384,6 +3420,8 @@ struct Inspector: View {
   let setIcons: (_ box: String, _ icons: [String]) -> Void
   /// "Open System Context view" (J95): the box's view made the first time, opened after.
   let contextView: (String) -> Void
+  /// "Change kind…" (J122): what the core offers for a box.
+  let kindMenu: (String) async -> Session.KindMenu?
   /// "Group": what the core says of the cards selected, for the form; and what it came to.
   let grouping: () async -> GroupAsk?
   let grouped: (GroupChoice) -> Void
@@ -3457,7 +3495,7 @@ struct Inspector: View {
             // At the accessibility sizes the actions say their words alone: a word that cannot
             // break ("Group") then has the icon's room too, and is not cut.
             .labelStyle(ActionLabelStyle())
-            BoxFields(box: box, groups: workspace?.tags ?? [], answers: answers, naming: $naming, change: change)
+            BoxFields(box: box, groups: workspace?.tags ?? [], answers: answers, naming: $naming, kindMenu: kindMenu, change: change)
           }
         case .line(let id):
           if let line = workspace?.model.connections.first(where: { $0.id == id }) {
@@ -3539,9 +3577,13 @@ struct BoxFields: View {
   let groups: [Workspace.TagGroup]
   let answers: Int
   @Binding var naming: String?
+  /// What "Change kind…" offers for the box, the core's; none for a note or a port.
+  let kindMenu: (String) async -> Session.KindMenu?
   let change: (String, [String: Any]) -> Void
   @State private var group = ""
   @State private var tag = ""
+  @State private var kinds: Session.KindMenu?
+  @State private var kindsShown = false
 
   var body: some View {
     if box.shape == "stickyNote" {
@@ -3556,6 +3598,8 @@ struct BoxFields: View {
       // A box gathered from other workspaces says their name, description and technology (J99).
       let linked = box.linkedFrom
       Field(title: "Name", value: box.name, answers: answers, fixed: linked != nil, focus: naming == box.id ? { naming = nil } : nil) { change("edit_box", ["box_id": box.id, "name": $0]) }
+        // What "Change kind…" offers, off the main thread for the box, again after every answer.
+        .task(id: "\(box.id)|\(answers)") { kinds = await kindMenu(box.id) }
       // Only what its kind takes, as the core says (the web's form): a person has no technology.
       if (try? Core.kindDetails(box.kind))?.technologyField ?? true {
         Field(title: "Technology", value: box.technology ?? "", answers: answers, fixed: linked != nil) { change("edit_box", ["box_id": box.id, "technology": $0]) }
@@ -3565,10 +3609,18 @@ struct BoxFields: View {
         Text("From \(linked): change its name and description there. \"Update from sources\" on the Overview brings them here.")
           .font(.footnote).foregroundStyle(.secondary)
       }
-      Picker("Kind", selection: Binding(get: { box.kind }, set: { change("change_box_kind", ["box_id": box.id, "kind": $0]) })) {
-        ForEach(Kinds.all) { Text($0.label).tag($0.id) }
+      // "Change kind…" (J122): the core's kinds (asked with the name's row, below), what the box is
+      // now said in the row.
+      if let kinds {
+        Button { kindsShown = true } label: { LabeledContent("Kind", value: kinds.groups.flatMap(\.shapes).first { $0.now }?.label ?? "") }
+          .accessibilityIdentifier("Kind")
+          .sheet(isPresented: $kindsShown) {
+            KindsSheet(menu: kinds) { to in
+              kindsShown = false
+              change("change_box_kind", to.dictionary(adding: ["box_id": box.id]))
+            }
+          }
       }
-      .accessibilityIdentifier("Kind")
     }
     }
     Section {
@@ -4713,6 +4765,102 @@ struct IconSheet: View {
       return Drawn(images: images)
     }.value
     pictures.merge(drawn.images) { _, new in new }
+  }
+}
+
+/// "More libraries" of "+" (J41, J46), as the web's: every library, a press shows its shapes; a text
+/// asks the core's search off the main thread. A press on a shape adds it as the core says.
+struct ShapesSheet: View {
+  let menu: Session.ShapeMenu
+  let find: (String) async -> [Session.Shape]
+  let pick: (_ shape: Session.Shape, _ library: String) -> Void
+  @State private var text = ""
+  @State private var found: [Session.Shape] = []
+  @Environment(\.dismiss) private var dismiss
+
+  private var words: String { text.trimmingCharacters(in: .whitespaces) }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        if words.isEmpty {
+          ForEach(menu.libraries) { library in
+            NavigationLink(value: library.name) {
+              VStack(alignment: .leading) { Text(library.name); Text(library.about).font(.footnote).foregroundStyle(.secondary) }
+            }
+            .accessibilityIdentifier("library: \(library.name)")
+          }
+        } else {
+          if found.isEmpty { Text(menu.words.none).foregroundStyle(.secondary) }
+          ForEach(found) { shape in row(shape, library: shape.library ?? "") }
+        }
+      }
+      .searchable(text: $text, prompt: menu.words.search)
+      .task(id: words) { found = words.isEmpty ? [] : await find(words) }
+      .navigationDestination(for: String.self) { name in
+        if let library = menu.libraries.first(where: { $0.name == name }) {
+          List(library.shapes) { shape in row(shape, library: name) }
+            .navigationTitle(name)
+        }
+      }
+      .navigationTitle(menu.words.title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+    }
+  }
+
+  private func row(_ shape: Session.Shape, library: String) -> some View {
+    Button { pick(shape, library) } label: {
+      VStack(alignment: .leading) { Text(shape.label); Text(shape.about).font(.footnote).foregroundStyle(.secondary) }
+    }
+    .accessibilityLabel(shape.says)
+  }
+}
+
+/// "Change kind…" (J122), as the web's dialog: the core's title and words, its kinds by library, what
+/// the box is now marked, one it cannot become with why; found by typing what each says.
+struct KindsSheet: View {
+  let menu: Session.KindMenu
+  let pick: (RawObject) -> Void
+  @State private var text = ""
+  @Environment(\.dismiss) private var dismiss
+
+  private var words: String { text.trimmingCharacters(in: .whitespaces) }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section { Text(menu.says).foregroundStyle(.secondary) }
+        let groups = menu.groups.map { group in (group, group.shapes.filter { words.isEmpty || $0.says.localizedCaseInsensitiveContains(words) }) }
+        if groups.allSatisfy({ $0.1.isEmpty }) { Text(menu.words.none).foregroundStyle(.secondary) }
+        ForEach(groups, id: \.0.name) { group, shapes in
+          if !shapes.isEmpty {
+            Section(group.name) {
+              ForEach(shapes) { shape in
+                Button { pick(shape.to) } label: {
+                  HStack {
+                    VStack(alignment: .leading) {
+                      Text(shape.label)
+                      Text(shape.about).font(.footnote).foregroundStyle(.secondary)
+                      if let problem = shape.problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    if shape.now { Text(menu.words.now).font(.footnote).foregroundStyle(.secondary) }
+                  }
+                }
+                .disabled(shape.now || shape.problem != nil)
+                .accessibilityLabel(shape.says)
+                .accessibilityAddTraits(shape.now ? .isSelected : [])
+              }
+            }
+          }
+        }
+      }
+      .searchable(text: $text, prompt: menu.words.search)
+      .navigationTitle(menu.title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+    }
   }
 }
 

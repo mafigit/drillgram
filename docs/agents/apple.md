@@ -505,7 +505,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   answer. A box gathered from other workspaces (J99) has them read only, with the web's note of
   where to change them. A line the view lifts from inside its cards is changed on its own view.
 - Adding (the web's "Add shape", J41's palette and J37's "Connect to…"): "+" in the bar offers
-  Basic's box and C4's elements in the web's words (`Kinds`, `KIND_LABEL`, `KIND_ABOUT`);
+  the core's libraries that have a tab, in its words and order (`session_editor`'s `shapes`,
+  `Session.shapeMenu`), the libraries picked kept newest first and those picked on the view given
+  back; "More libraries" every library and the core's search (`shapesFound`), Code's languages
+  among them (J46). "Change kind…" in the inspector (J122): the core's kinds by library, what the
+  box is now, one it cannot become with why (`kinds`);
   `add_box` without a place puts a box named as its kind where the core puts it (the engine's
   room since #119's arrange), selected and brought into sight, the inspector's Name field taking
   the keys with its words selected, to type over (a second change; the web asks the name first).

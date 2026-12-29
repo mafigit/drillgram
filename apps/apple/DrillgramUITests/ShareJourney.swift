@@ -1,6 +1,7 @@
 import XCTest
 
-/// Sharing the view open (#105, stage 4.2) as PNG, PDF or SVG through the system's share sheet:
+/// Sharing the view open (#105, stage 4.2) as what the core offers (J5, J135, J80) and the app's PDF,
+/// through the system's share sheet:
 /// the button says it works at once, and the sheet comes up with the file, of the kind asked for:
 /// its first bytes say it. The app copies what it shares to the path the journey gives
 /// (`DRILLGRAM_SHARED_FILE`), as the sheet itself is not read here.
@@ -57,6 +58,24 @@ import XCTest
   func testTheSVGIsShared() throws {
     let text = String(decoding: try share("SVG").prefix(400), as: UTF8.self)
     XCTAssertTrue(text.contains("<svg"), "an SVG: \(text.prefix(80))")
+  }
+
+  /// A text the core writes (J5), offered as the core says: Mermaid's, of the view open.
+  func testAViewAsMermaidIsShared() throws {
+    let text = String(decoding: try share("Mermaid"), as: UTF8.self)
+    XCTAssertTrue(text.contains("Web Shop"), "the view as Mermaid: \(text.prefix(80))")
+  }
+
+  /// "LLM" (J135): the whole workspace as Markdown, for a language model.
+  func testTheWorkspaceAsMarkdownIsShared() throws {
+    let text = String(decoding: try share("LLM"), as: UTF8.self)
+    XCTAssertTrue(text.hasPrefix("#") && text.contains("Web Shop"), "Markdown: \(text.prefix(80))")
+  }
+
+  /// The Viewer's file (J80): the workspace and the view open, read only in a page of one's own.
+  func testTheViewersFileIsShared() throws {
+    let text = String(decoding: try share("Viewer"), as: UTF8.self)
+    XCTAssertTrue(text.contains("\"format\":\"drillgram-diagram\""), "the viewer's file: \(text.prefix(80))")
   }
 
   func keep(_ name: String) {

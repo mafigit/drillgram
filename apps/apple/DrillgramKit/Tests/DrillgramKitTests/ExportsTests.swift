@@ -18,9 +18,16 @@ import Testing
     #expect(file.name == "harbour-map.md" && String(decoding: file.data, as: UTF8.self).contains("Web Shop"))
   }
 
-  @Test func aFormatTheCoreDoesNotWriteYetIsNone() async throws {
+  @Test func eachTextFormatOfferedIsWrittenTheViewersFileToo() async throws {
     let session = try await Session.open(try Core.loadExample())
-    let mermaid = try #require(try await session.exports().formats.first { $0.format == "mermaid" })
-    #expect(try await session.exported(mermaid) == nil)
+    let formats = try await session.exports().formats.filter { !["png", "svg"].contains($0.format) }
+    #expect(Set(formats.map(\.format)).isSuperset(of: ["mermaid", "d2", "viewer", "llm"]), "\(formats.map(\.format))")
+    for format in formats {
+      let file = try #require(try await session.exported(format), "\(format.format)")
+      #expect(file.name == format.file && !file.data.isEmpty, "\(format.format): \(file.name)")
+    }
+    let offered = try #require(formats.first { $0.format == "viewer" })
+    let viewer = try #require(try await session.exported(offered))
+    #expect(String(decoding: viewer.data, as: UTF8.self).contains("\"format\":\"drillgram-diagram\""))
   }
 }

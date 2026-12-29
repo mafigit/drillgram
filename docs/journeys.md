@@ -157,7 +157,7 @@ against the paper of the header or the toolbar it stands on (WCAG 2.2 AA, 1.4.11
 
 ## J5 Export
 
-Test: `apps/web/e2e/j5-export.spec.ts`
+Test: `apps/web/e2e/j5-export.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/ShareJourney.swift`
 
 1. Open the app and draw the J2 diagram, with a description and a PostgreSQL icon on "Online Shop".
 2. Export it as SVG (File menu, "Export", then "SVG").
@@ -2706,7 +2706,7 @@ outer one under those in it. A line from a card in a frame to a card in a frame 
 
 ## J80 Diagrams in a page of your own, read-only
 
-Test: `apps/web/e2e/j80-viewer.spec.ts`
+Test: `apps/web/e2e/j80-viewer.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/ShareJourney.swift`
 
 1. Open the app, add a person "Customer" and the software systems "Online Shop" and "Billing",
    connect "Customer" to "Online Shop" with "Places orders in"; open "Online Shop" and add the
@@ -3504,7 +3504,7 @@ each one change that one undo takes back; the lists follow the model.
 
 ## J101 Record an architecture decision next to the boxes it is about
 
-Test: `apps/web/e2e/j101-decisions.spec.ts`
+Test: `apps/web/e2e/j101-decisions.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/DecisionsJourney.swift`
 
 1. Open the app, add the software system "Online Shop", open it and add the containers "API" and
    "Database"; connect "API" to "Database" ("Reads from", SQL).
@@ -5025,7 +5025,7 @@ out to Home as soon as his browser is at the door of the room, and told that he 
 
 ## J135 The workspace as Markdown for an LLM
 
-Test: `apps/web/e2e/j135-llm-export.spec.ts`
+Test: `apps/web/e2e/j135-llm-export.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/ShareJourney.swift`
 
 1. Open the app, add a person "Customer" and a software system "Online Shop" described "Sells
    books online", connect "Customer" to "Online Shop" with "Places orders in"; tag "Online Shop"

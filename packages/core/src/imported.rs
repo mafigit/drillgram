@@ -1007,10 +1007,6 @@ fn import_boxes<'a>(
     if !is_valid(diagram) {
         return Ok(Cow::Borrowed(ws));
     }
-    // A flow takes no deployment diagram (J91).
-    if diagram.deployment && view.flow.is_some() {
-        return Ok(Cow::Borrowed(ws));
-    }
     let view = view.clone();
     // A frame inside itself (refused nowhere) the reference walks for ever.
     for frame in &diagram.frames {

@@ -704,7 +704,9 @@ other, its boundary, its UML and its notation too (until 2026-12-29 a way of its
 but for two things: a container or software system in a node is an instance of the box of its kind
 and name (`deployment_instance`), and a line the model has is not made twice (`deployment_lines`,
 which puts the lines left out before last, so that a log from before names the others by the same
-ids); onto no flow. `validateDiagram` is
+ids). A replayed log can place a card elsewhere where a note or a port took a card's place before. Onto
+a flow it brings its boxes, as any other (until 2026-12-29 nothing). The box around the boundary
+(`enclosing`) is brought in for no diagram. `validateDiagram` is
 ported for that: what it refuses changes nothing. An interaction (`src/imported_interactions.rs`,
 J107, #42) goes into the view when it draws one in the file's notation, else into a view of its own
 beside it named after the file; its participants are the boxes of their names, its messages and

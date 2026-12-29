@@ -2811,11 +2811,11 @@ describe('the core against the reference, on random logs', () => {
         }
       }
     }
-    // 1291 change the start, 233 of them with instances of its boxes, 119 with lines on other views
-    // than the one imported onto, 532 with a boundary, 625 with UML and 461 with notes or ports;
-    // 384 are refused, most onto a flow; 215 have places with more than where or not well formed,
-    // which the core does not take (2026-12-29; the corpus is recorded on one seed, so the same
-    // everywhere: corpus/record.setup.ts).
+    // All 1675 change the start, 285 of them with instances of its boxes, 157 with lines on other
+    // views than the one imported onto, 709 with a boundary, 827 with UML and 594 with notes or
+    // ports, 384 onto a flow; 215 have places with more than where or not well formed, which the
+    // core does not take (2026-12-29; the corpus is recorded on one seed, so the same everywhere:
+    // corpus/record.setup.ts).
     expect(count.changed).toBeGreaterThan(400)
     expect(count.instances).toBeGreaterThan(100)
     expect(count.elsewhere).toBeGreaterThan(4)

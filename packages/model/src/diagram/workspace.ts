@@ -4270,7 +4270,7 @@ function deploymentLines(ws: Workspace, diagram: Diagram, ids: ReadonlyMap<strin
  * A deployment diagram (Mermaid's C4Deployment, PlantUML's) comes in the same way (J91), its nodes
  * nested as in the file, but for what it shares with the workspace. A container or software system
  * in a node is an instance: of the box of the workspace of the same kind and name when there is one,
- * deployed there once more; else a new box of that node. A flow takes none.
+ * deployed there once more; else a new box of that node.
  */
 export function importDiagram(
   ws: Workspace,
@@ -4295,7 +4295,6 @@ export function importDiagram(
     return ws
   }
   const deployment = isDeployment(diagram)
-  if (deployment && view.flow) return ws
   const taken = new Set(ws.model.objects.map((o) => o.id))
   const fresh = (name: string) => {
     const id = uniqueId(name, (id) => taken.has(id))

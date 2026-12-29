@@ -7,7 +7,7 @@ import { BOX_SHAPES, ELEMENT_KINDS, ROOT_VIEW_ID, emptyWorkspace, startHistory }
 import type { ObjectDetails, Workspace } from '@drillgram/model'
 import { describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
-import { drawnFor } from './byName'
+import { drawnFor, numberOf } from './byName'
 import { clientCounting } from './coreMeasure'
 import { AT, bothOf, chains, coreSaid, core, historyOf, measured, oneChain, pick } from './sessionWorld'
 
@@ -73,7 +73,7 @@ describe('what a form of a box saves (J56, #119)', () => {
 
   it('is the change the web makes, on views of the corpus with forms by seed', () => {
     const all = oneChain(chains())
-    const counts = { added: 0, edited: 0, tables: 0, sized: 0, moved: 0, measured: 0, unported: 0 }
+    const counts = { added: 0, edited: 0, tables: 0, sized: 0, moved: 0, measured: 0, icons: 0, unported: 0 }
     for (let start = 0; start < 900; start++) {
       const random = drawnFor(`box forms ${start}`)
       const chain = all(random)
@@ -99,6 +99,8 @@ describe('what a form of a box saves (J56, #119)', () => {
         const box = shown.length > 0 && random() < 0.6 ? pick(random, shown) : undefined
         const at = random() < 0.5 ? { x: Math.round(random() * 1000), y: Math.round(random() * 600) } : undefined
         const kind = pick(random, ELEMENT_KINDS)
+        // A new shape of a cloud's library comes with its icon (J76).
+        if (box === undefined && numberOf(`icon ${start}`) % 3 === 0) Object.assign(details, { icons: ['aws-aws-lambda'], ...(!table && { shape: 'icon' }) })
         const ours = core.sessions.boxSaved(handle, box !== undefined ? { box, name, details } : { kind, name, details, ...(at && { at }) }, client.measure)
         if ('unported' in ours) {
           counts.unported++
@@ -110,6 +112,7 @@ describe('what a form of a box saves (J56, #119)', () => {
         if (JSON.stringify(ours) !== JSON.stringify(theirs)) expect.fail(`${chain.file}, start ${start}: ${canonical(ours) === canonical(theirs) ? 'the order of keys' : firstDifference(ours, JSON.parse(JSON.stringify(theirs)))}`)
         counts[box !== undefined ? 'edited' : 'added']++
         if (table) counts.tables++
+        if (details.icons) counts.icons++
         if (event.type === 'objectAdded' ? event.size : event.type === 'objectEdited' && event.card) counts.sized++
         if (event.type === 'objectEdited' && event.card?.to) counts.moved++
       } finally {
@@ -124,4 +127,4 @@ describe('what a form of a box saves (J56, #119)', () => {
 })
 
 /** Half of what ran on 2026-12-29 (BOX_FORM_COUNTS=<file> writes it there). */
-const FLOORS = { added: 200, edited: 240, tables: 270, sized: 290, moved: 155, measured: 1 }
+const FLOORS = { added: 200, edited: 240, tables: 270, sized: 290, moved: 155, measured: 1, icons: 65 }

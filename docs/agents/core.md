@@ -2411,6 +2411,9 @@ the core is compared with.
 - `boxSaved` `{name, details, box}` or `{name, details, kind, at?}` (`addBoxEvent`, `editBoxEvent` of apps/web
   `session/boxes.ts`; `edit.rs`, which the tools use too): what a person's form of a box saves, the `event` to give
   `session_event`, with the room its card needs and its place. `details` are the form's, tidied as the event is applied.
+  A new box may have `icons` among them (J76): for a shape of a cloud's library, whose `add` in `shapes` says
+  `{kind, shape: 'icon', icons}`, the form's details with those `icons`, as the web's form does. An edit takes none: a
+  box that is there gets its icons by `objectIconsSet`.
   **No limits**: a pasted table of 300 columns is kept, as on the web. A new box without `at` has no place:
   `session_look`'s `placeNew` puts it in sight. It measures text: where a run's width is lacking it answers `{needs}` and
   is asked again with the `widths`, as a tool is. The client offers no form while the workspace is locked.
@@ -2489,7 +2492,7 @@ text: 6,000 pastes by seed on 2026-12-29 (8,217 columns, 2,200 with a key), quot
 reads them among them; `take` to the columns the model keeps. `COLUMN_COUNTS=<file>` writes the counts.
 
 `js/__tests__/boxForm.spec.ts` holds `boxSaved` to apps/web's `session/boxes.ts` as JSON text, on views of the corpus with
-forms by seed (406 added and 494 edited on 2026-12-29, 552 of them tables), and by hand that the form keeps what the
+forms by seed (406 added and 494 edited on 2026-12-29, 552 of them tables, 132 with an icon), and by hand that the form keeps what the
 tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.
 
 `js/__tests__/modelGraph.spec.ts` holds `modelGraph` to apps/web's `session/modelGraph.ts` as JSON text, on every

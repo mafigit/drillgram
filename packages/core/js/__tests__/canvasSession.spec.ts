@@ -3,10 +3,12 @@
 // seeded sessions, each beside a small model of the web's (lookModel.ts), are in
 // canvasSession.fits.spec.ts, .looks and .drags, side by side.
 import { describe, expect, it } from 'vitest'
-import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace, enclosingOf, ensureViewInside, groupCards, openView } from '@drillgram/model'
-import type { ElementKind, Point, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { CARD, ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace, enclosingOf, ensureViewInside, groupCards, openView } from '@drillgram/model'
+import type { ElementKind, ObjectDetails, Point, Size, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { boxFormOf } from '../../../../apps/web/src/components/canvas/boxForm'
 import { resizedCard } from '../../../../apps/web/src/components/canvas/cardResize'
 import { triedOn } from '../../../../apps/web/src/lib/tried'
+import { addBoxEvent } from '../../../../apps/web/src/session/boxes'
 import type { CanvasBox, CanvasPoint, CardsDropped, CardsHeld, LookStep } from '../index'
 import { CANVASES } from './canvasWorld'
 import { coreFitting } from './coreMeasure'
@@ -337,6 +339,43 @@ describe('a port on the frame of the opened box, in a session (#119, J109)', () 
     // The frame of the last card and the port ends at the port: the new card goes beside it.
     const event = { type: 'objectAdded', view: 'inside-Checkout', kind: 'box', name: 'Newer' } as WorkspaceEvent
     for (const canvas of Object.values(CANVASES)) for (const added of ['New', 'Engine']) expect(sessions.placeNew(handle, event, { canvas, added }, client.measure)).toEqual(model.placeNew(event, { canvas, added }))
+    sessions.free(handle)
+  })
+})
+
+describe("a shape of a cloud's library added with its icon, in a session (#119, #105, J76, J124)", () => {
+  it('is the change the form of "Add shape" makes on the web, put in sight, and its box carries the icon', () => {
+    const { sessions } = core
+    const icon = 'aws-aws-lambda'
+    const base = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'box', 'Shop')
+    const handle = sessions.open({ base }) as number
+    const model = new LookModel(sessions.shown(handle), labelSize, nameWidth, flow, engine)
+    const camera: LookStep = { do: 'camera', camera: { x: 20, y: 10, zoom: 1 } }
+    model.step(camera)
+    sessions.look(handle, camera, client.measure)
+    const cardRoom = (card: object): Size => {
+      const room = core.text.cardRoom(card as Parameters<typeof core.text.cardRoom>[0], client.measure)
+      if ('unported' in room) throw new Error(room.unported)
+      return room.height === CARD.height ? CARD : room
+    }
+    for (const description of ['', 'Makes every picture small.\n\n- once\n- twice\n- and again\n- and again']) {
+      // `commitAdding` of DiagramEditor.vue: what the form holds, and the icon the shape was picked with.
+      const details = { ...boxFormOf({ kind: 'box', shape: 'icon' }), description, uml: undefined, sysml: undefined, icons: [icon] } as ObjectDetails
+      const { workspace, view } = sessions.shown(handle)
+      const opened = { workspace, view: workspace.views.find((one) => one.id === view)! }
+      const theirs = addBoxEvent(opened, { cardRoom, engine }, 'box', 'Resize images', details)
+      const ours = sessions.boxSaved(handle, { kind: 'box', name: 'Resize images', details }, client.measure)
+      expect(JSON.stringify(ours)).toBe(JSON.stringify({ event: theirs }))
+      const place = sessions.placeNew(handle, theirs, { canvas: CANVASES.phone }, client.measure)
+      expect(place).toEqual(model.placeNew(theirs, { canvas: CANVASES.phone }))
+      if (!('at' in place) || !place.at) throw new Error('no place')
+      const put = { ...theirs, at: place.at } as WorkspaceEvent
+      expect(sessions.event(handle, put, '2026-12-29T11:00:00.000Z')).toEqual({ changed: true })
+      const after = sessions.shown(handle)
+      expect(after.workspace).toEqual(applyEvent(workspace, put))
+      expect(after.workspace.model.objects.at(-1)).toMatchObject({ name: 'Resize images', shape: 'icon', icons: [icon] })
+      model.settle(after)
+    }
     sessions.free(handle)
   })
 })

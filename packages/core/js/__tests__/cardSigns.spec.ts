@@ -4,9 +4,11 @@
 // box with a tick in its description could not be saved in the iPad and iPhone app.
 //
 // Emoji and wide spaces are as in Chromium on every card. The rest is held to a number of cards, just
-// above what was measured (2026-12-29), and to a step of the grid (20 px) or two: the browsers break
-// Thai, Lao, Khmer and Burmese between words they find in a dictionary, which the core has not, so it
-// fills each line. A card a step off is better than a box that is not saved.
+// above the most measured (2026-12-29) in two sets of fonts, as no font of the app draws these scripts
+// and each machine falls back to its own: a desktop's, and the image's bin/ci-check runs in (there
+// Khmer, Lao and Burmese 54 rooms and 95 sizes, Thai 147 and 227). It is a step of the grid (20 px),
+// for those four up to three: the browsers break them between words they find in a dictionary, which
+// the core has not, so it fills each line. A card a step off is better than a box that is not saved.
 import { chromium } from 'playwright-core'
 import type { Browser, Page } from 'playwright-core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -24,8 +26,8 @@ const SCRIPTS: Record<string, { words: string[]; rooms: number; fits: number; st
   Japanese: { words: ['注文', 'サービス', 'データベース', 'っ', 'ー', 'カート。', '支払い、', '「注文」', '々', 'ｶﾅ'], rooms: 5, fits: 6 },
   Korean: { words: ['주문', '서비스', '데이터베이스', '결제를', '합니다.'], rooms: 4, fits: 4 },
   'soft hyphens': { words: ['Daten\u00adbank\u00adverbindung', 'Zahlungs\u00addienst'], rooms: 12, fits: 11 },
-  'Khmer, Lao and Burmese': { words: ['ការបញ្ជាទិញ', 'ဝန်ဆောင်မှု', 'ລະບົບ'], rooms: 50, fits: 90, steps: 2 },
-  Thai: { words: ['คำสั่งซื้อ', 'ระบบชำระเงินออนไลน์', 'ลูกค้า', 'ฐานข้อมูล'], rooms: 150, fits: 200, steps: 2 },
+  'Khmer, Lao and Burmese': { words: ['ការបញ្ជាទិញ', 'ဝန်ဆောင်မှု', 'ລະບົບ'], rooms: 65, fits: 110, steps: 3 },
+  Thai: { words: ['คำสั่งซื้อ', 'ระบบชำระเงินออนไลน์', 'ลูกค้า', 'ฐานข้อมูล'], rooms: 170, fits: 250, steps: 3 },
 }
 const CARDS = 900
 const KINDS = ['plain', 'markdown', 'uml', 'sysml', 'code', 'table'] as const

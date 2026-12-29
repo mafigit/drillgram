@@ -34,22 +34,19 @@ describe('a card pulled and let go in a session (#119, J68)', () => {
     sessions.free(handle)
   })
 
-  it('takes the room its text needs where the core does not lay the text out at a size', () => {
+  it('goes back out to a size its text surely shows at, where the core cannot say whether it does at the size asked', () => {
+    // Code wider than the card scrolls, and a bar under it takes room in some browsers alone (at 80 px).
     const { sessions } = core
-    const name = '\u8a02\u55ae\u670d\u52d9'
-    const large = { width: 400, height: 300 }
-    expect(core.text.cardFits({ name, kind: 'box', icons: 0 }, large, client.measure)).toHaveProperty('unported')
-    const room = core.text.cardRoom({ name, kind: 'box', icons: 0 }, client.measure)
-    if ('unported' in room) throw new Error(room.unported)
+    const card = { name: 'Shop', description: '```\nlet a_long_line = 1\n```' }
+    const fits = (height: number) => core.text.cardFits({ ...card, kind: 'box', icons: 0 }, { width: 120, height }, client.measure)
+    expect([fits(60), fits(80), fits(100)]).toEqual([false, { unported: 'a block of code wider than the card' }, true])
     const handle = sessions.open() as number
-    sessions.tool(handle, 'add_box', { name, at: { x: 0, y: 0 } }, {}, client.measure)
-    const card = sessions.shown(handle).workspace.model.objects[0]!.id
-    expect(sessions.resize(handle, card, { x: 0, y: 0, ...large }, '2026-12-22T11:00:00.000Z', client.measure)).toMatchObject({ resized: true })
-    const up = (length: number) => Math.ceil(length / 20) * 20
-    const least = { x: 0, y: 0, width: up(room.width), height: up(room.height) }
-    // Down to that room and no further: a side pulled in more goes back out to it.
-    expect(sessions.resize(handle, card, least, undefined, client.measure)).toEqual({ box: least, resized: true })
-    expect(sessions.resize(handle, card, { ...least, height: least.height - 40 }, undefined, client.measure)).toEqual({ box: least, resized: true })
+    sessions.tool(handle, 'add_box', { ...card, at: { x: 0, y: 0 } }, {}, client.measure)
+    const { id } = sessions.shown(handle).workspace.model.objects[0]!
+    const resized = (width: number, height: number) => sessions.resize(handle, id, { x: 0, y: 0, width, height }, undefined, client.measure)
+    expect(resized(120, 80)).toEqual({ box: { x: 0, y: 0, width: 120, height: 100 }, resized: true })
+    // Wide enough for the code, 80 px are enough.
+    expect(resized(160, 80)).toEqual({ box: { x: 0, y: 0, width: 160, height: 80 }, resized: true })
     sessions.free(handle)
   })
 

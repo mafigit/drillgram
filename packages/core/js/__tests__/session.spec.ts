@@ -278,7 +278,7 @@ describe('each tool of slice 1 by hand, with its refusals (#119)', () => {
   it('says it does not run what is not ported yet, and refuses a tool that is none in the reference\'s words', () => {
     const handle = core.sessions.open() as number
     try {
-      expect(core.sessions.tool(handle, 'export_diagram', { format: 'xmi' }, { at: AT })).toMatchObject({ unported: expect.stringContaining('xmi') })
+      expect(core.sessions.tool(handle, 'export_diagram', { format: 'png' }, { at: AT })).toMatchObject({ unported: expect.stringContaining('png') })
       expect(core.sessions.tool(handle, 'nope', {}, { at: AT })).toEqual({ refused: 'Tool nope not found' })
     } finally {
       core.sessions.free(handle)

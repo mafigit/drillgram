@@ -92,7 +92,6 @@ import {
   isClassifier,
   isViewNotation,
   parseTransitionLabel,
-  plantumlWrites,
   stateDiagramOfView,
   sameUml,
   sameSysml,
@@ -259,6 +258,7 @@ import { copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } 
 import type { Opened } from '../session/places'
 import { moveMenu } from '../session/boxMenus'
 import { examplesMenu, gatherOffered, gatherSaid } from '../session/bringMenus'
+import { exportMenu as exportMenuOf } from '../session/exportMenu'
 import { connectionOffer, interactionMenu, notationMenu, stepOffers, sysmlViewMenu } from '../session/menus'
 import { boxOpens, decisionsFile } from '../session/decisionMenu'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
@@ -3823,6 +3823,8 @@ function viewerFile(): DiagramFile {
   const name = store.name ?? workspaces.value.find((known) => known.id === workspaceKey)?.name ?? title.value
   return { name, view: viewId.value, workspace: workspace.value }
 }
+/** What "Export" offers on the open view (session/exportMenu.ts), as the reader sees it. */
+const exportsHere = computed(() => exportMenuOf(workspace.value, viewId.value, viewerFile().name, { hidden: hiddenByTags.value, notesHidden: notesHidden.value }))
 
 /** The open view as the export draws it and an agent reads it (scene/scene.ts). */
 function exportScene(): Scene {
@@ -4269,6 +4271,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <FullScreenButton v-if="readOnly" />
         <ExportMenu
           ref="exportMenu"
+          :offered="exportsHere.formats"
+          :again="exportsHere.again"
           :scene="exportScene"
           :laid="linesLaid"
           :diagram="() => diagramOfView(workspace, viewId, drawnView())"
@@ -4276,18 +4280,14 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :sequence="() => flowSequence(workspace, viewId)"
           :deployment="() => deploymentDiagramOfView(workspace, viewId)"
           :states="() => stateDiagramOfView(workspace, viewId)"
-          :flow="flowView"
-          :plantuml="!flowView && plantumlWrites(notation)"
-          :xmi="umlUsed"
           :sysml="() => sysmlDiagramOfView(workspace, viewId)"
-          :sysml-used="sysmlUsed"
         />
         <!-- To empty a shared workspace is for the one who shares it. -->
         <FileMenu
           :imports="readOnly ? undefined : (importMenu?.entries ?? [])"
           :import-disabled="frozen"
           :exports="exportMenu?.entries ?? []"
-          :export-disabled="nodes.length === 0"
+          :export-disabled="!exportsHere.ready"
           :exporting="exportMenu?.working"
           :share="sharing && shareMenu ? { on: sharing.state.value === 'on', open: shareMenu.open, members: sharing.role === 'member' } : undefined"
           :git="gitDialog?.entry"

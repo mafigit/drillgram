@@ -4,33 +4,42 @@ import { nextTick } from 'vue'
 import { showError } from '../../composables/useErrors'
 import { exportDiagram } from '../../export/download'
 import ExportMenu from '../ExportMenu.vue'
+import { applyEvent, emptyWorkspace } from '@drillgram/model'
 import type { Diagram, DiagramFile } from '@drillgram/model'
+import { exportMenu } from '../../session/exportMenu'
 import type { Scene } from '../../export/svg'
 
 vi.mock('../../export/download', () => ({ exportDiagram: vi.fn(async () => {}) }))
 vi.mock('../../composables/useErrors', () => ({ showError: vi.fn() }))
 
-// What "Export" offers (J117, J142): SysML v2 only where the workspace uses SysML, and never on a flow.
+// How "Export" makes what `exportMenu` offers (session/__tests__/exportMenu.spec.ts).
 
 const diagram = (): Diagram => ({ level: 'context', elements: [], relationships: [] })
-const props = (more: Record<string, unknown>) => ({ scene: () => ({}) as Scene, diagram, viewer: () => ({}) as DiagramFile, sysml: diagram, ...more })
-const offered = (wrapper: ReturnType<typeof mount>) => ((wrapper.vm as unknown as { entries: { key: string }[] }).entries).map((entry) => entry.key)
-
+/** Of a workspace with UML: a picture, a text and XMI. */
+const { formats, again } = exportMenu(applyEvent(emptyWorkspace(), { type: 'viewNotationSet', view: 'landscape', notation: 'umlClass' }), 'landscape')
+const props = (more: Record<string, unknown> = {}) => ({ offered: formats, again, scene: () => ({}) as Scene, diagram, viewer: () => ({}) as DiagramFile, sysml: diagram, ...more })
 describe('the export menu', () => {
   afterEach(() => void vi.clearAllMocks())
 
-  it('offers SysML v2 where the workspace uses SysML, but on a flow', async () => {
-    const wrapper = mount(ExportMenu, { props: props({}) })
-    expect(offered(wrapper)).not.toContain('sysml')
-    await wrapper.setProps({ sysmlUsed: true })
-    await nextTick()
-    expect(offered(wrapper)).toContain('sysml')
-    await wrapper.setProps({ flow: true })
-    expect(offered(wrapper)).not.toContain('sysml')
+  it('has an entry for each format offered', () => {
+    const { entries } = mount(ExportMenu, { props: props() }).vm as unknown as { entries: { key: string; label: string; hint: string }[] }
+    expect(entries.map(({ key, label, hint }) => [key, label, hint])).toEqual(formats.map(({ format, label, hint }) => [format, label, hint]))
+  })
+
+  it.each([
+    ['why, where the writer says it', Object.assign(new Error('XMI is not written for this'), { name: 'DiagramFormatError' }), 'The XMI file could not be made. XMI is not written for this.'],
+    ['to try again, where nobody knows why', new Error('at line 3'), 'The XMI file could not be made. Try again.'],
+  ])('says that a file was not made, and %s', async (_, error, words) => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(exportDiagram).mockRejectedValueOnce(error)
+    const { entries } = mount(ExportMenu, { props: props() }).vm as unknown as { entries: { key: string; select: () => void }[] }
+    entries.find((entry) => entry.key === 'xmi')!.select()
+    await vi.waitFor(() => expect(vi.mocked(showError)).toHaveBeenCalledExactlyOnceWith(words))
+    warned.mockRestore()
   })
 
   it('offers the same entries when it is given new functions: the editor gives new ones each time it draws', async () => {
-    const wrapper = mount(ExportMenu, { props: props({ sysmlUsed: true }) })
+    const wrapper = mount(ExportMenu, { props: props() })
     const before = (wrapper.vm as unknown as { entries: unknown }).entries
     await wrapper.setProps({ sysml: () => diagram(), diagram: () => diagram() })
     expect((wrapper.vm as unknown as { entries: unknown }).entries).toBe(before)
@@ -42,7 +51,7 @@ describe('the export menu', () => {
       let come!: (here: boolean) => void
       const laid = new Promise<boolean>((resolve) => (come = resolve))
       let title = 'half laid'
-      const wrapper = mount(ExportMenu, { props: props({ scene: () => ({ title }), laid: () => laid, xmi: true, ...more }) })
+      const wrapper = mount(ExportMenu, { props: props({ scene: () => ({ title }), laid: () => laid, ...more }) })
       const menu = wrapper.vm as unknown as { entries: { key: string; select: () => void }[]; working: boolean }
       const files = () => vi.mocked(exportDiagram).mock.calls.map(([open, format]) => [format, open.scene.title])
       return {

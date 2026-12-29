@@ -4,6 +4,8 @@ import { iconUrl } from '../composables/useTechIcons'
 import { svgDataUrl } from '../composables/useIconPictures'
 import { displayListOf } from '../scene/drawing'
 import { facesUsed } from './fonts'
+import { exportedAs } from './fileName'
+import type { ExportFormat } from './fileName'
 import { PAGE_FACES, measurer } from './measurer'
 import { svgOf as listSvg } from './svg'
 import type { EmbeddedFace } from './svg'
@@ -12,30 +14,12 @@ import { otherFormats } from '../lib/formatsArriving'
 import { writeSysmlInBackground } from '../lib/sysmlImport'
 import type { Scene } from './svg'
 
-/**
- * `viewer`: the diagrams as they are now, for the viewer (J80); `llm`: all of them as Markdown (J135);
- * `sysml`: the view's SysML v2 text (J142), written in a worker (`writeSysmlInBackground`).
- */
-export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2' | 'plantuml' | 'xmi' | 'sysml' | 'viewer' | 'llm'
-
 /** The formats a diagram is written in as text. */
 export type TextFormat = 'mermaid' | 'd2' | 'plantuml' | 'xmi'
 export const isTextFormat = (format: ExportFormat): format is TextFormat => format === 'mermaid' || format === 'd2' || format === 'plantuml' || format === 'xmi'
 
-/** The file extension of each format, as its writer has it (a test holds them to be the same): the writers are not here yet. */
-export const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2', plantuml: 'puml', xmi: 'xmi', sysml: 'sysml', viewer: 'json', llm: 'md' }
-
-/** A file name from a diagram's title: "Online Shop" gives "online-shop". */
-export function fileName(title: string, format: ExportFormat): string {
-  const slug = title
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-  return `${slug || 'diagram'}.${EXTENSION[format]}`
-}
-
+export { EXTENSION, fileName } from './fileName'
+export type { ExportFormat } from './fileName'
 export { measurer }
 
 export function toBase64(bytes: ArrayBuffer): string {
@@ -139,13 +123,13 @@ export function save(blob: Blob, name: string): void {
  * Markdown for a language model.
  */
 export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequence?: FlowSequence; deployment?: Diagram; states?: Diagram; sysml?: Diagram; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
-  // The whole workspace, whatever diagram is open: named after the workspace.
+  const name = exportedAs(format, open.viewer.name, open.scene.file ?? open.scene.title)
+  // The whole workspace, whatever diagram is open.
   if (format === 'llm') {
     const { workspaceAsMarkdown } = await otherFormats()
-    save(new Blob([workspaceAsMarkdown(open.viewer)], { type: 'text/markdown;charset=utf-8' }), fileName(open.viewer.name, format))
+    save(new Blob([workspaceAsMarkdown(open.viewer)], { type: 'text/markdown;charset=utf-8' }), name)
     return
   }
-  const name = fileName(open.scene.file ?? open.scene.title, format)
   if (format === 'viewer') {
     save(new Blob([writeDiagramFile(open.viewer, new Date().toISOString())], { type: 'application/json' }), name)
     return

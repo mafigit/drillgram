@@ -74,6 +74,7 @@ import UniformTypeIdentifiers
   var body: some SwiftUI.Scene {
     WindowGroup {
       WorkspaceScreen()
+        .modifier(Blue.InTheDark())
         .transaction { if Self.still { $0.disablesAnimations = true } }
         .preferredColorScheme(Self.appearance)
         #if DEBUG
@@ -913,6 +914,7 @@ struct WorkspaceScreen: View {
     let buttons = Group {
       Button("Back to now") { lookBack(place.length) }
         .buttonStyle(.borderedProminent)
+        .tint(Blue.fill)
         .disabled(changes.waiting > 0)
       Button("Restore this version") { restoring = true }
         .buttonStyle(.bordered)
@@ -2620,6 +2622,23 @@ struct WorkspaceScreen: View {
   }
 }
 
+/// The app's blue, set once for all of it. In the light the system's. In the dark the system's reads
+/// 4.37 : 1 on the grey rows of forms and panels (Apple's contrast audit, the inspector at the largest
+/// text), so text and symbols take a lighter blue there; white text cannot read on that, so what is
+/// filled behind white text (a prominent button) takes a deeper one.
+/// In the light nothing is set: the system draws as it always did (a bar's buttons in the text's
+/// colour, not blue).
+enum Blue {
+  static let dark = Color(red: 0.353, green: 0.675, blue: 1)
+  static let fill = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0, green: 0.4, blue: 0.867, alpha: 1) : .systemBlue })
+
+  /// The app's tint in the dark only.
+  struct InTheDark: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View { content.tint(scheme == .dark ? Blue.dark : nil) }
+  }
+}
+
 /// What went wrong, on a card in the top right corner (docs/agents/design.md). It goes by itself
 /// after 8 seconds, or by its button.
 struct ErrorCard: View {
@@ -2631,7 +2650,7 @@ struct ErrorCard: View {
     HStack(alignment: .top) {
       VStack(alignment: .leading, spacing: 8) {
         Text(text).font(.callout)
-        if let copy { Button("Save a copy", action: copy).buttonStyle(.borderedProminent) }
+        if let copy { Button("Save a copy", action: copy).buttonStyle(.borderedProminent).tint(Blue.fill) }
       }
       Button("Close", systemImage: "xmark", action: close).labelStyle(.iconOnly)
     }

@@ -143,20 +143,31 @@ public enum Core {
   /// The answer of a function that measures text with the core's fonts, asked in the rounds of
   /// `text_layout` (core.md): where it answers `{needs: [[role, run], …]}`, the runs no font of the
   /// core draws, `measure` measures them all and the core is asked again with every width so far.
-  /// Six rounds at most, as the web's `measuredRounds`. The core keeps the widths it was given on
-  /// the thread that asks; `forget` drops them first, so that every run it lacks is asked again.
-  static func measured(_ name: String, _ members: [(String, Data)], forget: Bool = false, measure: ([(String, String)]) -> [Double]) throws -> Data {
+  /// As the web's `measuredRounds`: asked again as long as the core names a width it was not given
+  /// yet, however many rounds a long text in many scripts takes; a round that names none is an error
+  /// in plain words. It always ends: each round gives one width more. The core keeps the widths it was
+  /// given on the thread that asks; `forget` drops them first, so that every run it lacks is asked again.
+  /// `asking`: the core, but in the tests.
+  static func measured(_ name: String, _ members: [(String, Data)], forget: Bool = false, measure: ([(String, String)]) -> [Double],
+                       asking: ((Data) -> Data)? = nil) throws -> Data {
     var widths: [(String, String, Double)] = []
-    for round in 0..<6 {
+    var given = Set<String>()
+    for round in 0... {
       var asked = members
       if forget && round == 0 { asked.append(("forget", Data("true".utf8))) }
       if !widths.isEmpty { asked.append(("widths", try JSONSerialization.data(withJSONObject: widths.map { [$0.0, $0.1, $0.2] }))) }
-      let answer = ask(name, object(asked))
+      let request = object(asked)
+      let answer = asking.map { $0(request) } ?? ask(name, request)
       guard let needs = RawJSON.member("needs", of: answer) else { return answer }
       let runs = try JSONDecoder().decode([[String]].self, from: needs).map { ($0[0], $0[1]) }
-      widths += zip(runs, measure(runs)).map { ($0.0.0, $0.0.1, $0.1) }
+      let new = runs.filter { !given.contains("\($0.0)\u{0}\($0.1)") }
+      guard !new.isEmpty else {
+        throw CoreError.error("the core asked again for widths it was given (\(runs.map(\.1).joined(separator: ", "))), so the text was not laid out")
+      }
+      for run in new { given.insert("\(run.0)\u{0}\(run.1)") }
+      widths += zip(new, measure(new)).map { ($0.0.0, $0.0.1, $0.1) }
     }
-    throw CoreError.error("the core still needs widths after 6 rounds")
+    preconditionFailure("unreachable: the rounds end by an answer or an error")
   }
 
   /// What measures the runs no font of the core draws (`{needs}`): Core Text in the role's font of

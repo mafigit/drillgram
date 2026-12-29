@@ -1,12 +1,14 @@
 // What "Export" offers and writes (J5, J135; #105, #119), against the web's own. What the menu offers, in which
 // words and under which file names (`session_editor`, src/session/export_menu.rs; apps/web session/exportMenu.ts)
 // is alike as JSON text, on the corpus's workspaces with notations, hidden tags and awkward names by seed from
-// each case's own name. `EXPORT_COUNTS=<file>` writes what was compared, from which the floors are set.
+// each case's own name. What `export_diagram` writes (src/export) is the web's to the letter, on the same
+// workspaces with more said of their boxes. `EXPORT_COUNTS=<file>` writes what was compared, from which the floors are set.
 import { appendFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { VIEW_NOTATIONS, applyEvent } from '@drillgram/model'
-import type { Workspace } from '@drillgram/model'
+import { VIEW_NOTATIONS, applyEvent, workspaceAsMarkdown } from '@drillgram/model'
+import type { Connection, ModelObject, Workspace } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { fileName } from '../../../../apps/web/src/export/fileName'
 import { hiddenOf } from '../../../../apps/web/src/scene/reader'
 import { exportMenu } from '../../../../apps/web/src/session/exportMenu'
 import { firstDifference } from '../canonical'
@@ -106,5 +108,96 @@ describe('what "Export" offers (J5)', () => {
     } finally {
       core.sessions.free(handle)
     }
+  })
+})
+
+describe('the workspace as Markdown for a language model (J135)', () => {
+  /** Half of what ran on 2026-12-29. */
+  const FLOORS = { workspaces: 1620, boxes: 225000, inside: 45000, members: 78000, blocks: 22000, twice: 49000, lines: 1590, flows: 33, interactions: 140, tagged: 4900, decisions: 2490, superseded: 385 }
+
+  const SAID = ['', ' ', 'One line.', '  Two\nlines  ', 'A\n\n\tthird\r\nafter a blank', '- a\n- b\n', 'Größe\u00a0über\u2028alles', '日本 🚲']
+  const TITLES = ['API', 'API', ' API ', 'Web  Shop', 'Web Shop', 'two\nlines', '*starred* `code`', '日本 🚲']
+  const TECHNOLOGY = ['', ' ', 'Go  1.25', 'HTTPS\nJSON', 'record']
+  const DAY = '2026-12-29'
+
+  /** More said of the boxes and lines than most of the corpus says, awkward names among it, and decisions about them. */
+  function told(ws: Workspace, random: Random): Workspace {
+    const now = tagged(ws, random)
+    const boxes = now.model.objects.map((o) => o.id)
+    const parentOf = new Map(now.model.objects.map((o) => [o.id, o.parent]))
+    /** Another box it can be a part of: none that is a part of it. */
+    const moved = (id: string) => {
+      const into = one(random, boxes)
+      for (let at: string | undefined = into; at !== undefined; at = parentOf.get(at)) if (at === id) return {}
+      parentOf.set(id, into)
+      return { parent: into }
+    }
+    const object = (o: ModelObject): ModelObject => ({
+      ...o,
+      ...(random() < 0.2 && { name: one(random, TITLES) }),
+      ...(random() < 0.4 && { description: one(random, SAID) }),
+      ...(random() < 0.3 && { technology: one(random, TECHNOLOGY) }),
+      ...(random() < 0.1 && { external: true as const }),
+      ...(random() < 0.1 && { icons: ['postgresql', 'own:queue'].slice(0, Math.floor(random() * 3)) }),
+      ...(random() < 0.1 && { instances: one(random, ['', '3', '1..*']) }),
+      ...(random() < 0.1 && { columns: [{ name: 'id', type: 'uuid', key: 'primary' as const }, { name: 'a  name' }, { name: ' ', type: 'text' }] }),
+      ...(random() < 0.1 && { sources: ['Shop', 'Bank', ' Shop'].map((workspaceName, i) => ({ workspace: `w${i}`, workspaceName, id: 'x' })) }),
+      ...(random() < 0.2 && moved(o.id)),
+      ...(random() < 0.15 && {
+        uml: {
+          metaclass: one(random, ['Class', 'Interface', 'Enumeration'] as const),
+          ...(random() < 0.5 && { stereotypes: ['entity', 'root'].slice(0, Math.floor(random() * 3)) }),
+          attributes: [{ name: 'total', type: 'Money', visibility: 'private' as const, ...(random() < 0.5 && { isStatic: true as const }), ...(random() < 0.5 && { isDerived: true as const }), multiplicity: '0..1', defaultValue: '0', ...(random() < 0.5 && { isReadOnly: true as const }) }, { name: 'bare' }].slice(0, Math.floor(random() * 3)),
+          operations: [{ name: 'place', visibility: 'public' as const, ...(random() < 0.5 && { isStatic: true as const }), ...(random() < 0.5 && { isAbstract: true as const }), ...(random() < 0.5 && { isQuery: true as const }), parameters: [{ name: 'items', type: 'Item', multiplicity: '*', direction: 'inout' as const }, { name: 'x' }], returnType: 'Order' }, { name: 'run' }].slice(0, Math.floor(random() * 3)),
+          ...(random() < 0.3 && { literals: ['OPEN', 'PAID'] }),
+        },
+      }),
+    })
+    const line = (c: Connection): Connection => ({
+      ...c,
+      ...(random() < 0.3 && { label: one(random, SAID) }),
+      ...(random() < 0.3 && { technology: one(random, TECHNOLOGY) }),
+      ...(random() < 0.1 && { uml: { metaclass: 'Association' as const } }),
+    })
+    let next: Workspace = { ...now, model: { ...now.model, objects: now.model.objects.map(object), connections: now.model.connections.map(line) } }
+    for (let left = Math.floor(random() * 4); left > 0; left--) {
+      next = applyEvent(next, { type: 'decisionAdded', title: one(random, ['Use  PostgreSQL', 'Queue']), date: DAY, context: one(random, SAID), decision: one(random, SAID), consequences: one(random, SAID), boxes: someOf(random, boxes).slice(0, 3), connections: someOf(random, next.model.connections).slice(0, 2).map((c) => c.id) })
+    }
+    if ((next.decisions?.length ?? 0) > 1 && random() < 0.5) next = applyEvent(next, { type: 'decisionStatusSet', number: 1, status: 'superseded', by: 2 })
+    return next
+  }
+
+  it('is what the web writes, to the letter, of the corpus’s workspaces', () => {
+    const counts = { workspaces: 0, boxes: 0, inside: 0, members: 0, blocks: 0, twice: 0, lines: 0, flows: 0, interactions: 0, tagged: 0, decisions: 0, superseded: 0 }
+    for (const { file, name, ws } of workspaces(0.3)) {
+      const random = drawnFor(`markdown ${name}`)
+      const handle = core.sessions.open({ base: told(ws, random) })
+      if (typeof handle !== 'number') continue
+      try {
+        const called = random() < 0.8 ? one(random, NAMES) : undefined
+        if (called !== undefined) core.sessions.set(handle, { name: called })
+        const { workspace, view, name: title } = core.sessions.shown(handle)
+        const text = workspaceAsMarkdown({ name: called ?? title, view, workspace })
+        const said = core.sessions.tool(handle, 'export_diagram', { format: 'markdown' }, { at: `${DAY}T10:00:00.000Z` })
+        const difference = same(said, { answer: { file_name: fileName(called ?? title, 'llm'), format: 'markdown', text } })
+        if (difference) expect.fail(`${file}: ${difference}`)
+        const has = (pattern: RegExp) => [...text.matchAll(pattern)].length
+        counts.workspaces++
+        counts.boxes += workspace.model.objects.length
+        counts.inside += has(/^ {2,}- \*\*/gm)
+        counts.members += has(/^ *- (Attributes|Operations|Literals|Columns): /gm)
+        counts.blocks += has(/\)\n {2,}[^ -]/g)
+        counts.twice += has(/ \(`[^`]+`\)/g)
+        counts.lines += workspace.model.connections.length
+        counts.flows += workspace.views.filter((v) => v.flow?.steps.length).length
+        counts.interactions += has(/Sequence diagram of the interaction/g)
+        counts.tagged += has(/^ *- Tags: /gm)
+        counts.decisions += workspace.decisions?.length ?? 0
+        counts.superseded += has(/^Status: superseded by ADR-002/gm)
+      } finally {
+        core.sessions.free(handle)
+      }
+    }
+    written('markdown', counts, FLOORS)
   })
 })

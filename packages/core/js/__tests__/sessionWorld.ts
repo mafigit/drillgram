@@ -277,6 +277,8 @@ export function bothOf(history: History, client: ClientMeasure, outside?: Outsid
   const reference = new Reference(history, client, outside)
   const opened = core.sessions.open({ history: { base: history.base, log: history.log, cursor: history.cursor, comments: history.comments } })
   if (typeof opened !== 'number') throw new Error(`the core does not open the history: ${JSON.stringify(opened)}`)
+  // As the editor of a session without a tab calls a workspace nobody named (apps/web session/editor.ts `file`).
+  core.sessions.set(opened, { name: 'Workspace' })
   return { reference, handle: opened }
 }
 

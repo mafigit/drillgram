@@ -290,6 +290,43 @@ export const coreSaid = (answer: ToolAnswer): Said => {
   return answer
 }
 
+/** How often a call was asked for widths before it was answered, by tool: each time with the session as it was. */
+export const askedWidths = new Map<string, number>()
+
+/**
+ * A call of the core as a client makes it that measured none of its texts yet. The reference runs first and has the
+ * core lay out the same cards, with the same client: the widths it gave are kept in the core, and until 2026-12-29
+ * a tool that changed the session and then asked for one went unseen here. They are forgotten first; and whenever
+ * widths are asked for, the session is as it was.
+ */
+async function fromNoWidths(handle: number, call: { name: string; args: unknown }, client: ClientMeasure, options: Parameters<Core['sessions']['toolLater']>[3], around: Parameters<Core['sessions']['toolLater']>[5]): Promise<Said> {
+  const now = () => canonical(core.sessions.state(handle))
+  core.text.forget()
+  let before: string | undefined
+  const measure: ClientMeasure = (runs) => {
+    const there = now()
+    before ??= there
+    askedWidths.set(call.name, (askedWidths.get(call.name) ?? 0) + 1)
+    return client(runs)
+  }
+  const state = core.sessions.state(handle)
+  const said = coreSaid(await core.sessions.toolLater(handle, call.name, call.args, options, measure, around))
+  if (before !== undefined) expect(before, `${call.name}: the session when it asks for widths`).toBe(canonical(state))
+  if (!('answer' in said)) expect(now(), `${call.name}: the session after no answer`).toBe(canonical(state))
+  return said
+}
+
+/** What a text of an agent's is called by in the arguments of the tools. */
+const TEXT_KEYS = new Set(['name', 'label', 'technology', 'description', 'text', 'title', 'context', 'decision', 'consequences', 'meaning', 'state', 'group', 'tag'])
+/** Signs no font of the core has: their widths are the client's. */
+export const STRANGE = '≤ Ωμέγα'
+
+/** A call with such signs at the end of its texts. */
+function strangely(args: unknown): unknown {
+  if (typeof args !== 'object' || args === null || Array.isArray(args)) return args
+  return Object.fromEntries(Object.entries(args).map(([key, value]) => [key, TEXT_KEYS.has(key) && typeof value === 'string' && value.trim() !== '' ? `${value} ${STRANGE}` : value]))
+}
+
 /** A history from events, each recorded at the clock, refused ones passed over as a log does. */
 export function historyOf(base: Workspace, events: readonly WorkspaceEvent[], by?: 'agent'): History {
   let history = startHistory(base)
@@ -378,6 +415,7 @@ export async function runFamilies<F extends string>(
   for (let start = 0; start < starts; start++) {
     const family = names[start % names.length]!
     const random = drawnFor(`${seed} ${family} ${start}`)
+    const strange = drawnFor(`${seed} ${family} ${start} strange`)
     const chain = starting[family](random)
     let history = historyOf(chain.base, chain.events)
     history = goTo(history, Math.floor(random() * (history.log.length + 1)))
@@ -395,7 +433,9 @@ export async function runFamilies<F extends string>(
     try {
       for (let step = 0; step < 10; step++) {
         const now = reference.state()
-        const call = families[family](random, now.workspace, now.view, now.length, reference)
+        const drawn = families[family](random, now.workspace, now.view, now.length, reference)
+        // Texts of an import are files: they stay as they are.
+        const call = 'set' in drawn || strange() >= 0.15 || /^(import|compare)_/.test(drawn.name) ? drawn : { ...drawn, args: strangely(drawn.args) }
         const where = `${chain.file} start ${start} step ${step} ${JSON.stringify(call).slice(0, 200)}`
         if ('set' in call) {
           Object.assign(reference, call.set)
@@ -405,7 +445,7 @@ export async function runFamilies<F extends string>(
         if (step === 0) core.sessions.set(handle, { platform: { faces: FACES } })
         const ids = freshIds()
         const theirs = await reference.call(call.name, call.args, ids)
-        const ours = coreSaid(await core.sessions.toolLater(handle, call.name, call.args, given(ids), client.measure, around))
+        const ours = await fromNoWidths(handle, call, client.measure, given(ids), around)
         if ('unported' in ours) {
           unported.set(ours.unported, (unported.get(ours.unported) ?? 0) + 1)
           break
@@ -458,7 +498,7 @@ export async function inBoth(base: Workspace, events: readonly WorkspaceEvent[],
       }
       const ids = freshIds()
       const theirs = await reference.call(call.name, call.args, ids)
-      const ours = coreSaid(await core.sessions.toolLater(handle, call.name, call.args, given(ids), client.measure, around))
+      const ours = await fromNoWidths(handle, call, client.measure, given(ids), around)
       expect(ours, `${call.name} ${JSON.stringify(call.args)}`).toEqual(theirs)
       expect(canonical(ours), `${call.name}: the answer, byte for byte`).toBe(canonical(theirs))
       if (inOrder(call.name)) expect(JSON.stringify(ours), `${call.name}: the order of its keys`).toBe(JSON.stringify(theirs))

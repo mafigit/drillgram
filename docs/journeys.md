@@ -4886,7 +4886,7 @@ it, once it is chosen.
 
 ## J131 Arrange can put short lines first
 
-Test: `apps/web/e2e/j131-short-lines-first.spec.ts`
+Test: `apps/web/e2e/j131-short-lines-first.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/ChangesJourney.swift`
 
 1. Open the app and import a C4 context diagram: "Web App" uses "Catalog", "Orders", "Accounts",
    "Sign In" and "Reports"; "Catalog" uses "Search", "Orders" uses "Payments" and "Accounts" uses

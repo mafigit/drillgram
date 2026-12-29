@@ -161,6 +161,29 @@ import XCTest
     XCTAssertTrue(waitUntil { self.same(self.places(), was) }, "one step back, every card where it stood")
   }
 
+  /// J131: "Arrange for short lines" under More: ticked, Arrange keeps the drawing with the shortest
+  /// lines instead of levels and rows, so a diagram arranged a moment before is drawn anew; the tick
+  /// is kept for the next launch.
+  func testArrangeForShortLinesIsAnotherDrawingAndIsKept() {
+    edit()
+    arrange()
+    XCTAssertTrue(saidLast(app, "Arranged ", prefix: true), lastSaid(app))
+    let levels = settled()
+    pressOrMore("Arrange for short lines")
+    arrange()
+    XCTAssertTrue(changed(from: levels), "another drawing: shorter lines, not levels and rows")
+    app.terminate()
+    // What was kept is not forgotten this time (`-DrillgramForgetKept`).
+    app.launchArguments.removeAll { $0 == "-DrillgramForgetKept" }
+    app.launch()
+    // The example changed opens as it was left: for editing.
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "open for editing as it was left")
+    app.buttons["More"].tap()
+    let tick = app.collectionViews.buttons["Arrange for short lines"]
+    XCTAssertTrue(tick.waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(tick.isSelected, "still ticked: kept on this device")
+  }
+
   func testArrangeTheSelectedCardsOnly() {
     edit()
     tap(card: "Ad Network")

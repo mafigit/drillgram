@@ -114,8 +114,9 @@ type UserEdit struct {
 	PasswordHash *string
 }
 
-// EditUser changes a user. Disabling them, or a new password, ends their sessions; the last
-// admin who is not disabled stays one (ErrLastOne).
+// EditUser changes a user. Disabling them, or a new password, ends their sessions, and a new password
+// their access tokens too (J201): somebody else may have had the account, and made one. The last admin
+// who is not disabled stays one (ErrLastOne).
 func (s *Store) EditUser(ctx context.Context, id string, edit UserEdit) (User, error) {
 	var user User
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -144,6 +145,9 @@ func (s *Store) EditUser(ctx context.Context, id string, edit UserEdit) (User, e
 		}
 		if user.Disabled || edit.PasswordHash != nil {
 			_, err = tx.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1", id)
+		}
+		if err == nil && edit.PasswordHash != nil {
+			_, err = tx.Exec(ctx, "DELETE FROM access_tokens WHERE user_id = $1", id)
 		}
 		return err
 	})

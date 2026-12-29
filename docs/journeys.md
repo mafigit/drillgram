@@ -2904,7 +2904,7 @@ of its plain or cloud entry, which stays only while a frame without a colour has
 
 ## J87 Hints when a diagram breaks the rules of its notation
 
-Test: `apps/web/e2e/j87-notation-hints.spec.ts`
+Test: `apps/web/e2e/j87-notation-hints.spec.ts`; iPad and iPhone (steps 1–3, no "Ignore here" or rule set switched yet): `apps/apple/DrillgramUITests/HintsJourney.swift`
 
 1. Open the app, pick "C4 diagram" under "Notation", add the software system "Shop" (described).
    Open it and add the container "API" (described, no technology).

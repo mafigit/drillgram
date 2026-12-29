@@ -87,6 +87,24 @@ import XCTest
     keep("back out")
   }
 
+  /// The paper beside the diagram, outside its bounds, is the canvas too: a tap there takes the
+  /// selection away as a tap on the paper inside it does, and a pinch there still zooms.
+  func testATapOnThePaperBesideTheDiagramTakesTheSelectionAway() {
+    let customer = card("Customer")
+    XCTAssertTrue(customer.waitForExistence(timeout: Journey.patience))
+    customer.tap()
+    XCTAssertTrue(customer.wait(for: \.isSelected, toEqual: true, timeout: Journey.patience))
+    let fitted = customer.frame
+    // Above the diagram, fitted to the screen's width: paper the diagram does not reach.
+    let beside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+    XCTAssertLessThan(beside.screenPoint.y, fitted.minY - 60, "the paper above the diagram")
+    beside.tap()
+    XCTAssertTrue(customer.wait(for: \.isSelected, toEqual: false, timeout: Journey.patience), "nothing selected")
+    XCTAssertFalse(app.staticTexts["selection"].label.contains("Customer"), app.staticTexts["selection"].label)
+    app.scrollViews.firstMatch.pinch(withScale: 3, velocity: 3)
+    XCTAssertGreaterThan(card("Customer").frame.width, fitted.width * 1.3, "a pinch on the canvas zooms")
+  }
+
   func testAPinchZoomsInAndADragMovesTheDiagram() {
     let customer = card("Customer")
     XCTAssertTrue(customer.waitForExistence(timeout: Journey.patience))

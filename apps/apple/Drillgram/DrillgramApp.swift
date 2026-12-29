@@ -551,24 +551,28 @@ struct WorkspaceScreen: View {
     .onChange(of: searching) { _, open in if !open { searchText = "" } }
     .onChange(of: findingEnd) { _, open in if !open { endText = "" } }
     // A sequence diagram's panel and messages, asked again as the view or the history changes.
-    .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)|sequence") {
+    // What is asked of the view open is asked again for another workspace, view or place in the
+    // history (`openAsked`); an answer that comes after its question was replaced is dropped.
+    .task(id: "\(openAsked)|sequence") {
       guard let session, shown?.kinds[view] == "interaction" else { sequence = nil; return }
-      if let panel = try? await session.interactionPanel(), let held = try? await session.interaction() {
+      if let panel = try? await session.interactionPanel(), let held = try? await session.interaction(), !Task.isCancelled {
         sequence = SequenceShown(panel: panel, interaction: held)
       }
     }
-    .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)|\(commentsDone)") {
-      comments = shown == nil ? nil : try? await session?.comments()
+    .task(id: "\(openAsked)|\(commentsDone)") {
+      let read = shown == nil ? nil : try? await session?.comments()
+      if !Task.isCancelled { comments = read }
     }
-    .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)|\(viewingPast)|decisions") {
+    .task(id: "\(openAsked)|\(viewingPast)|decisions") {
       if viewingPast { decisionsAsk = nil }
-      badges = viewingPast || shown == nil ? [] : (try? await session?.decisionBadges()) ?? []
+      let read = viewingPast || shown == nil ? [] : (try? await session?.decisionBadges()) ?? []
+      if !Task.isCancelled { badges = read }
     }
     // The workspace's name told to the session: the Markdown is named after it.
-    .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(String(describing: shown?.lens))|\(name)|exports") {
+    .task(id: "\(openAsked)|\(String(describing: shown?.lens))|\(name)|exports") {
       guard let session, shown != nil else { exportsOffer = nil; return }
       try? await session.name(name)
-      if let offer = try? await session.exports() { exportsOffer = offer }
+      if let offer = try? await session.exports(), !Task.isCancelled { exportsOffer = offer }
     }
     // Home's note: its seconds counted while the app is active; a delete that failed, said.
     .onChange(of: scenePhase) { homeNotes.active(scenePhase == .active, window: window) }
@@ -593,12 +597,15 @@ struct WorkspaceScreen: View {
       failureShown = false
       nextFailure()
     }
-    // Asked again as the view or the history changes: a pick is a change of the history.
-    .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)") {
-      notations = shown == nil ? nil : try? await session?.notations()
-      examplesMenu = shown == nil ? nil : try? await session?.examples()
-      gatherEntry = shown == nil ? nil : try? await session?.gatherMenu(current: nil, workspaces: [])
-      shapeMenu = shown == nil ? nil : try? await session?.shapeMenu(recent: recentLibraries, here: hereLibraries)
+    // Asked again as the workspace, the view or the history changes: a pick is a change of the history.
+    .task(id: openAsked) {
+      let session = shown == nil ? nil : session
+      let notations = try? await session?.notations()
+      let examples = try? await session?.examples()
+      let gather = try? await session?.gatherMenu(current: nil, workspaces: [])
+      let shapes = try? await session?.shapeMenu(recent: recentLibraries, here: hereLibraries)
+      guard !Task.isCancelled else { return }
+      (self.notations, examplesMenu, gatherEntry, shapeMenu) = (notations, examples, gather, shapes)
     }
     // Picked on this view: none on another.
     .onChange(of: shown?.view) { hereLibraries = [] }
@@ -1782,6 +1789,11 @@ struct WorkspaceScreen: View {
   }
 
   private var workspace: Workspace? { shown?.workspace }
+  /// What the asks of the view open are of: the session (each workspace opened is another), the view
+  /// and the place in the history. Two workspaces at the same view and place are not one.
+  private var openAsked: String {
+    "\(session.map { "\(ObjectIdentifier($0).hashValue)" } ?? "")|\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)"
+  }
   /// The view open, as the session says it.
   private var shownView: Workspace.View? { shown.flatMap { now in now.workspace.views.first { $0.id == now.view } } }
   private var view: String { shown?.view ?? "landscape" }

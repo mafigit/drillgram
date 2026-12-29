@@ -1332,6 +1332,7 @@ Test: `apps/web/e2e/j32-arrange.spec.ts`
    "Arrange".
 10. On a diagram of 25 cards, in a browser with four processor cores: press "Arrange", then "Stop
     arranging"; have the engine answer and press "Arrange". Undo, and arrange it with two cores.
+11. Pull a card of two that are not connected 40 px taller, and press "Arrange". Then give it a description.
 
 Expected: the press in step 3 shows at once: the button and the diagram are busy while the
 engine works, and at rest again when the cards are in place. While the engine works the cards
@@ -1353,6 +1354,7 @@ as ever. In step 8 the work ends with the workspace that is left. In step 9 the 
 arranged as any other, none on another and each as large as the drawing has it. In step 10 the
 engine's three drawings are made side by side and the stop ends all three; the cards then stand where
 they do with two cores, where the drawings are made one after the other.
+In step 11 the card stays as tall as it was pulled: arranging fits no card to its text. Its new description does.
 Arranging is one change in the history. Cards stand no further apart than they need: two
 cards with four labelled connections are as far apart as their widest label is wide, or 60
 px, though TALA leaves 440 px where that label is a little wider than a card.

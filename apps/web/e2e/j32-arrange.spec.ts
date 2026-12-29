@@ -94,6 +94,28 @@ test('J32 Arrange lays the diagram out, and only cards with many connections gro
   expect(consoleErrors).toEqual([])
 })
 
+// How tall a card is for its text is decided when its text is written: arranging leaves that alone (J201 says so
+// of a card an agent made without a browser, which may be a step too tall or too short).
+test('J32 Arrange fits no card to its text: that is done as its description changes', async ({ editor, page }) => {
+  await editor.open()
+  const cards: Locator[] = []
+  for (const name of NAMES.slice(0, 2)) cards.push(await editor.addElement('Software System', name))
+  // A card keeps its width of 220: that tells how large the diagram is shown.
+  const heights = () => Promise.all(cards.map(async (card) => { const box = await boxOf(card); return Math.round((box.height / box.width) * 220) }))
+  await editor.resize('Online Shop', 'bottom-right', { x: 0, y: 40 }, 1, 'card')
+  await expect.poll(heights).toEqual([160, 120])
+
+  const busy = await editor.recordAttribute(editor.arrangeButton, 'aria-busy')
+  await editor.arrange()
+  await expect.poll(busy).toEqual(['true', 'false'])
+  await expect.poll(heights).toEqual([160, 120])
+
+  await editor.openEditForm('Online Shop')
+  await page.getByRole('textbox', { name: 'Description' }).fill('Sells')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(heights).toEqual([120, 120])
+})
+
 // A card that "Arrange" made larger: its connectors start at the border it has now.
 test('J32 Connectors and labels go by the size a card has after Arrange', async ({ editor }) => {
   await editor.open()

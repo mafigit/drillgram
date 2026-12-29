@@ -25,7 +25,7 @@ fail() {
 json() { curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' "${@:2}" "$APP$1"; }
 # As the host's log and files give the time.
 now() { date -u +%FT%T.%NZ; }
-on_host() { kubectl -n "$NAMESPACE" exec -i git-host -- "$@"; }
+on_host() { kubectl -n "$NAMESPACE" exec git-host -- "$@"; }
 commits() { on_host su git -c 'git -C /home/git/diagrams.git rev-list --count main 2>/dev/null || echo 0'; }
 workspace() { kubectl -n "$NAMESPACE" get configmap kept -o 'jsonpath={.data.workspace}'; }
 
@@ -85,7 +85,12 @@ EOF
     id=$(workspace)
     state=$(json "/api/workspaces/$id/git" -X PUT \
       -d "{\"repository\":\"git@git-host.$NAMESPACE.svc.cluster.local:diagrams.git\",\"branch\":\"main\",\"file\":\"kept.drillgram.json\"}")
-    jq -er .git.publicKey <<<"$state" | on_host su git -c 'cat >> ~/.ssh/authorized_keys'
+    key=$(jq -er .git.publicKey <<<"$state")
+    # As an argument, and read back. Through `kubectl exec -i` into `cat >> file` it can get lost without an
+    # error: the exec ends, with 0, once nothing over there has its output open, whatever is still to come in.
+    # shellcheck disable=SC2016 # the shell over there puts it in
+    has=$(on_host su git -c 'printf "%s\n" "$1" >> ~/.ssh/authorized_keys && cat ~/.ssh/authorized_keys' sh "$key")
+    test "$has" = "$key" || fail "the host was given the key \"$key\" and lets in \"$has\""
     shown=$(on_host ssh-keygen -l -E sha256 -f /etc/ssh/ssh_host_ed25519_key.pub | cut -d ' ' -f 2)
     test "$(jq -r .git.hostKey <<<"$state")" = "$shown" || fail "the server shows another key than the host has: $state"
     sync "$id"
@@ -102,7 +107,7 @@ EOF
   tell)
     # Whatever of it there is: this is run where something is broken.
     set +e
-    on_host sh -c 'cd /home/git; date -u; ls -lad / /home . .ssh; stat .ssh/authorized_keys; cat -A .ssh/authorized_keys' </dev/null 2>&1
+    on_host sh -c 'cd /home/git; date -u; ls -lad / /home . .ssh; stat .ssh/authorized_keys; cat -A .ssh/authorized_keys' 2>&1
     # Enough for the last two connections and the readiness probe's between them.
     kubectl -n "$NAMESPACE" logs git-host --timestamps --tail 300 2>&1
     exit 0

@@ -159,6 +159,25 @@ import XCTest
     XCTAssertTrue(waitUntil { self.frame("Front").frame.contains(self.card("Customer").frame) }, "one step back, Customer in it again")
   }
 
+  /// J124: a new card lands in sight, beside the card selected, as the core places it: the view
+  /// stays where it is.
+  func testANewStickyNoteLandsBesideTheCardSelectedTheViewStill() {
+    edit()
+    card("Customer").tap()
+    XCTAssertTrue(card("Customer").waitForSelected())
+    let before = card("Customer").frame
+    press("Add")
+    app.buttons["Sticky note"].tap()
+    let note = card("Sticky note")
+    XCTAssertTrue(note.waitForExistence(timeout: Journey.patience), "a note")
+    XCTAssertTrue(app.descendants(matching: .any)["pad: Text styles"].waitForExistence(timeout: Journey.patience), "its text takes the keys")
+    app.buttons["Done typing"].tap()
+    XCTAssertEqual(card("Customer").frame.minX, before.minX, accuracy: 1, "the view did not move")
+    XCTAssertEqual(card("Customer").frame.minY, before.minY, accuracy: 1, "the view did not move")
+    XCTAssertGreaterThan(note.frame.minX, before.maxX, "to the right of Customer: \(note.frame), \(before)")
+    XCTAssertTrue(app.windows.firstMatch.frame.contains(note.frame), "in sight: \(note.frame)")
+  }
+
   /// J69: a sticky note from "+", its text typed at once; let go over a card it sticks on it and goes
   /// along with it; "Take off" in its inspector takes it off, and the card then goes alone.
   func testAStickyNoteIsStuckOnACardGoesAlongAndComesOff() {

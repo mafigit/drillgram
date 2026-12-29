@@ -2344,19 +2344,24 @@ struct WorkspaceScreen: View {
     return tabs.filter { $0.name == menu.first } + tabs.filter { $0.name != menu.first }
   }
 
-  /// A shape added as the core says (`add_box` with what it takes for it, where the core's tool puts
-  /// a box given no place), named after it, selected and brought into sight, its name ready to type
+  /// A shape added as the core says (its `add`), named after it, selected, its name ready to type
   /// over in the inspector; its library is the one picked last, and picked on this view. Nothing is
   /// presented between the menu and the box: an alert raised from the menu's press was sometimes
   /// taken away with the menu.
   private func addShape(_ shape: Session.Shape, from library: String) {
     recentLibraries = [library] + recentLibraries.filter { $0 != library }
     if !hereLibraries.contains(library) { hereLibraries.append(library) }
-    change("add_box", shape.add.dictionary(adding: ["name": shape.label])) { answer in
-      if let id = (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["id"] as? String {
-        revealing = id
-        naming = id
-      }
+    // Put where the canvas shows it, beside the card selected (`Session.addShape`, J124); brought
+    // into sight only where the core puts it out of sight.
+    guard let session, editing else { return }
+    guard let seen = canvasLink.view?.seen else {
+      failed = "\(shape.label) was not added: no diagram is shown to put it on."
+      return
+    }
+    ask(failing: { said($0) }, keep: true) {
+      let added = try await session.addShape(shape.add, name: shape.label, camera: seen.camera, canvas: seen.canvas)
+      if let box = added.box { await MainActor.run { if added.unseen { revealing = box } else { selected = .card(box) }; naming = box } }
+      return (session, added.shown, nil)
     }
   }
 

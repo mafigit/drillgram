@@ -670,7 +670,8 @@ one simulator, shut down after use.
   selected as the core places it (J124): `boxSaved` makes its event, `placeNew` its place by what the
   canvas shows (`CanvasView.seen`, told to the session as its camera), `boxSaved` again with that
   place, the event to `session_event` (`Session.addBox`); the view moves only where the core says it
-  is out of sight. "+"'s shapes follow once `boxSaved`'s details take a shape's `icons`;
+  is out of sight. "+"'s shapes go the same way (`Session.addShape`): a shape's `add` gives its kind,
+  the rest of it, its shape and icon too, goes on whole as the details (J76);
   a note is its text alone, its description, named by its first line by the core (`note_title`),
   so its inspector has one field, "Text", which takes the keys at once with its words selected,
   and "Done" over the keyboard ends the typing as for every field of lines of their own (Return

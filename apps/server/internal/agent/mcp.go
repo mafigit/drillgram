@@ -31,19 +31,30 @@ import (
 //go:embed tools.json
 var catalogue []byte
 
-var toolNames = func() map[string]bool {
+// Tools are what an agent is offered: the list as it is sent, and the names in it.
+type Tools struct {
+	list  json.RawMessage
+	names map[string]bool
+}
+
+// TabTools are the tools a tab that shares runs.
+var TabTools = NewTools(catalogue)
+
+// NewTools reads a list of tools as MCP writes one. It is built into the server: one that cannot be
+// read ends it at its start.
+func NewTools(list []byte) *Tools {
 	var tools []struct {
 		Name string `json:"name"`
 	}
-	if err := json.Unmarshal(catalogue, &tools); err != nil {
-		panic("internal/agent/tools.json: " + err.Error())
+	if err := json.Unmarshal(list, &tools); err != nil {
+		panic("a list of tools: " + err.Error())
 	}
 	names := map[string]bool{}
 	for _, tool := range tools {
 		names[tool.Name] = true
 	}
-	return names
-}()
+	return &Tools{list: list, names: names}
+}
 
 // What the MCP SDK the Worker runs says of itself and of the 2025 versions of the protocol.
 const (
@@ -83,8 +94,8 @@ type Response struct {
 	Stream bool
 }
 
-// Serve answers one request to /mcp of a tab that is sharing.
-func Serve(method string, header func(string) string, body []byte, forward Forward) Response {
+// Serve answers one request to /mcp of an agent that is offered these tools, which forward runs.
+func Serve(method string, header func(string) string, body []byte, tools *Tools, forward Forward) Response {
 	if method != http.MethodPost {
 		// 2026-07-28 has no stream of its own and no session to end.
 		if version := standardHeaders(header).version; version != "" && isModern(version) {
@@ -95,7 +106,7 @@ func Serve(method string, header func(string) string, body []byte, forward Forwa
 	}
 	switch method {
 	case http.MethodPost:
-		return post(header, body, forward)
+		return post(header, body, tools, forward)
 	case http.MethodGet:
 		if !strings.Contains(header("Accept"), eventStream) {
 			return failure(http.StatusNotAcceptable, codeConnection, "Not Acceptable: Client must accept text/event-stream")
@@ -124,7 +135,7 @@ const KeepAlive = 15_000 // milliseconds, as the SDK's DEFAULT_SSE_KEEP_ALIVE_MS
 
 // post answers a POST in the revision it speaks. What is no JSON goes the way of the 2025
 // revisions.
-func post(header func(string) string, body []byte, forward Forward) Response {
+func post(header func(string) string, body []byte, tools *Tools, forward Forward) Response {
 	if len(body) > maxBody {
 		if !isJSON(header("Content-Type")) {
 			return failure(http.StatusUnsupportedMediaType, codeConnection, "Unsupported Media Type: Content-Type must be application/json")
@@ -133,12 +144,12 @@ func post(header func(string) string, body []byte, forward Forward) Response {
 	}
 	var raw json.RawMessage
 	if len(body) == 0 || json.Unmarshal(body, &raw) != nil {
-		return postLegacy(header, body, forward)
+		return postLegacy(header, body, tools, forward)
 	}
 	h := standardHeaders(header)
 	r := classify(h, raw)
 	if r.kind == routeLegacy {
-		return postLegacy(header, body, forward)
+		return postLegacy(header, body, tools, forward)
 	}
 	if !isJSON(header("Content-Type")) {
 		return failure(http.StatusUnsupportedMediaType, codeConnection, "Unsupported Media Type: Content-Type must be application/json")
@@ -146,10 +157,10 @@ func post(header func(string) string, body []byte, forward Forward) Response {
 	if r.kind == routeReject {
 		return r.refusal
 	}
-	return serveModern(r, h, forward)
+	return serveModern(r, h, tools, forward)
 }
 
-func postLegacy(header func(string) string, body []byte, forward Forward) Response {
+func postLegacy(header func(string) string, body []byte, tools *Tools, forward Forward) Response {
 	accept := header("Accept")
 	if !strings.Contains(accept, jsonType) || !strings.Contains(accept, eventStream) {
 		return failure(http.StatusNotAcceptable, codeConnection, "Not Acceptable: Client must accept both application/json and text/event-stream")
@@ -198,7 +209,7 @@ func postLegacy(header func(string) string, body []byte, forward Forward) Respon
 	var waits []func() []byte
 	for _, m := range messages {
 		if m.kind == kindRequest {
-			waits = append(waits, handle(m, forward))
+			waits = append(waits, handle(m, tools, forward))
 		}
 	}
 	if len(waits) == 0 {
@@ -217,7 +228,7 @@ func postLegacy(header func(string) string, body []byte, forward Forward) Respon
 }
 
 // handle answers one request: the tab is asked now, and the answer is written once it is there.
-func handle(m message, forward Forward) func() []byte {
+func handle(m message, tools *Tools, forward Forward) func() []byte {
 	switch m.method {
 	case "initialize":
 		var params struct {
@@ -242,9 +253,9 @@ func handle(m message, forward Forward) func() []byte {
 		if cursor, there := field(m.params, "cursor"); there && !isString(cursor) {
 			return now(errorOf(m.id, codeInternal, zodIssues(typeIssue("string", []string{"params", "cursor"}, cursor))))
 		}
-		return now(resultOf(m.id, ordered{{"tools", json.RawMessage(catalogue)}}))
+		return now(resultOf(m.id, ordered{{"tools", tools.list}}))
 	case "tools/call":
-		tool, args, refused := toolCall(m)
+		tool, args, refused := toolCall(m, tools)
 		if refused != nil {
 			return now(refused)
 		}
@@ -257,7 +268,7 @@ func handle(m message, forward Forward) func() []byte {
 }
 
 // toolCall reads the tool a call names and its arguments, or answers what is wrong with it.
-func toolCall(m message) (tool string, args json.RawMessage, refused []byte) {
+func toolCall(m message, tools *Tools) (tool string, args json.RawMessage, refused []byte) {
 	name, _ := field(m.params, "name")
 	args, hasArgs := field(m.params, "arguments")
 	var issues []string
@@ -271,7 +282,7 @@ func toolCall(m message) (tool string, args json.RawMessage, refused []byte) {
 		return "", nil, errorOf(m.id, codeParams, "Invalid tools/call request: "+zodIssues(issues...))
 	}
 	_ = json.Unmarshal(name, &tool)
-	if !toolNames[tool] {
+	if !tools.names[tool] {
 		return "", nil, errorOf(m.id, codeParams, "Tool "+tool+" not found")
 	}
 	if !hasArgs {

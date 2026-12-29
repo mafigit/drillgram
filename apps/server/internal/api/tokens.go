@@ -109,15 +109,15 @@ func (s *server) mcpByToken(c fiber.Ctx) error {
 	if origin := c.Get(fiber.HeaderOrigin); origin != "" && !s.isOwnOrigin(c, origin) {
 		return plain(c, fiber.StatusForbidden, "Origin not allowed.")
 	}
-	if _, err := s.store.UserOfAccessToken(c.Context(), sent[1]); errors.Is(err, store.ErrNotFound) {
+	user, err := s.store.UserOfAccessToken(c.Context(), sent[1])
+	if errors.Is(err, store.ErrNotFound) {
 		c.Set(fiber.HeaderWWWAuthenticate, "Bearer")
 		return plain(c, fiber.StatusUnauthorized, "This access token is not valid. It may have ended or been revoked: make a new one in Drillgram, under Account.")
-	} else if err != nil {
+	}
+	if err != nil {
 		return err
 	}
-	return answerMCP(c, func(string, json.RawMessage) func() agent.Reply {
-		return func() agent.Reply {
-			return agent.Reply{Error: "This tool is not there without an open tab.", Failed: true}
-		}
+	return answerMCP(c, agent.ServerTools, func(name string, args json.RawMessage) func() agent.Reply {
+		return func() agent.Reply { return s.runTool(c, user, name, args) }
 	}, nil)
 }

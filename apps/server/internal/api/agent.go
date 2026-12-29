@@ -101,13 +101,13 @@ func (s *server) mcp(c fiber.Ctx) error {
 	if session != nil {
 		forward, done = session.Forward, session.Done()
 	}
-	return answerMCP(c, forward, done)
+	return answerMCP(c, agent.TabTools, forward, done)
 }
 
-// answerMCP answers a request to /mcp; forward runs the tools it calls. A stream it opens goes on until
+// answerMCP answers a request to /mcp of an agent that is offered these tools, which forward runs. A stream it opens goes on until
 // done, or until the agent goes.
-func answerMCP(c fiber.Ctx, forward agent.Forward, done <-chan struct{}) error {
-	answer := agent.Serve(c.Method(), func(name string) string { return c.Get(name) }, c.Body(), forward)
+func answerMCP(c fiber.Ctx, tools *agent.Tools, forward agent.Forward, done <-chan struct{}) error {
+	answer := agent.Serve(c.Method(), func(name string) string { return c.Get(name) }, c.Body(), tools, forward)
 	for _, header := range answer.Header {
 		c.Set(header[0], header[1])
 	}

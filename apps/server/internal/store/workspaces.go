@@ -109,6 +109,23 @@ func (s *Store) Workspaces(ctx context.Context, userID string) ([]Workspace, err
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Workspace])
 }
 
+// ChangedWorkspace is a workspace with when its log got its newest entry, or when it was made.
+type ChangedWorkspace struct {
+	Workspace
+	ChangedAt time.Time
+}
+
+// WorkspacesByChange lists the workspaces a user may open, the one that changed last first.
+func (s *Store) WorkspacesByChange(ctx context.Context, userID string) ([]ChangedWorkspace, error) {
+	rows, err := s.pool.Query(ctx, "SELECT "+workspaceColumns+`,
+		coalesce((SELECT l.at FROM workspace_log l WHERE l.workspace_id = w.id AND l.seq = w.head), w.created_at) AS changed`+
+		workspaceOfMember+" ORDER BY changed DESC, w.id", userID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[ChangedWorkspace])
+}
+
 // Role is what a user may do in a workspace: owner, editor or viewer; ErrNotFound for anybody
 // who is neither a member of it nor of its space. Every question of who may do what in one
 // workspace comes here or to Workspace, the requests of the API and its room (J134) alike, and

@@ -1,0 +1,28 @@
+[
+  {
+    "name": "list_workspaces",
+    "description": "List the workspaces you can open, the one that changed last first: each with its id, name, space, your role in it, its owner and when it changed (changed_at). query finds those whose name holds it, in any case. diagram is what the other tools take to work in it. more is true when there are more than were asked for.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "query": { "type": "string", "maxLength": 200, "description": "A part of the name." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }
+      }
+    },
+    "annotations": { "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false }
+  },
+  {
+    "name": "open_workspace",
+    "description": "Open the workspace the user means: by its name, its id, or a link to it that they pasted, which may lead to one view of it. Answers diagram, which names the workspace and the view: give it to every other tool. When more than one workspace has the name, none is opened and they are listed: ask the user which one. Opening moves nobody's screen.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workspace": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "A name, an id, or a link of this Drillgram." }
+      },
+      "required": ["workspace"]
+    },
+    "annotations": { "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false }
+  }
+]

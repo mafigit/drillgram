@@ -171,7 +171,7 @@ func classifyNotification(h headers, m message, raw json.RawMessage) route {
 }
 
 // serveModern answers a request of 2026-07-28.
-func serveModern(r route, h headers, forward Forward) Response {
+func serveModern(r route, h headers, tools *Tools, forward Forward) Response {
 	m := r.message
 	var id json.RawMessage = json.RawMessage("null")
 	if m.kind == kindRequest {
@@ -199,14 +199,14 @@ func serveModern(r route, h headers, forward Forward) Response {
 		}))
 	case "tools/list":
 		return answer(resultOf(id, ordered{
-			{"tools", json.RawMessage(catalogue)},
+			{"tools", tools.list},
 			{"resultType", "complete"},
 			{"ttlMs", 0},
 			{"cacheScope", "private"},
 			{"_meta", serverInfo},
 		}))
 	case "tools/call":
-		tool, args, refused := toolCall(m)
+		tool, args, refused := toolCall(m, tools)
 		if refused != nil {
 			return answer(refused)
 		}

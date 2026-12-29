@@ -61,10 +61,16 @@ extension XCUIElement {
   /// second after the last, and a form slides down and up with it (70 points on the iPad,
   /// 2026-12-29), so a tap at once lands where its row was. A return ends most fields, and the
   /// keyboard with them: nothing is waited for then.
+  /// Five keys at a time: on a busy Mac XCUITest loses what comes after the sixth to eighth key of
+  /// one call, in the first typing after a launch ("Cart Ser" stays): 7 of 40 at once, 0 of 80 so.
   func typeText(_ text: String) {
     let keyboard = XCUIApplication().keyboards.firstMatch
     let shown = keyboard.exists
-    perform(NSSelectorFromString("typeText:"), with: text)
+    var rest = Substring(text)
+    while !rest.isEmpty {
+      perform(NSSelectorFromString("typeText:"), with: String(rest.prefix(5)))
+      rest = rest.dropFirst(5)
+    }
     guard shown, !text.hasSuffix("\n") else { return }
     _ = Journey.until(within: 3) { keyboard.exists }
     var last: [CGRect] = []

@@ -799,7 +799,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   journeys' 63 minutes on the owner's Mac (188 journeys, 2026-12-29; ours take 37% less). Whether
   something stands still is asked with XCTest's `XCTNSPredicateExpectation`: it compares two looks,
   which must lie a second apart. After typing, `typeText` waits for the keyboard to be back: it goes
-  while XCUITest types, and a form slides 70 points down and up with it. A wait whose running out is a normal path keeps its own short time (EditJourney's
+  while XCUITest types, and a form slides 70 points down and up with it. It types five keys at a time:
+  on a busy Mac XCUITest loses all that comes after the sixth to eighth key of one call, in the first
+  typing after a launch (the app shows each key it gets; GitHub's "Billing" stayed "Bil", here "Cart
+  Service" stayed "Cart Ser"). Two simulators under load, first typings only, 2026-12-29: 7 of 40 lost
+  at once, 0 of 80 in fives; waiting for the keyboard to fold and come back after the first key, 3 of 44. A wait whose running out is a normal path keeps its own short time (EditJourney's
   inspector gone when locked, the `_ =` waits for a button to be hittable, ItemJourney's and
   MoveJourney's fallbacks, the pad's phone sheet); CanvasJourney's 1 s is its meaning, a tap taken
   at once. A field is typed into once it has the keys (`waitForKeys`); a toggle is read until it

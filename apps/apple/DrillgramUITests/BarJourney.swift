@@ -20,6 +20,9 @@ import XCTest
   let controls = ["Search", "View", "Share", "More", "Open", "Fit", "Tags", "Key"]
 
   func expectEveryControl(_ shot: String) {
+    // At rest first: in the middle of a turn a control is there and not yet to be pressed (the
+    // iPad Pro of iOS 26 turns slower than the mini).
+    settled()
     let frames = controls.map { name -> CGRect in
       let control = app.buttons[name]
       XCTAssertTrue(control.exists, "\(name) is in the bar")
@@ -36,7 +39,6 @@ import XCTest
     } else {
       XCTAssertTrue(app.buttons["crumb: Overview"].isHittable)
     }
-    settled()
     keep(shot)
   }
 

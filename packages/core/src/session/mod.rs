@@ -497,6 +497,10 @@ pub(crate) fn run_tool(
                 Some("svg") => svg::export_svg(session, measure),
                 #[cfg(feature = "full")]
                 Some("markdown") => export_menu::markdown(session),
+                #[cfg(feature = "full")]
+                Some("mermaid") => {
+                    export_menu::written(session, "mermaid", "mmd", crate::export::as_mermaid)
+                }
                 Some(other) => Err(Fault::Unported(format!("export_diagram as {other}"))),
                 None => unreachable!("a format that is none is refused"),
             }

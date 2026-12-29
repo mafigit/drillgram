@@ -87,6 +87,22 @@ pub(super) fn markdown(session: &mut Session) -> Answered {
     }))
 }
 
+/// `export_diagram` as the open view's text in `format`.
+pub(super) fn written(
+    session: &mut Session,
+    format: &str,
+    extension: &str,
+    write: fn(&Workspace, &View) -> Result<String, Fault>,
+) -> Answered {
+    let opened = session.opened()?;
+    let (ws, view) = (&opened.workspace, opened.view());
+    Ok(json!({
+        "file_name": file_name(&view_title(ws, view), extension)?,
+        "format": format,
+        "text": write(ws, view)?,
+    }))
+}
+
 /// `exportMenu`.
 pub(super) fn exports(session: &Session, ws: &Workspace, view: &View) -> Result<Value, Fault> {
     let flow = view.flow.is_some();

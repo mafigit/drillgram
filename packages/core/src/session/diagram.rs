@@ -131,8 +131,31 @@ impl Relationships {
     }
 }
 
-/// `diagramOfView` without what the editor draws (`drawn`).
+/// `diagramOfView` without what the editor draws (`drawn`) and without the interaction of a sequence
+/// diagram, which `read_diagram` lays over it.
 pub(crate) fn diagram_of_view(ws: &Workspace, view: &View) -> Result<Value, Fault> {
+    Ok(with_ids(ws, view)?.0)
+}
+
+/// `diagramOfView` without what the editor draws, as the text formats write it.
+#[cfg(feature = "full")]
+pub(crate) fn exported_diagram(ws: &Workspace, view: &View) -> Result<Value, Fault> {
+    let (mut diagram, ids) = with_ids(ws, view)?;
+    let interactions = ws.interactions.as_ref();
+    let shown = view
+        .interaction
+        .as_deref()
+        .and_then(|id| interactions?.get(id));
+    if let Some(interaction) =
+        shown.filter(|_| !crate::communication::is_communication_view(Some(view)))
+    {
+        crate::interactions::shaped(interaction)?;
+        diagram["interaction"] = interaction_by_ids(interaction, &ids);
+    }
+    Ok(diagram)
+}
+
+fn with_ids(ws: &Workspace, view: &View) -> Result<(Value, Ids), Fault> {
     let placed: Vec<&ModelObject> = ws
         .model
         .objects
@@ -395,7 +418,7 @@ pub(crate) fn diagram_of_view(ws: &Workspace, view: &View) -> Result<Value, Faul
         }
         None => {}
     }
-    // The interaction of a sequence diagram is what `read_diagram` lays over it.
+    // The interaction of a sequence diagram is laid over it.
     let communication = crate::communication::is_communication_view(Some(view));
     let shown_interaction = view
         .interaction
@@ -441,7 +464,7 @@ pub(crate) fn diagram_of_view(ws: &Workspace, view: &View) -> Result<Value, Faul
             boundary(&ids, found, kind, &around_members),
         );
     }
-    Ok(Value::Object(said))
+    Ok((Value::Object(said), ids))
 }
 
 fn boundary(ids: &Ids, of: &ModelObject, kind: &str, members: &[&ModelObject]) -> Value {

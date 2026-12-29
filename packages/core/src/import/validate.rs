@@ -186,9 +186,12 @@ fn fill_problem(element: &Value) -> Problem {
     })
 }
 
-/// Whether an element is a port of UML's.
+/// `isPortOf`: whether an element is a port, UML's or SysML's, which a box's border holds (J109).
 fn is_port(element: &Value) -> bool {
-    (element.get("uml")).is_some_and(|uml| text(uml, "metaclass") == "Port")
+    let is = |typed: &str, metaclass: &str| {
+        (element.get(typed)).is_some_and(|data| text(data, "metaclass") == metaclass)
+    };
+    is("uml", "Port") || is("sysml", "PortUsage")
 }
 
 /// `portsOnThemselves`, of one port: whether what it is stuck on stands in or on it.
@@ -207,7 +210,7 @@ fn on_itself(by_id: &HashMap<&str, &Value>, port: &Value) -> bool {
     false
 }
 
-/// Why a box that is stuck on another cannot be: only a sticky note is, and a port of UML's, on
+/// Why a box that is stuck on another cannot be: only a sticky note is, and a port, on
 /// what is there, no sticky note and nothing that stands in or on that port.
 fn stuck_problem(by_id: &HashMap<&str, &Value>, element: &Value) -> Problem {
     let on = element.get("attachedTo")?.as_str()?;

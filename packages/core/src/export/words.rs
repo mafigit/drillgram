@@ -1,0 +1,58 @@
+//! What the writers share: the parts of a diagram as they ask for them, and a text on one line.
+
+use serde_json::Value;
+
+use crate::js::is_space;
+
+/// A text of a diagram's part; none where it is left out.
+pub(super) fn text<'v>(of: &'v Value, key: &str) -> Option<&'v str> {
+    of.get(key)?.as_str()
+}
+
+/// A text that says something.
+pub(super) fn filled<'v>(of: &'v Value, key: &str) -> Option<&'v str> {
+    text(of, key).filter(|said| !said.is_empty())
+}
+
+pub(super) fn id(of: &Value) -> &str {
+    text(of, "id").unwrap_or_default()
+}
+
+pub(super) fn list<'v>(of: &'v Value, key: &str) -> &'v [Value] {
+    of.get(key)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+pub(super) fn is(of: &Value, key: &str) -> bool {
+    of.get(key) == Some(&Value::Bool(true))
+}
+
+/// What a box is in UML.
+pub(super) fn metaclass(of: &Value) -> Option<&str> {
+    text(of.get("uml")?, "metaclass")
+}
+
+/// `replace(/\s*[\r\n]+\s*/g, ' ')`: a line break with the space around it one space.
+pub(super) fn unbroken(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(is_space) {
+        out.push_str(&rest[..at]);
+        let after = rest[at..].trim_start_matches(is_space);
+        let space = &rest[at..rest.len() - after.len()];
+        out.push_str(if space.contains(['\r', '\n']) {
+            " "
+        } else {
+            space
+        });
+        rest = after;
+    }
+    out + rest
+}
+
+/// `(what ?? []).filter(Boolean).join(' ')`.
+pub(super) fn spaced(words: &[&str]) -> String {
+    let said: Vec<&str> = words.iter().copied().filter(|w| !w.is_empty()).collect();
+    said.join(" ")
+}

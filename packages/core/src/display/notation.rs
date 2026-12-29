@@ -150,7 +150,7 @@ pub(crate) fn tagged_value_rows(uml: &Value) -> Vec<String> {
 }
 
 /// `VISIBILITY_SIGN`.
-fn sign(visibility: Option<&str>) -> &'static str {
+pub(crate) fn sign(visibility: Option<&str>) -> &'static str {
     match visibility {
         Some("public") => "+",
         Some("private") => "-",

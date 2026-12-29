@@ -17,18 +17,18 @@ use super::frames::LabelSize;
 use super::geometry::{js_max, js_min};
 
 /// A step of the flow as a message (`FlowSequence.messages`).
-struct Told {
+pub(crate) struct Told {
     /// The step it tells.
     step: String,
-    from: String,
-    to: String,
-    label: String,
-    reply: bool,
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) label: String,
+    pub(crate) reply: bool,
 }
 
 /// `flowSequence`: the steps that can be told, numbered as the canvas numbers them, and the cards
 /// in the order they first take part, then the others; sticky notes take no part.
-fn flow_sequence(ws: &Workspace, view: &View) -> Option<(Vec<String>, Vec<Told>)> {
+pub(crate) fn flow_sequence(ws: &Workspace, view: &View) -> Option<(Vec<String>, Vec<Told>)> {
     let flow = view.flow.as_ref()?;
     let messages: Vec<Told> = flow
         .steps

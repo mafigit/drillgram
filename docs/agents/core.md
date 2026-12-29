@@ -1597,11 +1597,18 @@ letter. Full build only: the web app has the writers in its own code. A format n
 `{unported}`; a PNG is, as the client paints it.
 
 - `markdown` (`llm.rs`, `workspaceAsMarkdown`; J135): the whole workspace, called what `session_set` was given
-  as `name`. Boxes inside each other are written with a list of what is left, not by calls in each other.
+  as `name`.
+- `mermaid` (`mermaid/`, `textOf` of apps/web's `export/text.ts`): the open view. A flow and an interaction as a
+  sequence diagram, a state machine and a deployment with all that is inside them (`views.rs`), a class diagram, an
+  activity and a communication diagram in their own, any other view as C4's. What a format cannot write is
+  refused in the web's words, `validateDiagram`'s (`import::refusal`) among them.
+
+Boxes inside each other are written with a list of what is left, not by calls in each other.
 
 `js/__tests__/exports.spec.ts` compares each with the model's writer on the corpus's workspaces with more said of their boxes
 by seed: descriptions over lines, names two boxes have, members, columns, tags, decisions (3,249 workspaces
-with 455,985 boxes as Markdown on 2026-12-29).
+with 455,985 boxes as Markdown on 2026-12-29), and the views given a notation now and then (6,100 as Mermaid,
+1,389 of them refused).
 
 Ported in slice 2 (`edit.rs`, `edit::TOOLS`): the tools of boxes and lines: add, edit, place,
 resize, move, delete and duplicate boxes, move one into another, change its kind (`kindInWords`,

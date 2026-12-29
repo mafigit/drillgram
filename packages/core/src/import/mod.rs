@@ -40,6 +40,15 @@ use crate::from_text::from_text;
 use crate::js::{inherited, value_string};
 use pattern::{begin, give_up, given_up, pattern};
 
+/// `validateDiagram` of a diagram to be written: why the reference refuses it, none when it takes it. An error
+/// where it refuses in words the core does not have.
+#[cfg(feature = "full")]
+pub(crate) fn refusal(diagram: &Value) -> Result<Option<String>, String> {
+    begin();
+    let found = validate::problem(diagram);
+    given_up().map_or(Ok(found), Err)
+}
+
 /// What a reader made of a text (`TextRead`).
 struct Read {
     /// A `Diagram` of the model, its keys in the order the reference sets them.

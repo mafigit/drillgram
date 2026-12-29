@@ -115,6 +115,7 @@ test('J201 An agent that may change draws in a diagram people have open, and und
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.drillDown('Online Shop')
+  await expect(page).toHaveURL(/\/view\/inside-/)
   const inside = page.url()
 
   // Two tokens: reading is what one gets unless asked for more, and the list tells them apart.

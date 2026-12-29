@@ -25,6 +25,28 @@ import XCTest
     keep("inside Web Shop")
   }
 
+  /// While editing too, a double tap on a card opens it: with nothing selected before, and with
+  /// another card selected, its inspector open beside the canvas.
+  func testADoubleTapOpensACardWhileEditingWithNothingSelected() {
+    XCTAssertTrue(card("Web Shop").waitForExistence(timeout: Journey.patience))
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    card("Web Shop").doubleTap()
+    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: Journey.patience), "opened")
+    XCTAssertTrue(crumb("Web Shop").exists)
+  }
+
+  func testADoubleTapOpensACardWhileEditingWithAnotherSelected() {
+    XCTAssertTrue(card("Web Shop").waitForExistence(timeout: Journey.patience))
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    card("Customer").tap()
+    XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: Journey.patience), "the inspector of Customer")
+    card("Web Shop").doubleTap()
+    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: Journey.patience), "opened")
+    XCTAssertTrue(crumb("Web Shop").exists)
+  }
+
   func testOpenInTheBarOpensTheSelectedCard() {
     XCTAssertTrue(card("Web Shop").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(app.buttons["Open"].isEnabled, "nothing selected, nothing to open")

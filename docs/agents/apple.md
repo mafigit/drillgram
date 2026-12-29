@@ -657,8 +657,8 @@ one simulator, shut down after use.
   alone (`ActionLabelStyle`): "Group", one word that cannot break, was found cut beside its icon.
   Each frame of the scene (`scene_of_view`'s `groups`) is an element for
   VoiceOver and the journeys, "frame: Front", read before the cards in it. A tap on a frame's
-  name (selecting its cards, `session_look`'s `group`), a double tap to change it, and a frame's
-  rename wait for the core to say where the name's chip is.
+  name selects its cards and a double tap opens its form, by what the core's press takes there
+  (`Session.hit`, `of: "group"`, `twice: "form"`).
 - Sticky notes (E3, J69): "Sticky note" first in "+" adds one (`add_box`, the shape `stickyNote`);
   a note is its text alone, its description, named by its first line by the core (`note_title`),
   so its inspector has one field, "Text", which takes the keys at once with its words selected,
@@ -667,8 +667,8 @@ one simulator, shut down after use.
   legal" on "Customer"'), and it goes where the card goes. "Take off" in a stuck note's inspector
   is the web's pin (`detach_note`); "Stick on…" in a loose one's, a list of the view's cards
   (`attach_note`), is the way without a drag: moved a step at a time a note lands clear of the
-  cards as any loose card, so it never comes over one. The pin itself waits for the core to say
-  where it is drawn.
+  cards as any loose card, so it never comes over one. A tap on the pin itself takes the note off,
+  by what the core's press takes there (`detach_note`).
 - The glide (E3): a card a drop lets go elsewhere than it lands (`Dropped.glides`) goes there in
   motion, its own picture drawn by `Painter` from the core's, over a patch of paper where it lands,
   in `Motion.glide` (0.3 s, ease out); none with Reduce Motion. While cards are held the outline

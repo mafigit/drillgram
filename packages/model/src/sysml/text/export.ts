@@ -235,7 +235,8 @@ function edited(drawn: Diagram): string {
     const steps = reference.path.map((step) =>
       step
         .map((name) => {
-          const change = changes.find((one) => one.index === index++)
+          const here = index++
+          const change = changes.find((one) => one.index === here)
           return sysmlName(change === undefined ? name : change.name)
         })
         .join('::'),

@@ -409,9 +409,7 @@ impl<'d> IntoText<'d> {
         found
     }
 
-    /// `renamedText`: a reference as written once the renames are made. The reference counts a name on for each
-    /// change it looks at, so where two of a reference's names changed it may write them as they were: held to that
-    /// here, and put right by `keep_names_found` but in a ring of headers.
+    /// `renamedText`: a reference as written once the renames are made.
     fn renamed_text(&self, reference: &Reference) -> String {
         let changes = self.renames_in(reference);
         if changes.is_empty() {
@@ -420,10 +418,8 @@ impl<'d> IntoText<'d> {
         let mut index = 0;
         let steps = reference.path.iter().map(|step| {
             let names = step.iter().map(|name| {
-                let change = changes.iter().find(|(at, _)| {
-                    index += 1;
-                    *at + 1 == index
-                });
+                let change = changes.iter().find(|(at, _)| *at == index);
+                index += 1;
                 sysml_name(change.map_or(name, |(_, now)| now))
             });
             names.collect::<Vec<_>>().join("::")

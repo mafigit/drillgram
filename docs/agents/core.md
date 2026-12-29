@@ -699,8 +699,12 @@ SysML on boxes, lines and the boundary: a port stuck on its box (J109), placed b
 and, where the file places it nowhere, on the side its connectors go to (`importedPorts`,
 `portsAround`), the constraints a relationship names, the regions of a state (J105), the switch
 of the box around a view, a SysML box whose parts are connected opening onto an interconnection
-view, the notation of the file on a view of none; and a deployment diagram (`importDeployment`,
-J83): its nodes and artifacts, what each deploys and where, onto no flow. `validateDiagram` is
+view, the notation of the file on a view of none; and a deployment diagram (J91), which comes in as any
+other, its boundary, its UML and its notation too (until 2026-12-29 a way of its own left them out),
+but for two things: a container or software system in a node is an instance of the box of its kind
+and name (`deployment_instance`), and a line the model has is not made twice (`deployment_lines`,
+which puts the lines left out before last, so that a log from before names the others by the same
+ids); onto no flow. `validateDiagram` is
 ported for that: what it refuses changes nothing. An interaction (`src/imported_interactions.rs`,
 J107, #42) goes into the view when it draws one in the file's notation, else into a view of its own
 beside it named after the file; its participants are the boxes of their names, its messages and

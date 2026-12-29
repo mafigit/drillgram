@@ -4229,104 +4229,27 @@ function deploymentInstance(ws: Workspace, diagram: Diagram, element: DiagramEle
 }
 
 /**
- * Bring a deployment diagram (Mermaid's C4Deployment) onto an open diagram (J91). Its nodes are
- * new nodes, nested as in the file, the outermost ones on the open diagram. A container or
- * software system in a node is an instance: of the box of the workspace of the same kind and name
- * when there is one, deployed there once more; else a new box of that node. Anything else in a
- * node is a new box of it. A relationship the model has already (the same ends, text and
- * technology) is not made twice.
+ * The relationships of a deployment diagram that come in, by their places in it (J91). One the model
+ * has already (the same ends, text and technology, and the same UML where the file says any) is not
+ * made twice. Those that an import left out before 2026-12-29 (a card joined with itself, a second
+ * line of another UML between two cards) come last: a log from before names the others by their ids.
  */
-function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: Readonly<Record<string, Point & Partial<Size>>>): Workspace {
-  const taken = new Set(ws.model.objects.map((o) => o.id))
-  const fresh = (name: string) => {
-    const id = uniqueId(name, (id) => taken.has(id))
-    taken.add(id)
-    return id
-  }
-  const scope = objectById(ws, view.scope)
-  const instanceOf = (element: DiagramElement) => deploymentInstance(ws, diagram, element)
-  const ids = new Map<string, string>()
-  const deployedThere = new Set<string>()
-  for (const element of diagram.elements) {
-    const existing = instanceOf(element)
-    if (existing) deployedThere.add(element.id)
-    ids.set(element.id, existing?.id ?? fresh(element.name.trim() || element.id))
-  }
-  const objects: ModelObject[] = diagram.elements
-    .filter((element) => !deployedThere.has(element.id))
-    .map((element) => {
-      const parent = element.inside !== undefined ? ids.get(element.inside) : scope?.id
-      const instances = element.kind === 'deploymentNode' ? tidyInstances(element.instances) : undefined
-      return {
-        id: ids.get(element.id)!,
-        kind: element.kind,
-        name: element.name,
-        ...(parent !== undefined && { parent }),
-        ...(element.description !== undefined && { description: element.description }),
-        ...(hasTechnology(element.kind) && element.technology !== undefined && { technology: element.technology }),
-        ...(instances !== undefined && { instances }),
-        ...(canBeExternal(element.kind) && element.external === true && { external: true }),
-        ...(element.shape !== undefined && { shape: element.shape }),
-        ...(element.fill !== undefined && { fill: element.fill }),
-      }
-    })
-  const connections: Connection[] = [...ws.model.connections]
-  const used = new Set(connections.map((c) => c.id))
-  let next = connections.length + 1
-  for (const r of diagram.relationships) {
+function deploymentLines(ws: Workspace, diagram: Diagram, ids: ReadonlyMap<string, string>): number[] {
+  const says = (from: string, to: string, line: { label?: string; technology?: string }) => JSON.stringify([from, to, line.label, line.technology])
+  const typed = (line: { uml?: UmlConnection; sysml?: SysmlConnection }) => JSON.stringify([tidyUmlConnection(line.uml), tidySysmlConnection(line.sysml)])
+  const untyped = typed({})
+  const had = new Map<string, Set<string>>()
+  for (const c of ws.model.connections) had.set(says(c.from, c.to, c), (had.get(says(c.from, c.to, c)) ?? new Set()).add(typed(c)))
+  const [first, last]: [number[], number[]] = [[], []]
+  diagram.relationships.forEach((r, at) => {
     const [from, to] = [ids.get(r.from)!, ids.get(r.to)!]
-    if (from === to || connections.some((c) => c.from === from && c.to === to && c.label === r.label && c.technology === r.technology)) continue
-    while (used.has(`c${next}`)) next++
-    used.add(`c${next}`)
-    connections.push({
-      id: `c${next++}`,
-      from,
-      to,
-      ...(r.label !== undefined && { label: r.label }),
-      ...(r.technology !== undefined && { technology: r.technology }),
-      ...(r.colour !== undefined && { colour: r.colour }),
-      ...(r.line !== undefined && { line: r.line }),
-    })
-  }
-  let result: Workspace = { model: { objects: [...ws.model.objects, ...objects], connections }, views: ws.views }
-  // The outermost elements on the open diagram, each at its place when that is free, as large as the place says.
-  let open = findView(result, view.id)!
-  for (const element of diagram.elements.filter((e) => e.inside === undefined)) {
-    const given = ownOf(places, element.id)
-    const size = given && !isStickyNote(element) && isSize({ width: given.width, height: given.height }) ? { width: given.width!, height: given.height! } : undefined
-    open = placeWanted(open, ids.get(element.id)!, given && { x: given.x, y: given.y }, size)
-  }
-  result = { ...result, views: replaceView(result, open) }
-  // Each node with what stands in it on its own diagram: its parts, and the instances deployed there.
-  for (const node of diagram.elements.filter((e) => e.kind === 'deploymentNode')) {
-    const nodeId = ids.get(node.id)!
-    const children = diagram.elements.filter((e) => e.inside === node.id)
-    if (children.length === 0) continue
-    result = ensureViewInside(result, nodeId)
-    const insideId = findViewInside(result, nodeId)!.id
-    for (const child of children) {
-      const childId = ids.get(child.id)!
-      if (deployedThere.has(child.id)) result = placeObject(result, insideId, childId)
-      else {
-        const inside = findViewInside(result, nodeId)!
-        if (!isPlaced(inside, childId)) result = { ...result, views: replaceView(result, place(inside, childId)) }
-      }
-    }
-  }
-  // Every view gets the connections between its cards that it shows (`syncView` adds no more).
-  const made = new Set(connections.slice(ws.model.connections.length).map((c) => c.id))
-  result = {
-    ...result,
-    views: result.views.map((v) => {
-      if (v.flow || v.interaction) return v
-      const add = [...made].filter((id) => {
-        const c = connections.find((one) => one.id === id)!
-        return !v.connections.includes(id) && isPlaced(v, c.from) && isPlaced(v, c.to) && (v.id === view.id || holds(result, v, c.from) || holds(result, v, c.to))
-      })
-      return add.length > 0 ? { ...v, connections: [...v.connections, ...add] } : v
-    }),
-  }
-  return result
+    const [said, kind] = [says(from, to, r), typed(r)]
+    const kinds = had.get(said)
+    if (kinds && (kind === untyped || kinds.has(kind))) return
+    ;(kinds || from === to ? last : first).push(at)
+    had.set(said, (kinds ?? new Set()).add(kind))
+  })
+  return [...first, ...last]
 }
 
 /**
@@ -4343,6 +4266,11 @@ function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: R
  * the card that size, unless the card has one of its own (a port, a note, a pseudostate: `ownSize`).
  * What stands inside a box of the file goes on the view inside it, at its place in `insidePlaces`
  * when that is free (SysML's import, SysML 2/10), else where there is room.
+ *
+ * A deployment diagram (Mermaid's C4Deployment, PlantUML's) comes in the same way (J91), its nodes
+ * nested as in the file, but for what it shares with the workspace. A container or software system
+ * in a node is an instance: of the box of the workspace of the same kind and name when there is one,
+ * deployed there once more; else a new box of that node. A flow takes none.
  */
 export function importDiagram(
   ws: Workspace,
@@ -4366,8 +4294,8 @@ export function importDiagram(
   } catch {
     return ws
   }
-  // A deployment diagram's containers are instances of those the workspace has (J91).
-  if (isDeployment(diagram)) return view.flow ? ws : importDeployment(ws, view, diagram, places)
+  const deployment = isDeployment(diagram)
+  if (deployment && view.flow) return ws
   const taken = new Set(ws.model.objects.map((o) => o.id))
   const fresh = (name: string) => {
     const id = uniqueId(name, (id) => taken.has(id))
@@ -4395,7 +4323,13 @@ export function importDiagram(
   /** Where what the file leaves outside its frame lives. */
   const outside = boundary && !ownFrame ? scope?.parent : scope?.id
   // Every element its id first: one may stand inside one that comes after it.
-  for (const element of diagram.elements) ids.set(element.id, fresh(element.name.trim() || element.id))
+  // A deployment diagram's containers are instances of those the workspace has (J91).
+  const deployedThere = new Set<string>()
+  for (const element of diagram.elements) {
+    const existing = deployment ? deploymentInstance(ws, diagram, element) : undefined
+    if (existing) deployedThere.add(element.id)
+    ids.set(element.id, existing?.id ?? fresh(element.name.trim() || element.id))
+  }
   // The SysML v2 text it was read from (SysML 2/10), kept under an id of its own that its boxes name.
   const { context: _context, ...given } = diagram.sysmlSource ?? { id: '', text: '' }
   const sysmlSource = diagram.sysmlSource && { ...given, id: freeSysmlSourceId(ws), view: view.id }
@@ -4404,10 +4338,12 @@ export function importDiagram(
       ? { ...sysml, origin: { ...sysml.origin, source: sysmlSource.id } }
       : sysml
   for (const element of diagram.elements) {
+    if (deployedThere.has(element.id)) continue
     // A port stuck on a box of the file is a part of that box (J109), and stands on it.
     const stuck = isPort(element) && element.attachedTo !== undefined ? ids.get(element.attachedTo) : undefined
     const parent = element.inside !== undefined ? ids.get(element.inside) : (stuck ?? (members.has(element.id) ? frame : outside))
     const id = ids.get(element.id)!
+    const instances = element.kind === 'deploymentNode' ? tidyInstances(element.instances) : undefined
     objects.push({
       id,
       kind: element.kind,
@@ -4415,6 +4351,7 @@ export function importDiagram(
       ...(parent !== undefined && { parent }),
       ...(element.description !== undefined && { description: element.description }),
       ...(hasTechnology(element.kind) && element.technology !== undefined && { technology: element.technology }),
+      ...(instances !== undefined && { instances }),
       ...(canBeExternal(element.kind) && element.external === true && { external: true }),
       ...(element.shape !== undefined && { shape: element.shape }),
       ...(element.columns !== undefined && { columns: element.columns.map((column) => ({ ...column })) }),
@@ -4432,7 +4369,8 @@ export function importDiagram(
   const usedConnections = new Set(ws.model.connections.map((c) => c.id))
   /** The connection made of each relationship, by its place in the file. */
   const connectionAt = new Map<number, string>()
-  const connections: Connection[] = diagram.relationships.flatMap((r, at) => {
+  const connections: Connection[] = (deployment ? deploymentLines(ws, diagram, ids) : diagram.relationships.map((_, at) => at)).flatMap((at) => {
+    const r = diagram.relationships[at]!
     const [from, to] = [ids.get(r.from)!, ids.get(r.to)!]
     // A card connected with itself is kept only where the file says so (J105), not where two ends fell together.
     if (from === to && r.from !== r.to) return []
@@ -4474,12 +4412,16 @@ export function importDiagram(
   const stuckOn = new Map(
     diagram.elements.flatMap((element) => (element.attachedTo === undefined || element.shape !== 'stickyNote' ? [] : [[ids.get(element.id)!, ids.get(element.attachedTo)!] as const])),
   )
-  const show = (onView: View, wanted: (id: string) => (Point & Partial<Size>) | undefined, only?: string) => {
+  const show = (onView: View, wanted: (id: string) => (Point & Partial<Size>) | undefined, only?: string, among?: ReadonlySet<string>) => {
     let shown = onView
     // A port of the box the view is inside goes onto its frame with `withPorts`, as any port (J109).
-    const lands = objects.filter((object) => (only === undefined || object.parent === only) && !isPort(object) && landsOn(result, onView, object))
+    const lands = objects.filter((object) => (only === undefined || object.parent === only) && (among === undefined || among.has(object.id)) && !isPort(object) && landsOn(result, onView, object))
     const landing = new Set(lands.map((object) => object.id))
-    const onACard = (object: ModelObject) => landing.has(stuckOn.get(object.id) ?? '')
+    // In a node the card may be there already, an instance deployed in it (J91).
+    const onACard = (object: ModelObject) => {
+      const on = stuckOn.get(object.id)
+      return on !== undefined && (landing.has(on) || (deployment && isPlaced(onView, on)))
+    }
     // Where a card is wanted, without the size a file may say with it.
     const point = (id: string): Point | undefined => {
       const given = wanted(id)
@@ -4507,9 +4449,9 @@ export function importDiagram(
     const elsewhere = (port: ModelObject) => result.views.some((v) => stuckTo(v, port.id) === port.parent && isPlaced(v, port.id) && isPlaced(v, port.parent!))
     const free = objects.filter((object) => isPort(object) && object.parent !== undefined && !isPlaced(shown, object.id) && point(object.id) === undefined && !elsewhere(object))
     shown = importedPorts(result, withPorts(result, shown, point), free)
-    // A flow shows no connection of the model (J13).
+    // A flow shows no connection of the model (J13); those of a deployment diagram come last, on every view.
     const added = connections
-      .filter((c) => !shown.flow && isPlaced(shown, c.from) && isPlaced(shown, c.to))
+      .filter((c) => !deployment && !shown.flow && isPlaced(shown, c.from) && isPlaced(shown, c.to))
       .map((c) => c.id)
     return { ...shown, connections: [...shown.connections, ...added] }
   }
@@ -4551,7 +4493,8 @@ export function importDiagram(
   }
   // Every new box that has something inside gets its diagram, with those cards on it.
   const holding = new Set(diagram.elements.flatMap((element) => (element.inside !== undefined ? [element.inside] : [])))
-  const holders = [...(ownFrame && frame !== undefined ? [frame] : []), ...diagram.elements.filter((element) => holding.has(element.id)).map((element) => ids.get(element.id)!)]
+  // Each once: a box deployed in two nodes of the file (J91) may hold something in both.
+  const holders = new Set([...(ownFrame && frame !== undefined ? [frame] : []), ...diagram.elements.filter((element) => holding.has(element.id)).map((element) => ids.get(element.id)!)])
   for (const holder of holders) {
     result = ensureViewInside(result, holder)
     // A SysML box whose parts are connected opens onto an interconnection view (SysML 4/10, J152).
@@ -4559,7 +4502,29 @@ export function importDiagram(
     if (opened?.notation === 'sysmlGeneral' && connectsParts(result, holder)) result = { ...result, views: replaceView(result, { ...opened, notation: 'sysmlInterconnection' }) }
     const inside = findViewInside(result, holder)
     // At the places given for what stands in it (SysML 2/10: its layout annotation, or arranged), else where there is room.
-    if (inside) result = { ...result, views: replaceView(result, show(inside, (id) => ownOf(insidePlaces, byNew.get(id) ?? ''), holder)) }
+    const showInside = (among?: ReadonlySet<string>) => {
+      result = { ...result, views: replaceView(result, show(findViewInside(result, holder)!, (id) => ownOf(insidePlaces, byNew.get(id) ?? ''), holder, among)) }
+    }
+    if (inside) {
+      // What is deployed in a node goes among its parts, each in the order of the file; the notes
+      // stuck on either come last.
+      const deployedHere = deployedThere.size > 0 ? diagram.elements.filter((element) => element.inside === byNew.get(holder)) : []
+      let parts = new Set<string>()
+      if (deployedHere.some((element) => deployedThere.has(element.id))) {
+        const notes: string[] = []
+        for (const element of deployedHere) {
+          const id = ids.get(element.id)!
+          if (stuckOn.has(id)) notes.push(id)
+          else if (!deployedThere.has(element.id)) parts.add(id)
+          else {
+            if (parts.size > 0) showInside(parts)
+            parts = new Set()
+            result = placeObject(result, inside.id, id)
+          }
+        }
+        if (parts.size > 0 || notes.length > 0) showInside(new Set([...parts, ...notes]))
+      } else showInside()
+    }
     // The regions of a composite state (J105): a frame each on the view inside it.
     const regions = new Map<string, string[]>()
     for (const element of diagram.elements) {
@@ -4567,6 +4532,19 @@ export function importDiagram(
       regions.set(element.region, [...(regions.get(element.region) ?? []), ids.get(element.id)!])
     }
     for (const [name, members] of regions) if (inside) result = groupCards(result, inside.id, members, name)
+  }
+  // Every view gets the connections of a deployment diagram between its cards that it shows (`syncView` adds no more).
+  if (deployment) {
+    result = {
+      ...result,
+      views: result.views.map((v) => {
+        if (v.flow || v.interaction) return v
+        const add = connections
+          .filter((c) => !v.connections.includes(c.id) && isPlaced(v, c.from) && isPlaced(v, c.to) && (v.id === view.id || holds(result, v, c.from) || holds(result, v, c.to)))
+          .map((c) => c.id)
+        return add.length > 0 ? { ...v, connections: [...v.connections, ...add] } : v
+      }),
+    }
   }
   // The switch of the box around the view inside a box (J96), as the file says it (SysML 3/10).
   for (const element of diagram.elements) {

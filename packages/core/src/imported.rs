@@ -2,7 +2,8 @@
 //! the boxes and relationships of a file (Mermaid, D2, Structurizr DSL, XMI, a drawing) onto a
 //! view, with a boundary, frames and the boxes inside others on views of their own; their UML and
 //! SysML, the ports on their boxes, the constraints on relationships, the regions of a state, the
-//! notation of the view; a deployment diagram (`importDeployment`). An interaction is brought in by
+//! notation of the view; a deployment diagram the same way, but for what it shares with the
+//! workspace (`deployment_instance`, `deployment_lines`). An interaction is brought in by
 //! `imported_interactions.rs`, the interactions a diagram names after the boxes. A box kept as
 //! drawn keeps its figures (`svg_drawing.rs` checks them). A SysML text with its views answers
 //! "not ported" yet.
@@ -1006,11 +1007,9 @@ fn import_boxes<'a>(
     if !is_valid(diagram) {
         return Ok(Cow::Borrowed(ws));
     }
-    if diagram.deployment {
-        if view.flow.is_some() {
-            return Ok(Cow::Borrowed(ws));
-        }
-        return import_deployment(ws, &view.clone(), diagram, &places);
+    // A flow takes no deployment diagram (J91).
+    if diagram.deployment && view.flow.is_some() {
+        return Ok(Cow::Borrowed(ws));
     }
     let view = view.clone();
     // A frame inside itself (refused nowhere) the reference walks for ever.
@@ -1068,10 +1067,19 @@ fn import_boxes<'a>(
     } else {
         scope.map(|s| s.id.clone())
     };
+    // A deployment diagram's containers are instances of those the workspace has (J91).
+    let mut deployed_there: HashSet<&str> = HashSet::default();
     for element in &diagram.elements {
-        let name = trim(element.name);
-        let id =
-            crate::gather::unique_id(if name.is_empty() { element.id } else { name }, &mut taken);
+        let existing = (diagram.deployment)
+            .then(|| deployment_instance(ws, diagram, element))
+            .flatten();
+        let id = if let Some(existing) = existing {
+            deployed_there.insert(element.id);
+            existing.id.clone()
+        } else {
+            let name = trim(element.name);
+            crate::gather::unique_id(if name.is_empty() { element.id } else { name }, &mut taken)
+        };
         ids.insert(element.id, id);
     }
     // The SysML v2 text it was read from (SysML 2/10), kept under an id of its own that its boxes name.
@@ -1098,6 +1106,9 @@ fn import_boxes<'a>(
         (sysml, _) => sysml,
     };
     for element in &diagram.elements {
+        if deployed_there.contains(element.id) {
+            continue;
+        }
         // A port stuck on a box of the file is a part of that box (J109), and stands on it.
         let uml = uml_data::tidy_uml_element(element.uml);
         let sysml = sourced(sysml_data::tidy_element(element.sysml));
@@ -1140,6 +1151,9 @@ fn import_boxes<'a>(
                 .technology
                 .filter(|_| boxes::has_technology(element.kind))
                 .map(str::to_string),
+            instances: (element.kind == "deploymentNode")
+                .then(|| boxes::tidy_instances(element.instances))
+                .flatten(),
             external: (boxes::can_be_external(element.kind) && element.external).then_some(true),
             shape: element.shape.and_then(Value::as_str).map(str::to_string),
             columns,
@@ -1165,8 +1179,15 @@ fn import_boxes<'a>(
     let mut connections: Vec<Connection> = Vec::new();
     // A constraint on a relationship (#42) names the connection made of it.
     let mut constrained: HashMap<String, String> = HashMap::default();
-    for r in &diagram.relationships {
-        let (from, to) = (ids[r.from].clone(), ids[r.to].clone());
+    let lines = if diagram.deployment {
+        deployment_lines(ws, diagram, &ids)
+    } else {
+        diagram.relationships.iter().collect()
+    };
+    for r in lines {
+        let (Some(from), Some(to)) = (ids.get(r.from).cloned(), ids.get(r.to).cloned()) else {
+            continue;
+        };
         // A card connected with itself is kept only where the file says so (J105).
         if from == to && r.from != r.to {
             continue;
@@ -1218,7 +1239,11 @@ fn import_boxes<'a>(
         .model
         .connections
         .extend(connections.iter().cloned().map(Shared::from));
-    let by_new: HashMap<&str, &str> = ids.iter().map(|(file, id)| (id.as_str(), *file)).collect();
+    // In the order of the file: of a box deployed in two nodes the last one counts.
+    let by_new: HashMap<&str, &str> = (diagram.boundary.iter().map(|b| b.id))
+        .chain(diagram.elements.iter().map(|e| e.id))
+        .map(|file| (ids[file].as_str(), file))
+        .collect();
     // Each sticky note of the file stuck on a card, to that card, by their new ids.
     let stuck_on: HashMap<&str, &str> = diagram
         .elements
@@ -1226,27 +1251,30 @@ fn import_boxes<'a>(
         .filter(|e| e.shape.and_then(Value::as_str) == Some("stickyNote"))
         .filter_map(|e| {
             let on = e.attached_to?.as_str()?;
-            Some((ids[e.id].as_str(), ids[on].as_str()))
+            Some((ids[e.id].as_str(), ids.get(on)?.as_str()))
         })
         .collect();
 
     let show = |result: &Workspace,
                 on_view: &View,
                 wanted: &HashMap<&str, Wanted>,
-                only: Option<&str>|
+                only: Option<&str>,
+                among: Option<&HashSet<&str>>|
      -> Applied<View> {
         let wanted_of = |id: &str| by_new.get(id).and_then(|file| wanted.get(file)).copied();
         // A port of the box the view is inside goes onto its frame with `withPorts`, as any port (J109).
         let lands: Vec<&ModelObject> = objects
             .iter()
             .filter(|o| only.is_none_or(|only| o.parent.as_deref() == Some(only)))
+            .filter(|o| among.is_none_or(|among| among.contains(o.id.as_str())))
             .filter(|o| !uml::is_port(Some(o)) && lands_on(result, on_view, o))
             .collect();
         let landing: HashSet<&str> = lands.iter().map(|o| o.id.as_str()).collect();
+        // In a node the card may be there already, an instance deployed in it (J91).
         let on_a_card = |o: &ModelObject| {
-            stuck_on
-                .get(o.id.as_str())
-                .is_some_and(|on| landing.contains(on))
+            stuck_on.get(o.id.as_str()).is_some_and(|on| {
+                landing.contains(on) || (diagram.deployment && is_placed(on_view, on))
+            })
         };
         let cards: Vec<Card> = lands
             .iter()
@@ -1307,8 +1335,9 @@ fn import_boxes<'a>(
             shown = ported;
         }
         shown = imported_ports(result, shown, &free);
-        // A flow shows no connection of the model (J13).
-        if shown.flow.is_none() {
+        // A flow shows no connection of the model (J13); those of a deployment diagram come last,
+        // on every view.
+        if !diagram.deployment && shown.flow.is_none() {
             let added: Vec<String> = connections
                 .iter()
                 .filter(|c| is_placed(&shown, &c.from) && is_placed(&shown, &c.to))
@@ -1318,7 +1347,7 @@ fn import_boxes<'a>(
         }
         Ok(shown)
     };
-    let mut shown = show(&result, &view, &places, None)?;
+    let mut shown = show(&result, &view, &places, None, None)?;
     // A class diagram brought onto a view without a notation makes it one: its export writes it back so.
     if let Some(notation) = diagram.notation.and_then(Value::as_str)
         && view.notation.is_none()
@@ -1441,6 +1470,8 @@ fn import_boxes<'a>(
         .iter()
         .filter_map(|e| e.inside.and_then(Value::as_str))
         .collect();
+    // Each once: a box deployed in two nodes of the file (J91) may hold something in both.
+    let mut held: HashSet<String> = HashSet::default();
     let holders: Vec<String> = frame
         .iter()
         .filter(|_| own_frame)
@@ -1452,6 +1483,7 @@ fn import_boxes<'a>(
                 .filter(|e| holding.contains(e.id))
                 .map(|e| ids[e.id].clone()),
         )
+        .filter(|id| held.insert(id.clone()))
         .collect();
     for holder in &holders {
         ensure_view_inside(&mut result, holder);
@@ -1467,8 +1499,44 @@ fn import_boxes<'a>(
         let Some(inside) = find_view_inside(&result, holder).cloned() else {
             continue;
         };
-        let shown = show(&result, &inside, &inside_places, Some(holder))?;
-        replace_view(&mut result, shown);
+        let show_inside = |result: &mut Workspace, among: Option<&HashSet<&str>>| -> Applied<()> {
+            if let Some(inside) = find_view_inside(result, holder).cloned() {
+                let shown = show(result, &inside, &inside_places, Some(holder), among)?;
+                replace_view(result, shown);
+            }
+            Ok(())
+        };
+        // What is deployed in a node goes among its parts, each in the order of the file; the notes
+        // stuck on either come last.
+        let within = by_new.get(holder.as_str()).copied();
+        let deployed_here: Vec<&Element> = (diagram.elements.iter())
+            .filter(|e| within.is_some() && e.inside.and_then(Value::as_str) == within)
+            .collect();
+        if (deployed_here.iter()).any(|e| deployed_there.contains(e.id)) {
+            let mut parts: HashSet<&str> = HashSet::default();
+            let mut notes: Vec<&str> = Vec::new();
+            for element in deployed_here {
+                let id = ids[element.id].as_str();
+                if stuck_on.contains_key(id) {
+                    notes.push(id);
+                } else if !deployed_there.contains(element.id) {
+                    parts.insert(id);
+                } else {
+                    if !parts.is_empty() {
+                        show_inside(&mut result, Some(&parts))?;
+                    }
+                    parts.clear();
+                    result = boxes::place_object(&result, &inside.id, id, boxes::PointArg::None)?
+                        .into_owned();
+                }
+            }
+            parts.extend(notes);
+            if !parts.is_empty() {
+                show_inside(&mut result, Some(&parts))?;
+            }
+        } else {
+            show_inside(&mut result, None)?;
+        }
         // The regions of a composite state (J105): a frame each on the view inside it.
         let mut regions: Vec<(&str, Vec<Value>)> = Vec::new();
         for element in &diagram.elements {
@@ -1499,6 +1567,30 @@ fn import_boxes<'a>(
                 None,
             )?
             .into_owned();
+        }
+    }
+    // Every view gets the connections of a deployment diagram between its cards that it shows.
+    if diagram.deployment {
+        let placed = result.clone();
+        for v in &mut result.views {
+            if v.flow.is_some() || v.interaction.is_some() {
+                continue;
+            }
+            let add: Vec<String> = connections
+                .iter()
+                .filter(|c| {
+                    !v.connections.contains(&c.id)
+                        && is_placed(v, &c.from)
+                        && is_placed(v, &c.to)
+                        && (v.id == view.id
+                            || crate::opened::holds(&placed, v, &c.from)
+                            || crate::opened::holds(&placed, v, &c.to))
+                })
+                .map(|c| c.id.clone())
+                .collect();
+            if !add.is_empty() {
+                v.connections.extend(add);
+            }
         }
     }
     // The switch of the box around the view inside a box (J96), as the file says it (SysML 3/10).
@@ -1585,179 +1677,61 @@ fn deployment_instance<'w>(
         .find(|o| o.kind == element.kind && o.name == element.name)
 }
 
-/// `importDeployment`: a deployment diagram (Mermaid's C4Deployment) onto an open view (J91). Its
-/// nodes are new nodes, nested as in the file, the outermost on the open view; a container or
-/// software system in a node is an instance of the box of its kind and name, deployed there once
-/// more, else a new box of that node. A relationship the model has already is not made twice.
-fn import_deployment<'a>(
-    ws: &'a Workspace,
-    view: &View,
-    diagram: &Diagram,
-    places: &HashMap<&str, Wanted>,
-) -> Applied<Cow<'a, Workspace>> {
-    let mut taken: HashSet<String> = ws.model.objects.iter().map(|o| o.id.clone()).collect();
-    let scope = view.scope.as_deref().and_then(|id| boxes::object(ws, id));
-    let mut ids: HashMap<&str, String> = HashMap::default();
-    let mut deployed_there: HashSet<&str> = HashSet::default();
-    for element in &diagram.elements {
-        let id = match deployment_instance(ws, diagram, element) {
-            Some(existing) => {
-                deployed_there.insert(element.id);
-                existing.id.clone()
-            }
-            None => {
-                let name = trim(element.name);
-                crate::gather::unique_id(
-                    if name.is_empty() { element.id } else { name },
-                    &mut taken,
-                )
-            }
-        };
-        ids.insert(element.id, id);
+/// `deploymentLines`: the relationships of a deployment diagram that come in (J91). One the model has
+/// already (the same ends, text and technology, and the same UML where the file says any) is not
+/// made twice; those that an import left out before 2026-12-29 come last, so that a log from before
+/// names the others by their ids.
+fn deployment_lines<'d, 'v>(
+    ws: &Workspace,
+    diagram: &'d Diagram<'v>,
+    ids: &HashMap<&str, String>,
+) -> Vec<&'d Relationship<'v>> {
+    type Said = (String, String, Option<String>, Option<String>);
+    let typed = |uml: Option<&Value>, sysml: Option<&Value>| {
+        json!([
+            uml_data::tidy_uml_connection(uml),
+            sysml_data::tidy_connection(sysml)
+        ])
+        .to_string()
+    };
+    let untyped = typed(None, None);
+    let mut had: HashMap<Said, HashSet<String>> = HashMap::default();
+    for c in &ws.model.connections {
+        let said = (
+            c.from.clone(),
+            c.to.clone(),
+            c.label.clone(),
+            c.technology.clone(),
+        );
+        had.entry(said)
+            .or_default()
+            .insert(typed(c.uml.as_ref(), c.sysml.as_ref()));
     }
-    let objects: Vec<ModelObject> = diagram
-        .elements
-        .iter()
-        .filter(|e| !deployed_there.contains(e.id))
-        .map(|e| ModelObject {
-            id: ids[e.id].clone(),
-            kind: e.kind.to_string(),
-            name: e.name.to_string(),
-            parent: match e.inside.and_then(Value::as_str) {
-                Some(inside) => ids.get(inside).cloned(),
-                None => scope.map(|s| s.id.clone()),
-            },
-            description: e.description.map(str::to_string),
-            technology: e
-                .technology
-                .filter(|_| boxes::has_technology(e.kind))
-                .map(str::to_string),
-            instances: (e.kind == "deploymentNode")
-                .then(|| boxes::tidy_instances(e.instances))
-                .flatten(),
-            external: (boxes::can_be_external(e.kind) && e.external).then_some(true),
-            shape: e.shape.and_then(Value::as_str).map(str::to_string),
-            fill: e.fill.and_then(Value::as_str).map(str::to_string),
-            ..ModelObject::default()
-        })
-        .collect();
-    let mut connections = ws.model.connections.clone();
-    let mut used: HashSet<String> = connections.iter().map(|c| c.id.clone()).collect();
-    let mut next = connections.len() + 1;
+    let (mut first, mut last) = (Vec::new(), Vec::new());
     for r in &diagram.relationships {
-        let (from, to) = (ids[r.from].clone(), ids[r.to].clone());
-        let label = r.label.map(str::to_string);
-        let technology = r.technology.map(str::to_string);
-        if from == to
-            || connections.iter().any(|c| {
-                c.from == from && c.to == to && c.label == label && c.technology == technology
-            })
-        {
+        let (Some(from), Some(to)) = (ids.get(r.from), ids.get(r.to)) else {
+            continue;
+        };
+        let kind = typed(r.uml, r.sysml);
+        let said = (
+            from.clone(),
+            to.clone(),
+            r.label.map(str::to_string),
+            r.technology.map(str::to_string),
+        );
+        let kinds = had.get(&said);
+        if kinds.is_some_and(|kinds| kind == untyped || kinds.contains(&kind)) {
             continue;
         }
-        while used.contains(&format!("c{next}")) {
-            next += 1;
+        if kinds.is_some() || from == to {
+            last.push(r);
+        } else {
+            first.push(r);
         }
-        let id = format!("c{next}");
-        next += 1;
-        used.insert(id.clone());
-        connections.push(Shared::from(Connection {
-            id,
-            from,
-            to,
-            label,
-            technology,
-            colour: r.colour.and_then(Value::as_str).map(str::to_string),
-            line: r.line.and_then(Value::as_str).map(str::to_string),
-            ..Connection::default()
-        }));
+        had.entry(said).or_default().insert(kind);
     }
-    let made: Vec<String> = connections[ws.model.connections.len()..]
-        .iter()
-        .map(|c| c.id.clone())
-        .collect();
-    let mut result = ws.clone();
-    result
-        .model
-        .objects
-        .extend(objects.into_iter().map(Shared::from));
-    result.model.connections = connections;
-    // The outermost elements on the open view, each at its place when that is free, as large as the
-    // place says.
-    let mut open = find_view(&result, &view.id)
-        .expect("the view is there")
-        .clone();
-    for element in diagram.elements.iter().filter(|e| e.inside.is_none()) {
-        let given = places.get(element.id);
-        let note = element.shape.and_then(Value::as_str) == Some("stickyNote");
-        let size = given.and_then(|w| w.size).filter(|_| !note);
-        let at = given
-            .map(|w| w.at)
-            .filter(|at| boxes::is_free(&open, *at, None, size));
-        open = boxes::place(&open, &ids[element.id], at, size)?;
-    }
-    replace_view(&mut result, open);
-    // Each node with what stands in it on its own view: its parts, and the instances deployed there.
-    for node in diagram
-        .elements
-        .iter()
-        .filter(|e| e.kind == "deploymentNode")
-    {
-        let node_id = ids[node.id].clone();
-        let children: Vec<&Element> = diagram
-            .elements
-            .iter()
-            .filter(|e| e.inside.and_then(Value::as_str) == Some(node.id))
-            .collect();
-        if children.is_empty() {
-            continue;
-        }
-        ensure_view_inside(&mut result, &node_id);
-        let inside_id = find_view_inside(&result, &node_id)
-            .expect("a view inside the node")
-            .id
-            .clone();
-        for child in children {
-            let child_id = &ids[child.id];
-            if deployed_there.contains(child.id) {
-                result = boxes::place_object(&result, &inside_id, child_id, boxes::PointArg::None)?
-                    .into_owned();
-            } else {
-                let inside = find_view_inside(&result, &node_id).expect("the view inside the node");
-                if !is_placed(inside, child_id) {
-                    let placed = boxes::place(inside, child_id, None, None)?;
-                    replace_view(&mut result, placed);
-                }
-            }
-        }
-    }
-    // Every view gets the connections between its cards that it shows.
-    let placed = result.clone();
-    for v in &mut result.views {
-        if v.flow.is_some() || v.interaction.is_some() {
-            continue;
-        }
-        let add: Vec<String> = made
-            .iter()
-            .filter(|id| {
-                let c = placed
-                    .model
-                    .connections
-                    .iter()
-                    .find(|c| &c.id == *id)
-                    .expect("made");
-                !v.connections.contains(id)
-                    && is_placed(v, &c.from)
-                    && is_placed(v, &c.to)
-                    && (v.id == view.id
-                        || crate::opened::holds(&placed, v, &c.from)
-                        || crate::opened::holds(&placed, v, &c.to))
-            })
-            .cloned()
-            .collect();
-        v.connections.extend(add);
-    }
-    Ok(Cow::Owned(result))
+    first.append(&mut last);
+    first
 }
 
 /// `connectsParts`: whether an interconnection line runs between two parts of a box, or their ports.

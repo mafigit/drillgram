@@ -783,7 +783,8 @@ Project started 2026-11-03.
   (`deploymentDiagramOfView`): nodes nested as `Deployment_Node`, the instance count at the end
   of the description ("[x1..10]"), instances as `Container`/`System`, relationships between
   instances of one environment; read back, its containers and systems are instances of the
-  workspace's boxes of the same kind and name (`importDeployment`). D2 writes the view's cards.
+  workspace's boxes of the same kind and name (`deploymentInstance`); all else comes in as from any
+  other diagram: a boundary as a box around its members, UML (PlantUML), the view's notation. D2 writes the view's cards.
   An agent deploys once more with `place_box` and takes one instance off with
   `remove_boxes_from_view` on the node's first view.
 - Instance counts (J84): a deployment node's `instances` ("1..10", at most 20 characters, one
@@ -1283,7 +1284,7 @@ Project started 2026-11-03.
     that would start an entity code and the `<` of a `<br>`, so what it writes reads back as it
     was. `mermaidFormat.parse` stays the strict reader
     of the export's round trip; what the export writes reads the same through both. A deployment
-    diagram's boundaries are counted, as `importDeployment` draws no frames.
+    diagram's boundaries are counted: they stand in nodes too, where the import draws no frames.
   - D2 (`readD2`, entry `@drillgram/model/d2-read`, loaded at the first import of D2 by
     `loadD2Reader` in `lib/pastedKind.ts`, as it is some 64 KB): a file whose `vars` say the C4
     level (our export) goes through `d2Format.parse` and comes back exactly; anything else, or one

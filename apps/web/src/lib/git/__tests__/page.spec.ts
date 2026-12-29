@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { IDBKeyRange, IDBObjectStore } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hearGit } from '../../browserDatabase'
+import { GIT, GIT_NOTICES, hearGit, LOG, openBoth, WORKSPACES } from '../../browserDatabase'
 import type { GitNews } from '../../browserDatabase'
 import { browserServer } from '../../browserServer'
 import type { Answer } from '../../browserServer'
@@ -551,6 +551,62 @@ describe('a workspace in git, as the page has it', () => {
     await settled()
     expect(await browser.everything()).toEqual(before)
     expect((await tab.ask('DELETE', at(), { seen: [] })).status).toBe(204)
+  })
+
+  /** Another tab was put to sleep in the middle of a transaction: whoever wants the same stores waits. Gives what wakes it. */
+  const asleepWith = async (database: 'workspaces' | 'git', stores: string[]): Promise<() => void> => {
+    const kept = await openBoth(browser.storage)
+    const transaction = kept[database].transaction(stores, 'readwrite')
+    let awake = false
+    // A transaction lives for as long as it is asked something.
+    const goesOn = () => {
+      if (!awake) transaction.objectStore(stores[0]!).count().onsuccess = goesOn
+    }
+    goesOn()
+    return () => {
+      awake = true
+      kept.workspaces.close()
+      kept.git.close()
+    }
+  }
+
+  it.each([
+    ['the store of the workspaces', 'workspaces', [WORKSPACES, LOG]],
+    ['the store of git', 'git', [GIT, GIT_NOTICES]],
+  ] as const)('"Disconnect" gives up after ten seconds in all where %s does not answer, takes nothing away, and the next press does it', async (_, database, stores) => {
+    const tab = open()
+    await connected(tab)
+    const before = await browser.everything()
+    const wake = await asleepWith(database, [...stores])
+    let answer: Answer | undefined
+    void tab.ask('DELETE', at(), { seen: [] }).then((said) => (answer = said))
+    await settled()
+    await pass(9 * SECOND)
+    expect(answer).toBeUndefined()
+    await pass(SECOND)
+    expect(answer).toEqual({ status: 503, data: { error: 'Another tab is syncing this workspace and does not answer. Look at that tab, or close it, then disconnect.' } })
+    // Nor later, as the store answers again.
+    wake()
+    await settled()
+    expect(await browser.everything()).toEqual(before)
+    expect((await tab.ask('DELETE', at(), { seen: [] })).status).toBe(204)
+    expect(await browser.everything()).toMatchObject({ git: '[]', gitTokens: '[]' })
+  })
+
+  it('"Disconnect" that gave up before it knew the workspace ends no sync any more', async () => {
+    const tab = open()
+    await connected(tab)
+    let [syncs, ended] = [false, false]
+    const other = open({ ask: (_, __, ends) => new Promise(() => ((syncs = true), ends!.addEventListener('abort', () => (ended = true)))) })
+    void other.ask('POST', at('/sync'), {})
+    await settled()
+    const wake = await asleepWith('workspaces', [WORKSPACES, LOG])
+    void tab.ask('DELETE', at(), { seen: [] })
+    await settled()
+    await pass(10 * SECOND)
+    wake()
+    await settled()
+    expect([syncs, ended]).toEqual([true, false])
   })
 
   /** A tab syncs, as something came that this workspace's own change does not fit, and stops before one step after the other. */

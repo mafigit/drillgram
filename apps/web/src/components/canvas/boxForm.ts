@@ -1,12 +1,12 @@
-import type { BoxShape } from '@drillgram/model'
+import type { BoxShape, ModelObject, ObjectDetails } from '@drillgram/model'
 import type { ColumnRow } from './columns'
 import type { Shape } from './kinds'
-import { emptySysmlForm } from './sysmlForm'
+import { emptySysmlForm, sysmlFormOf, sysmlOfForm } from './sysmlForm'
 import type { SysmlForm } from './sysmlForm'
-import { emptyUmlForm } from './umlForm'
+import { emptyUmlForm, umlFormOf, umlOfForm } from './umlForm'
 import type { UmlForm } from './umlForm'
 
-/** What the form of a new box holds beside its name (AddObjectForm.vue). */
+/** What the form of a box holds beside its name (AddObjectForm.vue). */
 export interface BoxFormDetails {
   description: string
   technology: string
@@ -34,4 +34,25 @@ export function boxFormOf({ kind, technology, shape, uml, pseudostate, sysml, pi
     // A pin of the library "SysML action" (#103): a parameter of its action, in or out.
     sysml: pin === undefined ? emptySysmlForm(sysml) : { ...emptySysmlForm(sysml), direction: pin, isParameter: true },
   }
+}
+
+/** What the form of a box that is there starts with: what the box says now. */
+export function boxDetailsOf(object: ModelObject): BoxFormDetails {
+  return {
+    description: object.description ?? '',
+    technology: object.technology ?? '',
+    instances: object.instances ?? '',
+    external: object.external === true,
+    shape: object.shape ?? '',
+    columns: (object.columns ?? []).map((column) => ({ name: column.name, type: column.type ?? '', key: column.key ?? '' })),
+    uml: umlFormOf(object.uml),
+    sysml: sysmlFormOf(object.sysml),
+  }
+}
+
+/** What the form of a box saves; `before`: the box it was opened for, none for a new one. */
+export function boxSaid(details: BoxFormDetails, before?: Pick<ModelObject, 'uml' | 'sysml'>): ObjectDetails {
+  // A box that was no SysML and is none now says nothing of SysML: its edit leaves it alone.
+  const sysml = details.sysml.metaclass === '' && before?.sysml === undefined ? undefined : sysmlOfForm(details.sysml, before?.sysml)
+  return { ...details, uml: umlOfForm(details.uml, before?.uml), sysml }
 }

@@ -119,9 +119,9 @@ import {
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
-import { endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
+import { endsFormOf, relationshipKindOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind } from './canvas/umlForm'
-import { sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
+import { sysmlOfForm } from './canvas/sysmlForm'
 import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from './canvas/sysmlLineForm'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { MAX_ZOOM } from './canvas/camera'
@@ -275,7 +275,7 @@ import { useNotesHidden } from '../composables/useNotesHidden'
 import { startToolDrag } from '../composables/useToolDrag'
 import type { DragTool } from '../composables/useToolDrag'
 import { useNarrow, useTouch } from '../composables/useTouch'
-import { boxFormOf } from './canvas/boxForm'
+import { boxDetailsOf, boxFormOf, boxSaid } from './canvas/boxForm'
 import { kindMenu, kindOfShape } from '../session/shapeMenus'
 import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES, cardType } from './canvas/kinds'
 import type { Shape } from './canvas/kinds'
@@ -1817,16 +1817,7 @@ function startEditing(objectId: string, at: Point) {
   const object = workspace.value.model.objects.find((o) => o.id === objectId)
   if (!object) return
   editName.value = object.name
-  editDetails.value = {
-    description: object.description ?? '',
-    technology: object.technology ?? '',
-    instances: object.instances ?? '',
-    external: object.external === true,
-    shape: object.shape ?? '',
-    columns: (object.columns ?? []).map((column) => ({ name: column.name, type: column.type ?? '', key: column.key ?? '' })),
-    uml: umlFormOf(object.uml),
-    sysml: sysmlFormOf(object.sysml),
-  }
+  editDetails.value = boxDetailsOf(object)
   editing.value = { id: objectId, kind: object.kind, at }
 }
 
@@ -1849,11 +1840,8 @@ function openEditedDefinition() {
 function commitEditing() {
   const now = editing.value
   editing.value = undefined
-  const object = workspace.value.model.objects.find((o) => o.id === now?.id)
-  const before = object?.uml
-  // A box that was no SysML and is none now says nothing of SysML: its edit leaves it alone.
-  const sysml = editDetails.value.sysml.metaclass === '' && object?.sysml === undefined ? undefined : sysmlOfForm(editDetails.value.sysml, object?.sysml)
-  if (now) saveEdit(now.id, editName.value, { ...editDetails.value, uml: umlOfForm(editDetails.value.uml, before), sysml })
+  const before = workspace.value.model.objects.find((o) => o.id === now?.id)
+  if (now) saveEdit(now.id, editName.value, boxSaid(editDetails.value, before))
 }
 
 /** Change what a card says, as one change, and with it the room the card has for its text. */

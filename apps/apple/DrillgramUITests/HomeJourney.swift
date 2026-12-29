@@ -120,6 +120,36 @@ import XCTest
     XCTAssertTrue(workspace.waitForLabel("Bookshop"), "opened from its file again")
   }
 
+  /// A workspace of one change each, on the Overview: its file, then from Home one whose change
+  /// made the Overview a UML class diagram. The view, the place in the history and its length are
+  /// the same; what is asked of the view open is asked of the second anew, its notation its own.
+  func testAnotherWorkspaceAtTheSamePlaceSaysItsOwnNotation() throws {
+    let file = { (name: String, event: String) throws -> URL in
+      let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+      try Data(#"{"format":"drillgram-workspace","version":1,"name":"\#(name)","entries":[{"id":"a","type":"change","at":"2026-12-29T10:00:00.000Z","event":\#(event)}]}"#.utf8).write(to: url)
+      return url
+    }
+    app.launchEnvironment["DRILLGRAM_OPEN_FILE"] = try file("Shop", #"{"type":"exampleLoaded","edition":2}"#).path
+    app.launchEnvironment["DRILLGRAM_FOLDER_FILES"] = try file("Classes", #"{"type":"viewNotationSet","view":"landscape","notation":"umlClass"}"#).path
+    app.launch()
+    XCTAssertTrue(workspace.waitForLabel("Shop"))
+    let notation = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Notation'")).firstMatch
+    app.buttons["View"].tap()
+    XCTAssertTrue(notation.waitForExistence(timeout: Journey.patience), "Notation under View")
+    XCTAssertEqual(notation.label, "Notation: C4 diagram", "the example's own")
+    // The menu closed by a tap on the paper above the diagram.
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+    XCTAssertTrue(notation.waitForNonExistence(timeout: Journey.patience))
+    more("Home")
+    let classes = app.collectionViews["Recent"].buttons.matching(NSPredicate(format: "label == 'Classes'")).firstMatch
+    XCTAssertTrue(classes.waitForExistence(timeout: Journey.patience), "on Home")
+    classes.tap()
+    XCTAssertTrue(workspace.waitForLabel("Classes"), "it opened")
+    app.buttons["View"].tap()
+    XCTAssertTrue(notation.waitForExistence(timeout: Journey.patience), "Notation under View")
+    XCTAssertTrue(notation.waitForLabel("Notation: UML class diagram"), "its own, not the one before: \(notation.label)")
+  }
+
   /// A file that is gone says so on its row in the core's words, opens nothing, and can be taken off
   /// Recent; the file itself is never touched.
   func testAFileGoneSaysSoAndIsTakenOffRecent() throws {

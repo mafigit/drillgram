@@ -27,11 +27,17 @@ extension Session {
     guard said.isEmpty else { throw CoreError(said) }
   }
 
-  /// A format's file as text, `export_diagram`'s ("LLM" its `markdown`, as the core says); none where
-  /// the core does not write it yet.
+  /// A format's file as text: `export_diagram`'s ("LLM" its `markdown`), the Viewer's file the
+  /// editor's (`viewerFile`, made now), as the core says; none where the core does not write it yet.
   public func exported(_ format: Exports.Format) throws -> File? {
     struct Read: Decodable { let file_name: String; let text: String }
+    struct Viewer: Decodable { let name: String; let text: String }
     do {
+      if format.format == "viewer" {
+        let at = ISO8601DateFormatter.withFractionalSeconds.string(from: Date())
+        let read = try JSONDecoder().decode(Viewer.self, from: try editor("viewerFile", [("at", Core.text(at))]))
+        return File(name: read.name, data: Data(read.text.utf8))
+      }
       let read = try JSONDecoder().decode(Read.self, from: try tool("export_diagram", ["format": format.format == "llm" ? "markdown" : format.format]))
       return File(name: read.file_name, data: Data(read.text.utf8))
     } catch CoreError.unported {

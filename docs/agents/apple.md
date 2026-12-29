@@ -123,6 +123,16 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   a ring that only fades, dots that stand. Tiles show without a fade of their own.
   The paper beside the diagram, outside its bounds, is the scroll view's: a tap there lets the
   selection go as one on the paper inside does (`CanvasView.besideTap`); a pinch and a pan there are the scroll view's own.
+- Decisions (J101): "Decisions" under More, the core's panel (`Session.decisions`, `decision`,
+  `decisionForm`, `Decisions.swift`), asked off the main thread and again after every answer: the
+  list with its status filter, one box's from its card's badge ("About Web Shop", "All boxes"),
+  one opened (status, "Superseded by" asked before it changes anything, what it supersedes, its
+  sections as Markdown, the boxes it is about opened where they stand, link and unlink, Delete
+  asked first), the form (the day picked; `decisionSaved`'s event to `session_event`), "Export as
+  Markdown" (`decisionsFile`) to the share sheet. Locked, the core offers no change; none of it
+  while a past version is shown. The badges (`decisionBadges`) are the app's, buttons on each
+  card's top edge as the web's (`CanvasView.badges`): the display list draws none. A menu in a
+  list row fills its row: it opens only where its label is.
 - Focus on one object (J22): each change of the cards selected goes to the session (`select`) and
   the core says what fades and which lines flow (`session_look`'s `focus`, `Session.focus`), off
   the main thread. Veils of paper over the tiles, under the rings: a card at 0.55, a line at 0.35,
@@ -194,7 +204,12 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   key is read again with the history's place. Locked, the entries are no buttons. The field says what C4 means by
   a kind until something is typed, else "What it means" (`session_editor`'s `key`, `KeyWords`, read
   once: `about[id] ?? asks`).
-- Share (the bar's right): the view open as PNG, PDF or SVG through the system's share sheet,
+- Share (the bar's right, J5, J135, J80): what the core's `exports` offers on the view open, in
+  its words, order and file names, and the app's own PDF after the PNG; disabled where the core
+  says there is nothing to export (`ready`). Every format but the PNG is the core's: the text ones
+  `export_diagram`'s ("LLM" its `markdown`, the whole workspace, named after it: the workspace's
+  name is told to the session, `session_set`'s `name`), the Viewer's file `viewerFile`; a file
+  that could not be made said in the core's `failed`. Through the system's share sheet,
   made off the main thread, the button a spinner meanwhile. SVG is the core's `export_diagram`
   through the session and its lens; the session is given the page's faces (`Faces.platform`, each
   file a `data:` URL, once a session) and the workspace's icons (`Icons.urls`) first, as the web

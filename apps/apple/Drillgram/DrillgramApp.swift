@@ -478,6 +478,12 @@ struct WorkspaceScreen: View {
   @State private var threadShown: ThreadShown?
   @State private var commentsShown = false
   @AppStorage("DrillgramCommentName") private var commentName = ""
+  /// Decisions (J101): the panel, on every decision or one box's; the badges of the cards, asked
+  /// again after each answer; none of it while the past is viewed.
+  @State private var decisionsAsk: DecisionsAsk?
+  @State private var badges: [Session.DecisionBadge] = []
+  /// What Share offers (J5, J135, J80), the core's, asked again after each answer.
+  @State private var exportsOffer: Session.Exports?
   /// "New flow…" (J13): its form is up.
   @State private var addingFlow = false
   /// The step of the flow open being changed in its form (J13).
@@ -553,6 +559,16 @@ struct WorkspaceScreen: View {
     }
     .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)|\(commentsDone)") {
       comments = shown == nil ? nil : try? await session?.comments()
+    }
+    .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)|\(viewingPast)|decisions") {
+      if viewingPast { decisionsAsk = nil }
+      badges = viewingPast || shown == nil ? [] : (try? await session?.decisionBadges()) ?? []
+    }
+    // The workspace's name told to the session: the Markdown is named after it.
+    .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(String(describing: shown?.lens))|\(name)|exports") {
+      guard let session, shown != nil else { exportsOffer = nil; return }
+      try? await session.name(name)
+      if let offer = try? await session.exports() { exportsOffer = offer }
     }
     // Home's note: its seconds counted while the app is active; a delete that failed, said.
     .onChange(of: scenePhase) { homeNotes.active(scenePhase == .active, window: window) }
@@ -656,6 +672,12 @@ struct WorkspaceScreen: View {
           case .resolve: threadShown = nil; postComment(.resolved(thread: shown.id, author: author))
           case .delete: threadShown = nil; postComment(.deleted(thread: shown.id))
           }
+        }
+      }
+      .sheet(item: $decisionsAsk) { asked in
+        if let session {
+          DecisionsSheet(session: session, answers: answers, about: asked.about, change: { tool, arguments in change(tool, arguments, words: true) },
+                         save: saveDecision, openBox: openWhereItStands, failed: { failed = $0 }, said: said, share: shareDecisions)
         }
       }
       .sheet(isPresented: $commentsShown) {
@@ -886,6 +908,7 @@ struct WorkspaceScreen: View {
       },
       pin: { note in change("detach_note", ["note_id": note], words: true) },
       pins: commentPins, commentPin: { threadShown = ThreadShown(id: $0) },
+      badges: badges.map { CanvasView.DecisionBadge(box: $0.box, says: $0.says, about: $0.about) }, badge: { decisionsAsk = DecisionsAsk(about: $0) },
       placingComment: commenting ? { at, card in commenting = false; commentDraft = CommentDraft(at: at, card: card) } : nil,
       keysBack: keysBack) { open($0) }
   }
@@ -1199,7 +1222,7 @@ struct WorkspaceScreen: View {
         Menu { shareItems } label: {
           if let sharing { ProgressView().accessibilityLabel("Making the \(sharing.uppercased())") } else { Label("Share", systemImage: "square.and.arrow.up") }
         }
-        .disabled(sharing != nil || scene == nil)
+        .disabled(sharing != nil || scene == nil || exportsOffer?.ready != true)
         .accessibilityLabel("Share")
         .accessibilityValue(sharing.map { "Making the \($0.uppercased())" } ?? "")
         .accessibilityIdentifier("Share")
@@ -1239,7 +1262,7 @@ struct WorkspaceScreen: View {
           Menu("View", systemImage: "rectangle.stack") { viewItems }
             .accessibilityIdentifier("View")
           Menu("Share", systemImage: "square.and.arrow.up") { shareItems }
-            .disabled(sharing != nil || scene == nil)
+            .disabled(sharing != nil || scene == nil || exportsOffer?.ready != true)
             .accessibilityIdentifier("Share")
         }
         // Home (J132): the workspaces the app keeps, the one opened last first.
@@ -1309,6 +1332,10 @@ struct WorkspaceScreen: View {
         Button("Comments", systemImage: "text.bubble") { commentsShown = true }
           .disabled(session == nil)
           .accessibilityIdentifier("Comments")
+        // The web's "Decisions" (J101): why the boxes are as they are.
+        Button("Decisions", systemImage: "scroll") { decisionsAsk = DecisionsAsk() }
+          .disabled(session == nil || viewingPast)
+          .accessibilityIdentifier("Decisions")
         Button("Notices", systemImage: "info.circle") { notices = true }
           .accessibilityIdentifier("Notices")
         // The web's "Clear workspace" (J43), apart at the end as in its File menu.
@@ -1724,13 +1751,27 @@ struct WorkspaceScreen: View {
     }
   }
 
+  /// What Share offers, in the core's order and words (`exports`): the PNG drawn by the app, every
+  /// other file the core's. The PDF is the app's own, after the PNG.
   @ViewBuilder private var shareItems: some View {
-    Button { share("png") } label: { Label("PNG", systemImage: "photo"); Text("Picture, twice the size") }
-      .accessibilityIdentifier("PNG")
-    Button { share("pdf") } label: { Label("PDF", systemImage: "doc.richtext"); Text("Document, to print") }
-      .accessibilityIdentifier("PDF")
-    Button { share("svg") } label: { Label("SVG", systemImage: "scribble"); Text("Drawing, sharp at any size") }
-      .accessibilityIdentifier("SVG")
+    ForEach(exportsOffer?.formats ?? []) { format in
+      Button { share(format.format, as: format) } label: { Label(format.label, systemImage: Self.icon(format.format)); Text(format.hint) }
+        .accessibilityIdentifier(format.label)
+      if format.format == "png" {
+        Button { share("pdf") } label: { Label("PDF", systemImage: "doc.richtext"); Text("Document, to print") }
+          .accessibilityIdentifier("PDF")
+      }
+    }
+  }
+
+  static func icon(_ format: String) -> String {
+    switch format {
+    case "png": "photo"
+    case "svg": "scribble"
+    case "llm": "text.document"
+    case "viewer": "macwindow"
+    default: "doc.plaintext"
+    }
   }
 
   private var workspace: Workspace? { shown?.workspace }
@@ -2577,16 +2618,17 @@ struct WorkspaceScreen: View {
   }
 
   /// The view open as a file to share: SVG as the core exports it, PNG and PDF painted from the
-  /// picture shown, in the export's light theme; made off the main thread, then the system's share
+  /// picture shown, in the export's light theme, a text the core writes (the workspace as Markdown
+  /// for "LLM"); named as the core names it, made off the main thread, then the system's share
   /// sheet. The button turns into a spinner at once and stays so until the sheet is up.
-  private func share(_ format: String) {
+  private func share(_ format: String, as offered: Session.Exports.Format? = nil) {
     guard let session, scene != nil, let shown else { return }
     sharing = format
     Task {
       defer { sharing = nil }
       do {
-        let svg = try? await session.svg(faces: Faces.bundled, icons: Icons.bundled)
-        let name = svg.map { Export.name($0.name, as: format) } ?? "\(shown.titles[shown.view] ?? "diagram").\(format)"
+        let svg = format == "svg" || format == "pdf" || format == "png" ? try? await session.svg(faces: Faces.bundled, icons: Icons.bundled) : nil
+        var name = offered?.file ?? svg.map { Export.name($0.name, as: format) } ?? "\(shown.titles[shown.view] ?? "diagram").\(format)"
         let data: Data
         switch format {
         case "svg":
@@ -2595,9 +2637,16 @@ struct WorkspaceScreen: View {
         case "pdf":
           let picture = try await exportPicture(shown)
           data = try await Task.detached { try Export.pdf(picture) }.value
-        default:
+        case "png":
           let picture = try await exportPicture(shown)
           data = try await Task.detached { try Export.png(picture) }.value
+        default:
+          guard let offered, let file = try await session.exported(offered) else {
+            failed = [offered?.failed, exportsOffer?.again].compactMap { $0 }.joined(separator: " ")
+            return
+          }
+          name = file.name
+          data = file.data
         }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -2609,8 +2658,50 @@ struct WorkspaceScreen: View {
         #endif
         ShareSheet.present(file)
       } catch {
-        failed = "The \(format.uppercased()) could not be made: \(said(error))"
+        failed = offered.map { "\($0.failed) \(said(error))" } ?? "The \(format.uppercased()) could not be made: \(said(error))"
       }
+    }
+  }
+
+  /// What the decision form wrote, saved by the core through `session_event`: one change; told the
+  /// decision it opens once the answer is in, none where the core saved nothing (a blank title) or
+  /// the session failed (said on a card): the form stays, with what was written.
+  private func saveDecision(day: String, written: [String: String], number: Int?, boxes: [String]?, opened: @escaping (Int?) -> Void) {
+    guard let session, editing else { opened(nil); return }
+    final class Opens: @unchecked Sendable { var number: Int? }
+    let opens = Opens()
+    ask(failing: { "The decision was not saved: \(said($0))" }, keep: true, {
+      guard let saved = try await session.saveDecision(day: day, written: written, number: number, boxes: boxes) else {
+        return (session, try await session.shown(), nil)
+      }
+      opens.number = saved.opens
+      return (session, saved.shown, nil)
+    }, done: { opened(opens.number) })
+  }
+
+  /// A box a decision is about, opened where it stands: that view, its card selected and in sight.
+  private func openWhereItStands(view: String, box: String) {
+    if view == self.view {
+      reveal = Canvas.Reveal(card: box, count: (reveal?.count ?? 0) + 1)
+    } else {
+      revealing = box
+      show(view)
+    }
+  }
+
+  /// "Export as Markdown" of the decisions: the core's document, to the share sheet.
+  private func shareDecisions(_ file: Session.DecisionsFile) {
+    do {
+      let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let url = folder.appendingPathComponent(file.name)
+      try Data(file.text.utf8).write(to: url)
+      #if DEBUG
+      if let path = ProcessInfo.processInfo.environment["DRILLGRAM_SHARED_FILE"] { try? Data(file.text.utf8).write(to: URL(fileURLWithPath: path)) }
+      #endif
+      ShareSheet.present(url)
+    } catch {
+      failed = "The decisions were not exported: \(said(error))"
     }
   }
 
@@ -3310,6 +3401,9 @@ struct Canvas: UIViewRepresentable {
   /// The comments' pins (J17); a pin pressed; where the next tap places a comment, while one is.
   var pins: [CanvasView.CommentPin] = []
   var commentPin: ((String) -> Void)? = nil
+  /// The decision badges of the cards (J101); a badge pressed.
+  var badges: [CanvasView.DecisionBadge] = []
+  var badge: ((String) -> Void)? = nil
   var placingComment: ((CGPoint, String?) -> Void)? = nil
   /// Grown each time a panel over the canvas goes (the search, a popover, a sheet): the canvas takes
   /// the keys again where nothing holds them.
@@ -3369,6 +3463,8 @@ struct Canvas: UIViewRepresentable {
     view.onPin = pin
     view.onOpen = open
     view.pins = pins
+    view.badges = badges
+    view.onBadge = badge
     view.onCommentPin = commentPin
     view.placingComment = placingComment
     if let glide, context.coordinator.glided != glide.count, view.lands(glide) {

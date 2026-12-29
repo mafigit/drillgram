@@ -45,6 +45,17 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
   /// The pins of the open view's comments, each where its tip is as the canvas moves and zooms.
   public var pins: [CommentPin] = [] { didSet { if pins != oldValue { makePins() } } }
+  /// The badge of a card whose box has decisions (J101, the core's `decisionBadges`): its words,
+  /// "2 decisions", standing on the card's top edge as the web's; pressed, the panel on that box's.
+  public struct DecisionBadge: Equatable, Sendable {
+    public let box: String
+    public let says: String
+    public let about: String
+    public init(box: String, says: String, about: String) { self.box = box; self.says = says; self.about = about }
+  }
+  public var badges: [DecisionBadge] = [] { didSet { if badges != oldValue { makeBadges() } } }
+  public var onBadge: ((String) -> Void)?
+  private var badgeButtons: [String: UIButton] = [:]
   /// A pin pressed: its thread.
   public var onCommentPin: ((String) -> Void)?
   /// While set, the next tap places a comment there (J17), on the card under it where there is one.
@@ -84,8 +95,36 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     placePins()
   }
 
-  /// Each pin's tip where its place is on the screen now, the bubble above it to the right.
+  private func makeBadges() {
+    badgeButtons.values.forEach { $0.removeFromSuperview() }
+    badgeButtons = [:]
+    for badge in badges {
+      var look = UIButton.Configuration.bordered()
+      look.title = badge.says
+      look.image = UIImage(systemName: "scroll", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9))
+      look.imagePadding = 3
+      look.cornerStyle = .capsule
+      look.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 6, bottom: 2, trailing: 6)
+      look.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { $0.merging(AttributeContainer().font(.systemFont(ofSize: 10, weight: .medium))) }
+      let button = UIButton(configuration: look, primaryAction: UIAction { [weak self] _ in self?.onBadge?(badge.box) })
+      button.accessibilityHint = badge.about
+      button.accessibilityIdentifier = "decisions: \(badge.box)"
+      addSubview(button)
+      badgeButtons[badge.box] = button
+    }
+    placePins()
+  }
+
+  /// Each pin's tip where its place is on the screen now, the bubble above it to the right; each
+  /// badge on its card's top edge, at its left.
   private func placePins() {
+    for badge in badges {
+      guard let button = badgeButtons[badge.box] else { continue }
+      guard let card = scene.cards.first(where: { $0.id == badge.box }) else { button.isHidden = true; continue }
+      let place = onScreen(card.frame), size = button.intrinsicContentSize
+      button.isHidden = false
+      button.frame = CGRect(x: place.minX + 4, y: place.minY - size.height - 2, width: size.width, height: size.height)
+    }
     for pin in pins {
       guard let button = pinButtons[pin.id] else { continue }
       let tip = onScreen(CGRect(origin: pin.tip, size: .zero)).origin

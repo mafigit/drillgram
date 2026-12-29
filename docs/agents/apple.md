@@ -144,6 +144,15 @@ one simulator, shut down after use.
   while a past version is shown. The badges (`decisionBadges`) are the app's, buttons on each
   card's top edge as the web's (`CanvasView.badges`): the display list draws none. A menu in a
   list row fills its row: it opens only where its label is.
+- Hints (J87): the core's `check_diagram` (`Session.hints`), asked off the main thread again after
+  every answer: a bulb in the bottom bar with the count as a badge (the item an icon's width: wider,
+  it is the first the bar leaves out while the inspector takes room), only while the workspace uses
+  a rule set's shapes; its panel lists the core's messages, a press opens the hint's view with its
+  card or line, the pencil ("Open its form") the inspector too while editing. Ignored hints and
+  rule sets switched off the core leaves out; "Ignore here" and the switches wait for the core.
+- What is asked of the view open (menus, comments, badges, Share, hints) is asked again for
+  another workspace at the same view and place in the history (`openAsked` names the session); an
+  answer that comes after its question was replaced is dropped.
 - Focus on one object (J22): each change of the cards selected goes to the session (`select`) and
   the core says what fades and which lines flow (`session_look`'s `focus`, `Session.focus`), off
   the main thread. Veils of paper over the tiles, under the rings: a card at 0.55, a line at 0.35,

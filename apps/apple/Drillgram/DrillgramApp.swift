@@ -484,6 +484,9 @@ struct WorkspaceScreen: View {
   @State private var badges: [Session.DecisionBadge] = []
   /// What Share offers (J5, J135, J80), the core's, asked again after each answer.
   @State private var exportsOffer: Session.Exports?
+  /// Hints (J87), the core's, asked again after each answer; their panel.
+  @State private var hintsRead: Session.Hints?
+  @State private var hinting = false
   /// "New flow…" (J13): its form is up.
   @State private var addingFlow = false
   /// The step of the flow open being changed in its form (J13).
@@ -558,6 +561,10 @@ struct WorkspaceScreen: View {
       if let panel = try? await session.interactionPanel(), let held = try? await session.interaction(), !Task.isCancelled {
         sequence = SequenceShown(panel: panel, interaction: held)
       }
+    }
+    .task(id: "\(openAsked)|hints") {
+      let read = shown == nil ? nil : try? await session?.hints()
+      if !Task.isCancelled { hintsRead = read }
     }
     .task(id: "\(openAsked)|\(commentsDone)") {
       let read = shown == nil ? nil : try? await session?.comments()
@@ -1427,6 +1434,26 @@ struct WorkspaceScreen: View {
     // Where the bar is compact (the phone) it is under More, as Search is.
     if !compact {
       ToolbarItem(placement: .bottomBar) { commentButton }
+    }
+    // The web's count of hints in the header (J87): only while the workspace uses a rule set's shapes.
+    if let hintsRead, !hintsRead.ruleSets.isEmpty {
+      ToolbarItem(placement: .bottomBar) {
+        // The count on the bulb, as a badge: a bar shows a label's icon alone, and an item wider
+        // than an icon is the first it leaves out while the inspector takes room.
+        Button { hinting.toggle() } label: {
+          Image(systemName: "lightbulb")
+            .overlay(alignment: .topTrailing) {
+              Text("\(hintsRead.hints.count)").font(.system(size: 9, weight: .bold)).monospacedDigit()
+                .padding(.horizontal, 3).background(Capsule().fill(.background)).offset(x: 8, y: -6)
+            }
+        }
+        .accessibilityLabel(HintsPanel.count(hintsRead.hints.count))
+        .accessibilityIdentifier("Hints")
+          .popover(isPresented: $hinting) {
+            HintsPanel(hints: hintsRead.hints, go: { hint in hinting = false; go(to: hint, form: false) },
+                       edit: editing ? { hint in hinting = false; go(to: hint, form: true) } : nil)
+          }
+      }
     }
     ToolbarItem(placement: .bottomBar) {
       Button("Key", systemImage: "list.bullet.rectangle") { keying.toggle() }
@@ -2696,6 +2723,19 @@ struct WorkspaceScreen: View {
       opens.number = saved.opens
       return (session, saved.shown, nil)
     }, done: { opened(opens.number) })
+  }
+
+  /// What a hint is about (J87), opened: its view, its card or line selected; `form`: the
+  /// inspector up to put it right (the web's pencil, "Open its form").
+  private func go(to hint: Session.Hints.Hint, form: Bool) {
+    let there = hint.view ?? view
+    if let box = hint.box {
+      openWhereItStands(view: there, box: box)
+    } else if let line = hint.line {
+      if there != view { show(there) }
+      selected = .line(line)
+    }
+    if form { inspectorAway = false }
   }
 
   /// A box a decision is about, opened where it stands: that view, its card selected and in sight.

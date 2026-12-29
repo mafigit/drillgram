@@ -6,7 +6,8 @@
 //! "Change kind…" offer (`shape_menus.rs`), what the icon picker of a card finds (`icon_menu.rs`),
 //! what "Import icons…" says of files (`icon_import.rs`),
 //! what the key asks where a meaning is written (J92, `shape_menus.rs`), the panel of decisions (J101,
-//! `decision_menu.rs`), the columns of a table's form (J56, `column_menu.rs`), what "Export" offers (J5, `export_menu.rs`),
+//! `decision_menu.rs`), the columns of a table's form (J56, `column_menu.rs`),
+//! what a form of a box saves (`edit.rs`), what "Export" offers (J5, `export_menu.rs`),
 //! the comments of the open diagram with their pins' places (`session/commentsHere.ts`), a person's
 //! comment, and "Restore this version" (J149). In the full build alone: the web app has these in its own code.
 
@@ -14,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
+use super::edit::box_saved;
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
     Fault, Session, box_menus, bring_menus, client, column_menu, decision_menu, error, export_menu,
@@ -31,6 +33,8 @@ use crate::model::{Connection, ModelObject, View, Workspace};
 use crate::opened::can_show;
 use crate::overview::interaction_notation;
 use crate::sysml::nearest_notation;
+use crate::text::Measure;
+use crate::text::ask::{GivenWidths, measured, needs_json};
 use crate::{locale, sysml_views};
 
 /// `connectionOffer`: a connection by its ends, its label and its technology.
@@ -330,6 +334,22 @@ fn placed(view: &View, event: &Value) -> Value {
     Value::Object(made)
 }
 
+/// An answer that measures text with the `widths` given, or `{needs}`, the runs it lacks a width of.
+fn measuring(
+    asked: &Value,
+    answer: impl FnOnce(&Measure) -> Result<Value, Fault>,
+) -> Result<Value, Fault> {
+    let widths: GivenWidths = asked
+        .get("widths")
+        .and_then(|widths| serde_json::from_value(widths.clone()).ok())
+        .unwrap_or_default();
+    let (answer, needs) = measured(&widths, false, answer).map_err(Fault::Refused)?;
+    if needs.is_empty() {
+        return answer;
+    }
+    Ok(serde_json::from_str(&needs_json(needs)).expect("it is written as JSON"))
+}
+
 fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     // Asked at every key pressed: a box's icons hang on no view, so none is opened for it.
     if asked["do"] == "icons" {
@@ -349,6 +369,10 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     }
     if asked["do"] == "columnsPasted" {
         return column_menu::pasted(asked);
+    }
+    // A form's card is as large as its text needs: where a width is lacking it is asked for.
+    if asked["do"] == "boxSaved" {
+        return measuring(asked, |measure| box_saved(session, asked, measure));
     }
     let opened = session.opened()?;
     let (ws, view) = (&opened.workspace, opened.view());
@@ -397,7 +421,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "columns" | "columnsPasted" | "decisions" |
+/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "columns" | "columnsPasted" | "boxSaved" | "decisions" |
 /// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
 /// "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,

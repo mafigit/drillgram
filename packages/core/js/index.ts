@@ -1097,6 +1097,13 @@ export interface CoreSessions extends CanvasSessions {
    */
   columnsPasted(handle: number, asked: { text: string; at: number; columns: readonly ColumnTyped[] }): { columns: ColumnTyped[]; focus: number } | null | { refused: string } | { unported: string }
   /**
+   * What a person's form of a box saves (apps/web session/boxes.ts, `addBoxEvent` and `editBoxEvent`): the `event` to
+   * give `event`, with the room its card needs and its place; of `box`, else a new one of a `kind`, `at` where it is
+   * wanted. It takes what the web's form keeps: more columns and longer names than the tools `add_box` and `edit_box`.
+   * Without `at` a new one has no place: `placeNew` puts it in sight.
+   */
+  boxSaved(handle: number, form: { name: string; details: object } & ({ box: string } | { kind: string; at?: Point }), measure?: ClientMeasure): { event: unknown } | { refused: string } | { unported: string }
+  /**
    * The list of decisions (J101; apps/web session/decisionMenu.ts, `decisionsMenu`): each by its number, of one
    * `status`, `about` one box; what is said where there is none. What changes something is offered while the
    * session is not locked.
@@ -1731,6 +1738,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       keyAsked: (handle) => answered(ask(core.session_editor, { handle, do: 'key' })),
       columnsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columns' })),
       columnsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columnsPasted' })),
+      boxSaved: (handle, form, measure) => measuredRounds(core.session_editor, { ...form, handle, do: 'boxSaved', widths: [] } as object, measure) as { event: unknown } | { refused: string } | { unported: string },
       decisionsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisions' })),
       decisionOffered: (handle, number) => answered(ask(core.session_editor, { handle, do: 'decision', number })),
       decisionForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisionForm' })),

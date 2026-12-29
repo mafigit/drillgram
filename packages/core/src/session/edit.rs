@@ -484,45 +484,14 @@ fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Meas
             details.insert(key.to_string(), typed.clone());
         }
     }
-    // A sticky note is its text alone, named by its first line (J69).
-    let note = details.get("shape").and_then(Value::as_str) == Some("stickyNote");
-    let description = opt_text(details.get("description"));
-    let name = if note {
-        note_title(description.as_deref().unwrap_or(""))?
-    } else {
-        given.clone()
-    };
-    let room = room_of(
+    let change = add_box_event(
+        &opened,
         measure,
-        &card_text(
-            name.clone(),
-            kind.clone(),
-            description,
-            opt_text(details.get("technology")),
-            details.get("external").and_then(Value::as_bool),
-            0,
-            opt_text(details.get("shape")),
-            details.get("columns").cloned(),
-            crate::uml_data::tidy_uml_element(details.get("uml")),
-            crate::sysml_data::tidy_element(details.get("sysml")),
-        ),
+        &kind,
+        given.clone(),
+        details,
+        args.get("at").map(point_of),
     )?;
-    let size = (room != CARD).then_some(room);
-    let wanted = args.get("at").map(point_of);
-    let place = match (wanted, size) {
-        (Some(wanted), Some(size)) => Some(free_place_near(&opened, wanted, size, &[])?),
-        (wanted, None) => wanted,
-        (None, Some(_)) => None,
-    };
-    let change = event(vec![
-        ("type", Some(json!("objectAdded"))),
-        ("view", Some(json!(view.id))),
-        ("kind", Some(json!(kind))),
-        ("name", Some(json!(name))),
-        ("details", Some(Value::Object(details))),
-        ("at", place.map(point_json)),
-        ("size", size.map(size_json)),
-    ]);
     let before = cards(view);
     if !session.commit(&change, at)? {
         return Ok(changed(false));
@@ -538,6 +507,56 @@ fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Meas
         ("name", Some(json!(given))),
         ("kind", Some(json!(kind))),
         ("sysml", kept),
+    ]))
+}
+
+/// `addBoxEvent`: the change that adds a box to the open view, its card as large as its text needs, at a
+/// free place near the one `wanted` (session/boxes.ts).
+pub(crate) fn add_box_event(
+    opened: &super::Opened,
+    measure: &Measure,
+    kind: &str,
+    given: String,
+    details: Map<String, Value>,
+    wanted: Option<Point>,
+) -> Result<Value, Fault> {
+    // A sticky note is its text alone, named by its first line (J69).
+    let note = details.get("shape").and_then(Value::as_str) == Some("stickyNote");
+    let description = opt_text(details.get("description"));
+    let name = if note {
+        note_title(description.as_deref().unwrap_or(""))?
+    } else {
+        given
+    };
+    let room = room_of(
+        measure,
+        &card_text(
+            name.clone(),
+            kind.to_string(),
+            description,
+            opt_text(details.get("technology")),
+            details.get("external").and_then(Value::as_bool),
+            0,
+            opt_text(details.get("shape")),
+            details.get("columns").cloned(),
+            crate::uml_data::tidy_uml_element(details.get("uml")),
+            crate::sysml_data::tidy_element(details.get("sysml")),
+        ),
+    )?;
+    let size = (room != CARD).then_some(room);
+    let place = match (wanted, size) {
+        (Some(wanted), Some(size)) => Some(free_place_near(opened, wanted, size, &[])?),
+        (wanted, None) => wanted,
+        (None, Some(_)) => None,
+    };
+    Ok(event(vec![
+        ("type", Some(json!("objectAdded"))),
+        ("view", Some(json!(opened.view().id))),
+        ("kind", Some(json!(kind))),
+        ("name", Some(json!(name))),
+        ("details", Some(Value::Object(details))),
+        ("at", place.map(point_json)),
+        ("size", size.map(size_json)),
     ]))
 }
 
@@ -662,6 +681,28 @@ pub(crate) fn edit_box_event(
         ("details", Some(Value::Object(details))),
         ("card", card),
     ]))
+}
+
+/// What a person's form of a box saves: the event the web's form makes, for `session_event`. A form has
+/// no limits as the tools have. `box`, else `kind` and where the card is wanted (`at`).
+#[cfg(feature = "full")]
+pub(super) fn box_saved(
+    session: &mut Session,
+    asked: &Value,
+    measure: &Measure,
+) -> Result<Value, Fault> {
+    let opened = session.opened()?;
+    let given = asked["name"].as_str().unwrap_or_default().to_string();
+    let details = asked["details"].as_object().cloned().unwrap_or_default();
+    let event = match (asked["box"].as_str(), asked["kind"].as_str()) {
+        (Some(id), _) => edit_box_event(&opened, measure, id, given, details)?,
+        (None, Some(kind)) => {
+            let at = asked.get("at").filter(|at| at.is_object()).map(point_of);
+            add_box_event(&opened, measure, kind, given, details, at)?
+        }
+        _ => return refused("A form is of a box or of a kind."),
+    };
+    Ok(json!({ "event": event }))
 }
 
 fn delete_boxes(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {

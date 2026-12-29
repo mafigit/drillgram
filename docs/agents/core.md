@@ -2373,11 +2373,18 @@ the core is compared with.
   `keys`, none first, each by its `sign`, and the `types` beside any typed. The same on every view: asked once. With
   the form's rows (`name`, `type`, `key`, a text each, `''` where nothing is said) also `take`: what `add_box` and
   `edit_box` take of them as `columns`, no row without a name, nothing empty. The tools take 100 columns, and 200
-  characters in a name and a type, and refuse more in their words; the web's form has no such limit.
+  characters in a name and a type, and refuse more in their words; the web's form has no such limit: what a person's
+  form holds is saved with `boxSaved`, its rows as they are, and `take` is for a client that calls the tools.
 - `columnsPasted` `{text, at, columns}` (`columnsPasted`): text pasted into the name of the row `at`: the `columns`
   then and the row to `focus`, or `null` where the field takes the text itself (one line, or none that is a column). The
   columns are `columnsFromText`'s: a line each, of a CREATE TABLE or a list, in place of the row while it has no name and
   no type, else after it. An agent needs neither: it gives `columns` as they are.
+- `boxSaved` `{name, details, box}` or `{name, details, kind, at?}` (`addBoxEvent`, `editBoxEvent` of apps/web
+  `session/boxes.ts`; `edit.rs`, which the tools use too): what a person's form of a box saves, the `event` to give
+  `session_event`, with the room its card needs and its place. `details` are the form's, tidied as the event is applied.
+  **No limits**: a pasted table of 300 columns is kept, as on the web. A new box without `at` has no place:
+  `session_look`'s `placeNew` puts it in sight. It measures text: where a run's width is lacking it answers `{needs}` and
+  is asked again with the `widths`, as a tool is. The client offers no form while the workspace is locked.
 - **Decisions** (J101; `session/decision_menu.rs`, apps/web `session/decisionMenu.ts`), six questions. What
   changes something is there only while the session is not locked; while a past version is shown the client
   leaves it out itself, as with "Import".
@@ -2440,6 +2447,10 @@ offered. `DECISION_COUNTS=<file>` writes the counts.
 `js/__tests__/tableColumns.spec.ts` holds `columns` and `columnsPasted` to apps/web's `session/columnMenu.ts` as JSON
 text: 6,000 pastes by seed on 2026-12-29 (8,217 columns, 2,200 with a key), quotes, spaces and capitals as JavaScript
 reads them among them; `take` to the columns the model keeps. `COLUMN_COUNTS=<file>` writes the counts.
+
+`js/__tests__/boxForm.spec.ts` holds `boxSaved` to apps/web's `session/boxes.ts` as JSON text, on views of the corpus with
+forms by seed (406 added and 494 edited on 2026-12-29, 552 of them tables), and by hand that the form keeps what the
+tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.
 
 `js/__tests__/exports.spec.ts` holds `exports` to apps/web's `session/exportMenu.ts` as JSON text: on three views each
 of a fifth of the corpus's workspaces, with notations, tags the reader hides and awkward names by seed (3,704

@@ -41,6 +41,8 @@ public struct Motion: Sendable {
   public let fadeInto: (from: Double, to: Double) = (0.55, 0.75), fadeOutOf: (from: Double, to: Double) = (0, 0.7)
   /// One round of a line's dots.
   public let flow: TimeInterval = 0.7
+  /// With more lines than this flowing the dots stand (`MANY` in the web's canvas/runningDots.ts).
+  public static let manyFlowing = 24
   /// Seconds a card let go takes from where the hand let it go to where it lands (`Dropped.glides`);
   /// none with Reduce Motion, where it is there at once.
   public let glide: TimeInterval

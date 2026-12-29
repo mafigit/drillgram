@@ -860,6 +860,7 @@ struct WorkspaceScreen: View {
       guard let shown else { return }
       draw(shown.view, of: shown.workspace, through: shown.lens, hidden: shown.hidden, inPlace: true, zoom: zoom)
     }, press: session.map { session in { at, zoom, finger in try? await session.hit(at: at, zoom: zoom, finger: finger) } },
+      focus: session.map { session in { chosen in try? await session.focus(selected: chosen) } },
       cardsInFrame: { group in shownView?.cards(inFrame: group) ?? [] },
       frameForm: { group in
         guard editing, let view = shownView, let frame = view.groups.first(where: { $0.id == group }) else { return }
@@ -3265,6 +3266,8 @@ struct Canvas: UIViewRepresentable {
   var level: ((Double) -> Void)? = nil
   /// What a press takes, the core's (`Session.hit`); the cards in a frame; a frame's form; a pin.
   var press: ((CGPoint, Double, Bool) async -> Session.Hit?)? = nil
+  /// What the cards selected fade (J22), the core's.
+  var focus: (([String]) async -> Session.Focus?)? = nil
   var cardsInFrame: ((String) -> [String])? = nil
   var frameForm: ((String) -> Void)? = nil
   var pin: ((String) -> Void)? = nil
@@ -3287,6 +3290,7 @@ struct Canvas: UIViewRepresentable {
     view.onOpen = open
     view.onLevel = level
     view.press = scene.live == nil ? nil : press
+    view.focusOf = focus
     view.cardsInFrame = cardsInFrame
     view.onFrameForm = frameForm
     view.onPin = pin
@@ -3323,6 +3327,7 @@ struct Canvas: UIViewRepresentable {
     view.onTap = tapped
     view.onLevel = level
     view.press = scene.live == nil ? nil : press
+    view.focusOf = focus
     view.cardsInFrame = cardsInFrame
     view.onFrameForm = frameForm
     view.onPin = pin

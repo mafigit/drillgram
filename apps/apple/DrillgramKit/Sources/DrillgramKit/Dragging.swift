@@ -158,6 +158,22 @@ extension Session {
     return try JSONDecoder().decode(Acts.self, from: try look("acts", [("card", Core.text(card))]))
   }
 
+  /// What a selection does to the rest of the view (J22, `session_look`'s `focus`, the web's
+  /// `focusOf`): the cards and the lines that fade, a perspective's cards among them, and the lines
+  /// whose dots run.
+  public struct Focus: Decodable, Sendable, Equatable {
+    public let cards: [String]
+    public let edges: [String]
+    public let flowing: [String]
+    public static let none = Focus(cards: [], edges: [], flowing: [])
+  }
+
+  /// The cards selected held by the session (`select`), and what that fades.
+  public func focus(selected: [String]) throws -> Focus {
+    try select(selected)
+    return try JSONDecoder().decode(Focus.self, from: try look("focus", []))
+  }
+
   /// The cards selected on the open view, as the core's look holds them: a drag moves them.
   func select(_ cards: [String]) throws {
     _ = try look("select", [("cards", try JSONSerialization.data(withJSONObject: cards))])

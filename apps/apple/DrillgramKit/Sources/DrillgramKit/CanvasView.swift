@@ -109,6 +109,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       content = Tiles()
       playVeil = nil
       playDots = nil
+      (cardVeil, lineVeil) = (nil, nil)
+      askFocus()
       content.state = .init(scene: newValue, selected: nil, theme: theme, screen: traitCollection.displayScale)
       levelAsked = false
       content.frame = CGRect(origin: .zero, size: newValue.bounds.size)
@@ -159,6 +161,13 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// While a flow is played: the veil that steps back all but the step, and the dots on its line.
   private var playVeil: CAShapeLayer?
   private var playDots: CAShapeLayer?
+  /// What a selection fades and which lines flow (J22), the core's (`Session.focus`): asked with
+  /// the cards selected each time they or the scene change.
+  public var focusOf: (([String]) async -> Session.Focus?)?
+  /// The veils of paper over the cards and over the lines a selection fades.
+  private var cardVeil: CAShapeLayer?
+  private var lineVeil: CAShapeLayer?
+  private var focusAsked = 0
 
   /// Moving and resizing (#105): what the canvas asks of the core while the workspace may be
   /// changed; none while it is locked. A hand on `card` with `selected` the cards selected, gone
@@ -277,6 +286,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     flow?.strokeColor = theme.ink
     playDots?.strokeColor = theme.ink
     playVeil?.fillColor = theme.paper.copy(alpha: 0.45)
+    cardVeil?.fillColor = theme.paper.copy(alpha: Self.cardPaper)
+    lineVeil?.fillColor = theme.paper.copy(alpha: Self.linePaper)
     minimap.paint(in: theme)
   }
 
@@ -956,18 +967,6 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     }
     guard case .card(let id) = hit, let card = scene.cards.first(where: { $0.id == id }) else { return }
     let frame = content.local(card.frame)
-    let lines = scene.lines(of: id)
-    if !lines.isEmpty {
-      let path = CGMutablePath()
-      for line in lines { path.addLines(between: line.points.map { CGPoint(x: $0.x - scene.bounds.minX, y: $0.y - scene.bounds.minY) }) }
-      let dots = CAShapeLayer()
-      dots.path = path
-      dots.fillColor = nil
-      dots.strokeColor = theme.ink
-      dots.lineCap = .round
-      content.layer.addSublayer(dots)
-      flow = dots
-    }
     let outline = CAShapeLayer()
     outline.frame = frame
     outline.path = CGPath(roundedRect: CGRect(origin: .zero, size: frame.size).insetBy(dx: 1, dy: 1), cornerWidth: 14, cornerHeight: 14, transform: nil)
@@ -987,15 +986,85 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     both.duration = motion.ringIn
     both.timingFunction = settle
     outline.add(both, forKey: "settle")
-    if motion.flows, let flow {
-      // From the source to the target, as the web's (`connection-flow` in main.css).
-      let run = CABasicAnimation(keyPath: "lineDashPhase")
-      run.fromValue = flow.lineDashPattern.map { $0.reduce(0) { $0 + $1.doubleValue } } ?? 0
-      run.toValue = 0
-      run.duration = motion.flow
-      run.repeatCount = .infinity
-      flow.add(run, forKey: "flow")
+  }
+
+  /// Over the tiles (layers of `content` too), under the rings and handles of what is selected.
+  private func underMarks(_ layer: CALayer) {
+    let all = content.layer.sublayers ?? []
+    let lowest = [ring, besideRings, handles].compactMap { $0 }.compactMap { all.firstIndex(of: $0) }.min()
+    if let lowest { content.layer.insertSublayer(layer, below: all[lowest]) } else { content.layer.addSublayer(layer) }
+  }
+
+  /// A veil of paper over a card faded, as the web fades it to 0.55, and over a line, to 0.35.
+  private static let cardPaper = 0.45, linePaper = 0.65
+
+  /// Asks what the cards selected fade, once this pass is over (a new scene says its selection
+  /// after it); an answer to an older ask is dropped.
+  private func askFocus() {
+    guard let focusOf else { return }
+    focusAsked += 1
+    let asked = focusAsked
+    Task { @MainActor [weak self] in
+      guard let self, asked == self.focusAsked else { return }
+      let focus = await focusOf(self.selectedCards)
+      guard asked == self.focusAsked else { return }
+      self.show(focus: focus ?? Session.Focus.none)
     }
+  }
+
+  /// The core's focus over the tiles, under the rings: veils over what fades, but a card the
+  /// picture draws pale already; the dots of the lines that flow, running from source to target
+  /// unless Reduce Motion is on or many flow.
+  private func show(focus: Session.Focus) {
+    for layer in [cardVeil, lineVeil, flow].compactMap({ $0 }) { layer.removeFromSuperlayer() }
+    (cardVeil, lineVeil, flow) = (nil, nil, nil)
+    let shift = CGAffineTransform(translationX: -scene.bounds.minX, y: -scene.bounds.minY)
+    let around = { (card: Scene.Card) in card.frame.applying(shift).insetBy(dx: -4, dy: -4) }
+    let (faded, edges, flowing) = (Set(focus.cards), Set(focus.edges), Set(focus.flowing))
+    let cards = CGMutablePath(), lines = CGMutablePath(), clear = CGMutablePath(), dots = CGMutablePath()
+    for card in scene.cards {
+      clear.addRoundedRect(in: around(card), cornerWidth: 16, cornerHeight: 16)
+      if faded.contains(card.id), !card.faded { cards.addRoundedRect(in: around(card), cornerWidth: 16, cornerHeight: 16) }
+    }
+    for line in scene.lines where line.points.count > 1 && (edges.contains(line.id) || flowing.contains(line.id)) {
+      let route = CGMutablePath()
+      route.addLines(between: line.points.map { $0.applying(shift) })
+      let room = route.copy(strokingWithWidth: 12, lineCap: .round, lineJoin: .round, miterLimit: 1)
+      let label = line.labelBox?.applying(shift).insetBy(dx: -2, dy: -2)
+      if edges.contains(line.id) {
+        lines.addPath(room)
+        if let label { lines.addRect(label) }
+      } else {
+        clear.addPath(room)
+        if let label { clear.addRect(label) }
+        dots.addPath(route)
+      }
+    }
+    for (path, paper) in [(cards as CGPath, Self.cardPaper), (lines.normalized().subtracting(clear.normalized()), Self.linePaper)] where !path.isEmpty {
+      let veil = CAShapeLayer()
+      veil.frame = CGRect(origin: .zero, size: scene.bounds.size)
+      veil.path = path
+      veil.fillColor = theme.paper.copy(alpha: paper)
+      underMarks(veil)
+      if paper == Self.cardPaper { cardVeil = veil } else { lineVeil = veil }
+    }
+    guard !dots.isEmpty else { return }
+    let shape = CAShapeLayer()
+    shape.path = dots
+    shape.fillColor = nil
+    shape.strokeColor = theme.ink
+    shape.lineCap = .round
+    underMarks(shape)
+    flow = shape
+    thicken()
+    guard Motion(reduced: UIAccessibility.isReduceMotionEnabled).flows, flowing.count <= Motion.manyFlowing else { return }
+    // From the source to the target, as the web's (`connection-flow` in main.css).
+    let run = CABasicAnimation(keyPath: "lineDashPhase")
+    run.fromValue = shape.lineDashPattern.map { $0.reduce(0) { $0 + $1.doubleValue } } ?? 0
+    run.toValue = 0
+    run.duration = Motion(reduced: false).flow
+    run.repeatCount = .infinity
+    shape.add(run, forKey: "flow")
   }
 
   /// The ring and the dots no thinner on the screen than at 1×, wherever the zoom stands; drawn
@@ -1649,6 +1718,7 @@ extension CanvasView {
     content.besides = Set(besides)
     content.updateElements()
     onBesides?(besides)
+    askFocus()
     guard !besides.isEmpty else { return }
     let shape = CAShapeLayer()
     shape.frame = CGRect(origin: .zero, size: scene.bounds.size)

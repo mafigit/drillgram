@@ -121,6 +121,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   zoom steps in equal factors about one point. The selection is on layers of its own over the
   tiles (a ring, dots flowing on its lines), so a tap redraws no tile. Reduce Motion: a crossfade,
   a ring that only fades, dots that stand. Tiles show without a fade of their own.
+- Focus on one object (J22): each change of the cards selected goes to the session (`select`) and
+  the core says what fades and which lines flow (`session_look`'s `focus`, `Session.focus`), off
+  the main thread. Veils of paper over the tiles, under the rings: a card at 0.55, a line at 0.35,
+  as the web fades them, but a card a perspective's picture draws pale already; the dots run on the
+  core's `flowing`, and stand with Reduce Motion or more than 24 (`MANY` of the web).
 - The app reads through a session of the core (`Session`, #119): the workspace's history, the
   view open, the reader's lens. A handle is the thread's that opened it, so `Session` is an actor
   on an executor of its own, one thread (`CoreThread`, `Session.thread`) that every session is

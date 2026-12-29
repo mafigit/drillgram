@@ -20,6 +20,8 @@ public struct Scene: Sendable {
     /// Whether it offers a System Context view (J95), as the core's scene says: a box that stands on
     /// the Overview, and while locked only one whose view is made.
     public var context = false
+    /// Drawn pale by the core's picture, under a perspective (J12): a selection's veil leaves it.
+    public var faded = false
     /// Its description as written, in Markdown.
     public var markdown: String? = nil
     /// Its text as the canvas reads it, its lines without their Markdown (for VoiceOver): asked of
@@ -154,7 +156,7 @@ public struct Scene: Sendable {
   struct XY: Decodable { let x: CGFloat; let y: CGFloat }
   struct Connector: Decodable { let id: String?; let points: [XY]; let label: String?; let labelAt: XY? }
   struct Badge: Decodable { let group: String; let tag: String }
-  struct SeenCard: Decodable { let id: String; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat; let perspective: Badge?; let context: Bool? }
+  struct SeenCard: Decodable { let id: String; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat; let perspective: Badge?; let context: Bool?; let faded: Bool? }
   struct Boundary: Decodable { let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
   struct SeenGroup: Decodable { let name: String; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
   struct Seen: Decodable { let cards: [SeenCard]; let connectors: [Connector]; let boundary: Boundary?; let groups: [SeenGroup]? }
@@ -175,6 +177,7 @@ public struct Scene: Sendable {
       shown.frame = CGRect(x: drawn.x, y: drawn.y, width: drawn.width, height: drawn.height)
       shown.badge = drawn.perspective.map { "\($0.group): \($0.tag)" }
       shown.context = drawn.context ?? false
+      shown.faded = drawn.faded ?? false
       return shown
     }
   }

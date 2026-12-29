@@ -1598,6 +1598,11 @@ on `displayListOf` of `exportScene`, measured with the core's widths, with the f
 decomposed (NFKD, the crate `unicode-normalization`) and their marks taken off. Describing a hint
 ignored in the history is not ported.
 
+A view's `diagram_type` and `diagram_title` in `read_workspace` are `viewType` and `diagramTitle` (J93): no app works a
+type out, and none is asked for or kept. `js/__tests__/viewTypes.spec.ts` holds them on every view of the corpus, once
+more with the Overview in C4 (else hardly one has a type), and on 300 workspaces grown by seed.
+`VIEW_TYPE_COUNTS=<file>` writes the counts.
+
 `export_diagram` as text (#105) is written by `src/export/`, a file for each writer of the model, to the
 letter. Full build only: the web app has the writers in its own code. A format not written yet is
 `{unported}`; a PNG is, as the client paints it.

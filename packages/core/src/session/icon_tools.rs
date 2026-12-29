@@ -20,7 +20,12 @@ use crate::svg_icon::{IconSetInfo, Unread, read_icon_files, read_iconify};
 
 /// The tools `run` runs, in the reference's order.
 #[cfg(test)]
-pub(crate) const TOOLS: [&str; 3] = ["search_icons", "set_box_icons", "import_icons"];
+pub(crate) const TOOLS: [&str; 4] = [
+    "search_icons",
+    "set_box_icons",
+    "import_icons",
+    "remove_icon_set",
+];
 
 /// Runs a tool of slice 4c; `None` for one that is not of it.
 pub(crate) fn run(
@@ -33,6 +38,7 @@ pub(crate) fn run(
         "search_icons" => search_icons(session, args, given),
         "set_box_icons" => set_box_icons(session, args, given),
         "import_icons" => import_icons(session, args, given),
+        "remove_icon_set" => remove_icon_set(session, args, given),
         _ => return None,
     };
     Some(ran)
@@ -290,12 +296,34 @@ fn set_box_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> 
     Ok(changed(session.commit(&change, given.at)?))
 }
 
-fn import_schema() -> Schema {
-    let part = |max| Schema::Matching {
+/// `remove_icon_set`: a set and its icons out of the workspace, as "Remove from the workspace" does.
+fn remove_icon_set(session: &mut Session, args: Option<&Value>, given: &Given) -> Answered {
+    let args = parse_args(
+        "remove_icon_set",
+        &object(vec![("prefix", part(40.0))]),
+        args,
+    )?;
+    let prefix = text(&args, "prefix").unwrap_or("");
+    let ws = session.opened()?.workspace;
+    if !(ws.icon_sets.iter().flatten()).any(|set| set.prefix == prefix) {
+        return refused(format!(
+            "This workspace holds no icon set with the prefix \"{prefix}\". search_icons says where an icon is."
+        ));
+    }
+    let change = json!({ "type": "iconSetRemoved", "prefix": prefix });
+    Ok(changed(session.commit(&change, given.at)?))
+}
+
+/// A set's prefix, or an icon's name in it, as a tool takes it.
+fn part(max: f64) -> Schema {
+    Schema::Matching {
         trim: false,
         pattern: (is_icon_part, ICON_PART),
         max: Some(max),
-    };
+    }
+}
+
+fn import_schema() -> Schema {
     let longer = || Schema::Str {
         trim: false,
         min: Some(1.0),

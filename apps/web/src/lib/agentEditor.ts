@@ -782,6 +782,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       if (problem) throw new Error(problem)
       return commit(event, () => ({ icons: names.map((name) => `${details.prefix}:${name}`), ...(skipped.length > 0 && { skipped }) }))
     }
+    case 'remove_icon_set': {
+      const { prefix } = tool.args
+      if (!workspace.iconSets?.some((set) => set.prefix === prefix)) throw new Error(`This workspace holds no icon set with the prefix "${prefix}". search_icons says where an icon is.`)
+      return commit({ type: 'iconSetRemoved', prefix })
+    }
     case 'add_relationship': {
       const { from, to, label, technology, uml, sysml } = tool.args
       if (!connectable(workspace, viewId, from, to)) {

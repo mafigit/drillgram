@@ -74,7 +74,7 @@ pub(crate) const ROOT_VIEW_ID: &str = "landscape";
 
 /// Every tool of the reference (apps/web lib/agentTools.ts `agentTools`), in its order: the core
 /// runs them all, and js/__tests__/session.spec.ts holds the list to the reference's.
-pub const TOOLS: [&str; 107] = [
+pub const TOOLS: [&str; 108] = [
     "read_diagram",
     "read_workspace",
     "read_model_graph",
@@ -108,6 +108,7 @@ pub const TOOLS: [&str; 107] = [
     "search_icons",
     "set_box_icons",
     "import_icons",
+    "remove_icon_set",
     "add_relationship",
     "edit_relationship",
     "set_relationship_color",

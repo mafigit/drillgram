@@ -1765,7 +1765,7 @@ way to say it. No rule needs the SysML text's parser. Also `{unported}`: a metac
 member of `Object.prototype`.
 
 Ported in slice 4c (`icon_tools.rs`, `src/svg_icon.rs`, `src/locale.rs`): `search_icons`,
-`set_box_icons` and `import_icons`. An SVG is cleaned as svgIcon.ts's `sanitiseSvg` cleans it, to
+`set_box_icons` and `import_icons`; `remove_icon_set` came on 2026-12-29 (J183). An SVG is cleaned as svgIcon.ts's `sanitiseSvg` cleans it, to
 the same text. Sets are listed as ICU's root order has their names: `locale.rs` knows it for
 ASCII and passes accents over, and what it cannot decide is `{unported}`, never guessed. Also
 `{unported}`: a set whose JSON says a number or a text JavaScript reads otherwise, and a picture

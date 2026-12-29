@@ -419,6 +419,9 @@ export const agentTools = {
       .refine((args) => (args.icons ?? []).reduce((sum, icon) => sum + icon.svg.length, args.iconify?.length ?? 0) <= MAX_ICONS_EVENT, 'Send at most 256 KB of icons a call.')
       .refine((args) => new Set((args.icons ?? []).map((icon) => icon.name)).size === (args.icons ?? []).length, 'Use each name once.'),
     'add'),
+  remove_icon_set: tool('Remove a custom icon set and its icons from the workspace, by its prefix ("Remove from the workspace" in the icon picker). '
+    + 'A box that carries one of its icons shows a placeholder until it gets another. A library that has the set keeps it. The change can be undone.',
+    z.object({ prefix: z.string().regex(ICON_PART).max(40) })),
   add_relationship: tool('Connect two boxes shown on the current view. The relationship goes from the first box to the second; '
     + 'from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML\'s ends; with sysml a SysML v2 one, drawn with its ends.',
     z.object({ from: id, to: id, label: short.optional(), technology: short.optional(), uml: umlRelationship.optional(), sysml: sysmlRelationship.optional() }), 'add'),

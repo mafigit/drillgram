@@ -49,6 +49,16 @@ public final class Icons: @unchecked Sendable {
     return icon
   }
 
+  /// An icon by the name a box takes (the picker's, `set_box_icons`'): one of the library, or
+  /// `prefix:name` of one of the workspace's own sets.
+  public func icon(named name: String, in workspace: Workspace?) -> Icon? {
+    guard let colon = name.firstIndex(of: ":") else { return icon(named: name) }
+    let prefix = String(name[..<colon]), own = String(name[name.index(after: colon)...])
+    guard let workspace, let json = try? JSONSerialization.jsonObject(with: workspace.json) as? [String: Any] else { return nil }
+    let set = (json["iconSets"] as? [[String: Any]] ?? []).first { $0["prefix"] as? String == prefix }
+    return ((set?["icons"] as? [String: String])?[own]).flatMap(custom)
+  }
+
   private func custom(_ svg: String) -> Icon? {
     let key = "\u{0}" + svg
     lock.lock(); defer { lock.unlock() }

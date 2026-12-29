@@ -473,6 +473,46 @@ public actor Session {
     return try JSONDecoder().decode(MoveMenu.self, from: answer)
   }
 
+  /// What the icon picker of a card offers (J36, J76, `session_editor`'s `icons`), in the core's words
+  /// and order: the tabs of the sets, what the text finds, at most 72 of them, each with what
+  /// `set_box_icons` takes once it is pressed. None for a sticky note.
+  public struct IconMenu: Decodable, Sendable, Equatable {
+    public struct Tab: Decodable, Sendable, Equatable { public let set: String?; public let name: String }
+    public struct Icon: Decodable, Sendable, Equatable, Identifiable {
+      public let name, title, set, short, said: String
+      public let custom, attached: Bool
+      /// The box's icons once it is pressed.
+      public let to: [String]
+      public var id: String { name }
+    }
+    public struct Chosen: Decodable, Sendable, Equatable { public let prefix, says: String; public let places: [String] }
+    public struct Words: Decodable, Sendable, Equatable {
+      public struct Remove: Decodable, Sendable, Equatable { public let workspace, browser, space: String }
+      public let title, search, hint, sets, `import`, loading, none, licences: String
+      public let remove: Remove
+    }
+    public let tabs: [Tab]
+    public let set: String?
+    public let chosen: Chosen?
+    public let count: Int
+    public let icons: [Icon]
+    public let more: String?
+    public let words: Words
+  }
+
+  /// The menu for `box`; the app's icons (`appIcons`) are given where the core wants them, once.
+  public func iconMenu(box: String, text: String = "", set: String? = nil, appIcons: @Sendable () -> Data? = { Icons.bundled?.catalogue() }) throws -> IconMenu? {
+    var asked = [("box", Core.text(box)), ("text", Core.text(text))]
+    if let set { asked.append(("set", Core.text(set))) }
+    var answer = try editor("icons", asked)
+    if RawJSON.member("wants", of: answer) != nil {
+      guard let icons = appIcons() else { throw CoreError.refused("The app's icons could not be read.") }
+      answer = try editor("icons", asked + [("appIcons", icons)])
+    }
+    if String(decoding: answer, as: UTF8.self) == "null" { return nil }
+    return try JSONDecoder().decode(IconMenu.self, from: answer)
+  }
+
   /// What is said after a gather (`gatherSaid`): a card for each way a workspace was not read, and
   /// the problem where none was.
   public struct GatherSaid: Decodable, Sendable, Equatable {

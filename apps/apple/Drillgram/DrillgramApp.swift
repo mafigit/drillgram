@@ -1374,6 +1374,8 @@ struct WorkspaceScreen: View {
               history: (undo: shown?.place.canUndo == true && changes.waiting == 0, redo: shown?.place.canRedo == true && changes.waiting == 0, move: { move(back: $0) }),
               connect: { connecting = $0; inspectorAway = true }, duplicate: { duplicate($0) },
               moveMenu: { [session] id in try? await session?.moveMenu(box: id) }, moveInto: { moveBox($0, into: $1) },
+              iconMenu: { [session] id, text, set in try? await session?.iconMenu(box: id, text: text, set: set) },
+              setIcons: { change("set_box_icons", ["box_id": $0, "icons": $1], words: true) },
               grouping: { await groupAsk() }, grouped: { group($0) },
               stuck: shown.map { now in now.workspace.views.first { $0.id == now.view }?.attached ?? [:] } ?? [:],
               takeOff: { change("detach_note", ["note_id": $0], words: true) },
@@ -3321,6 +3323,10 @@ struct Inspector: View {
   /// (a box's id, nil for the top).
   let moveMenu: (String) async -> Session.MoveMenu?
   let moveInto: (_ box: String, _ into: String?) -> Void
+  /// "Icons" (J36): what the core's picker offers for a box, for a text and a set; and the box's icons
+  /// set to what a press sets.
+  let iconMenu: (_ box: String, _ text: String, _ set: String?) async -> Session.IconMenu?
+  let setIcons: (_ box: String, _ icons: [String]) -> Void
   /// "Group": what the core says of the cards selected, for the form; and what it came to.
   let grouping: () async -> GroupAsk?
   let grouped: (GroupChoice) -> Void
@@ -3336,6 +3342,10 @@ struct Inspector: View {
   /// What "Move into…" offers for the selected box, asked again with every answer; its sheet.
   @State private var moveOffer: (box: String, menu: Session.MoveMenu)?
   @State private var moving = false
+  /// The box whose icons are being chosen; the box the core offers icons for.
+  @State private var choosingIcons: String?
+  @State private var iconsFor: String?
+  private struct Chosen: Identifiable { let id: String }
   private var selectedBox: String? { if case .card(let id)? = selected { id } else { nil } }
   /// The note "Stick on…" asks a card for.
   @State private var stickingOn: String?
@@ -3352,6 +3362,11 @@ struct Inspector: View {
               Button("Duplicate", systemImage: "doc.on.doc") { duplicate(box.id) }
                 .accessibilityHint("Copies \(box.name) beside it, with its details.")
                 .accessibilityIdentifier("Duplicate")
+              // The web's "Icons" on a card (J36), where it carries one: none on a sticky note.
+              if iconsFor == box.id {
+                Button("Icons", systemImage: "photo") { choosingIcons = box.id }
+                  .accessibilityHint("Finds an icon for \(box.name) and puts it on its card.")
+              }
               // The web's "Move into…" (J121), where the core offers it for this box.
               if let offer = moveOffer, offer.box == box.id {
                 Button("Move into…", systemImage: "arrow.down.right.square") { moving = true }
@@ -3405,6 +3420,9 @@ struct Inspector: View {
           if let choice { grouped(choice) }
         }
       }
+      .sheet(item: Binding(get: { choosingIcons.map { Chosen(id: $0) } }, set: { choosingIcons = $0?.id })) { chosen in
+        IconSheet(box: chosen.id, workspace: workspace, answers: answers, ask: iconMenu) { setIcons(chosen.id, $0) }
+      }
       .sheet(isPresented: $moving) {
         if let offer = moveOffer {
           MoveIntoSheet(menu: offer.menu) { into in
@@ -3418,6 +3436,7 @@ struct Inspector: View {
         guard let id = selectedBox else { moveOffer = nil; return }
         let menu = await moveMenu(id)
         moveOffer = menu.map { (id, $0) }
+        iconsFor = await iconMenu(id, "", nil) == nil ? nil : id
       }
       .toolbar {
         if width == .compact {
@@ -4532,6 +4551,106 @@ struct ExamplePicture: View {
   nonisolated static func picture(_ example: Examples.Example, scale: CGFloat, theme: Theme) async -> Pictures.Drawn? {
     guard !Task.isCancelled, let image = Examples.picture(of: example, size: HomeSheet.picture, scale: scale, theme: theme) else { return nil }
     return Pictures.Drawn(image: image, says: example.says.preview)
+  }
+}
+
+/// A card's icons (J36, J76), as the web's picker: the core's tabs, what the text finds in its order
+/// and words, each icon drawn as the card draws it, unchanged (docs/icon-licences.md), off the main
+/// thread; a press sets what the core says it sets: the icon in the place of the one there, or none
+/// where it was there. Asked again at every key and after every answer.
+struct IconSheet: View {
+  let box: String
+  let workspace: Workspace?
+  let answers: Int
+  let ask: (_ box: String, _ text: String, _ set: String?) async -> Session.IconMenu?
+  let set: ([String]) -> Void
+  @State private var text = ""
+  @State private var tab: String?
+  @State private var menu: Session.IconMenu?
+  @State private var pictures: [String: CGImage] = [:]
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.displayScale) private var scale
+
+  static let side: CGFloat = 36
+
+  /// The pictures drawn, handed back from where they were drawn.
+  struct Drawn: @unchecked Sendable { let images: [String: CGImage] }
+
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        if let menu {
+          VStack(alignment: .leading, spacing: 12) {
+            ScrollView(.horizontal, showsIndicators: false) {
+              HStack {
+                ForEach(menu.tabs, id: \.name) { one in
+                  Button(one.name) { tab = one.set }
+                    .buttonStyle(.bordered)
+                    .tint(menu.set == one.set ? .accentColor : .secondary)
+                    .accessibilityAddTraits(menu.set == one.set ? .isSelected : [])
+                }
+              }
+            }
+            .accessibilityLabel(menu.words.sets)
+            if menu.icons.isEmpty { Text(menu.words.none).foregroundStyle(.secondary) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8)], spacing: 8) {
+              ForEach(menu.icons) { icon in
+                Button { set(icon.to) } label: {
+                  VStack(spacing: 4) {
+                    Group {
+                      if let image = pictures[icon.name] { Image(image, scale: scale, label: Text(icon.title)) } else { Color.clear }
+                    }
+                    .frame(width: Self.side, height: Self.side)
+                    Text(icon.short).font(.caption).lineLimit(2).multilineTextAlignment(.center)
+                  }
+                  .frame(maxWidth: .infinity, minHeight: 72)
+                  .padding(4)
+                  .background(icon.attached ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                  .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(icon.title)
+                .accessibilityValue(icon.said)
+                .accessibilityAddTraits(icon.attached ? .isSelected : [])
+              }
+            }
+            if let more = menu.more { Text(more).font(.footnote).foregroundStyle(.secondary) }
+            Text(menu.words.licences).font(.footnote).foregroundStyle(.secondary)
+          }
+          .padding()
+        } else {
+          ProgressView().accessibilityLabel("Reading the icons").padding()
+        }
+      }
+      .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: menu?.words.hint ?? "")
+      .navigationTitle(menu?.words.title ?? "")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .task(id: "\(text)\u{0}\(tab ?? "")\u{0}\(answers)") { await read() }
+    }
+  }
+
+  /// The menu for what is typed and the tab, then the pictures it lacks, drawn off the main thread.
+  private func read() async {
+    guard let read = await ask(box, text, tab) else { return dismiss() }
+    menu = read
+    let names = read.icons.map(\.name).filter { pictures[$0] == nil }
+    guard !names.isEmpty, let library = Icons.bundled else { return }
+    let scale = scale, side = Self.side, workspace = workspace
+    let drawn = await Task.detached { () -> Drawn in
+      var images: [String: CGImage] = [:]
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = scale
+      for name in names {
+        guard !Task.isCancelled, let icon = library.icon(named: name, in: workspace) else { continue }
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
+          icon.draw(in: context.cgContext, rect: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        if let cg = image.cgImage { images[name] = cg }
+      }
+      return Drawn(images: images)
+    }.value
+    pictures.merge(drawn.images) { _, new in new }
   }
 }
 

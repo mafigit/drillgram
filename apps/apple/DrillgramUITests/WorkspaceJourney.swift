@@ -65,7 +65,7 @@ import XCTest
   /// "+" and a box, its name left as it is: the name's field lets the keys go.
   func addBox() {
     app.buttons["Add"].tap()
-    app.buttons["add: Box"].tap()
+    Journey.shape("Box", in: app).tap()
     XCTAssertTrue(card("Box").waitForExistence(timeout: Journey.patience))
     let field = app.textFields["Name"]
     XCTAssertTrue(field.waitForKeys())

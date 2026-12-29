@@ -114,7 +114,7 @@ import XCTest
     retype(nameField, "Bike Rentals")
     XCTAssertTrue(card("Bike Rentals").waitForExistence(timeout: Journey.patience), "renamed")
     app.buttons["Add"].tap()
-    app.buttons["add: Software System"].tap()
+    Journey.shape("Software System", in: app).tap()
     XCTAssertTrue(nameField.waitForValue(["Software System"]))
     XCTAssertTrue(nameField.waitForKeys(), "the name takes the keys")
     app.typeText("Docking Station\n")

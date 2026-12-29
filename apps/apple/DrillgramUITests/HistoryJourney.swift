@@ -114,7 +114,7 @@ import XCTest
   /// A box added by "Add" and named; its name typed over the kind's.
   func addBox(_ name: String) {
     app.buttons["Add"].tap()
-    app.buttons["add: Box"].tap()
+    Journey.shape("Box", in: app).tap()
     let field = app.textFields["Name"]
     XCTAssertTrue(field.waitForKeys())
     field.typeText(name + "\n")

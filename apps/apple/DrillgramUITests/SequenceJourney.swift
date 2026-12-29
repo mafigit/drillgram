@@ -155,8 +155,10 @@ import XCTest
       XCTAssertTrue(item.waitForExistence(timeout: Journey.patience), "+ in the overflow menu")
       item.tap()
     }
-    let box = app.buttons.matching(NSPredicate(format: "identifier == 'add: Box' OR label == 'Box'")).firstMatch
+    // UML's shapes first on a sequence diagram, Basic's Box below them.
+    let box = Journey.shape("Box", in: app)
     XCTAssertTrue(box.waitForExistence(timeout: Journey.patience), "Box among what + adds")
+    XCTAssertTrue(Journey.scrolledTo(box, in: app.collectionViews.firstMatch, swipes: 15), "in sight")
     box.tap()
     let field = app.textFields["Name"]
     XCTAssertTrue(field.waitForKeys())

@@ -68,7 +68,7 @@ import XCTest
     launch()
     new("Harbour map")
     app.buttons["Add"].tap()
-    app.buttons["add: Box"].tap()
+    Journey.shape("Box", in: app).tap()
     XCTAssertTrue(card("Box").waitForExistence(timeout: Journey.patience))
     app.textFields["Name"].typeText("Quay\n")
     XCTAssertTrue(card("Quay").waitForExistence(timeout: Journey.patience))
@@ -249,7 +249,7 @@ import XCTest
   /// A box added and named: the workspace's first change, which keeps it.
   func addBox() {
     app.buttons["Add"].tap()
-    app.buttons["add: Box"].tap()
+    Journey.shape("Box", in: app).tap()
     XCTAssertTrue(card("Box").waitForExistence(timeout: Journey.patience))
     let field = app.textFields["Name"]
     XCTAssertTrue(field.waitForKeys())

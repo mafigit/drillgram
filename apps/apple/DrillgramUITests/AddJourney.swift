@@ -48,7 +48,7 @@ import XCTest
   /// "+" and a kind: the box added, named as its kind, its name ready to type over.
   func add(_ kind: String) {
     press("Add")
-    app.buttons["add: \(kind)"].tap()
+    Journey.shape(kind, in: app).tap()
     XCTAssertTrue(card(kind).waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(card(kind).waitForSelected(), "the new card is selected")
   }
@@ -65,18 +65,22 @@ import XCTest
     press("Add")
     // The core's first library (C4) first, Basic after it: a row out of the menu's sight is no element
     // until it is scrolled into sight.
-    XCTAssertTrue(app.buttons["add: Person"].waitForExistence(timeout: Journey.patience), "the menu")
-    let menu = app.collectionViews.containing(.button, identifier: "add: Person").firstMatch
+    XCTAssertTrue(Journey.shape("Person", in: app).waitForExistence(timeout: Journey.patience), "the menu")
+    // Nothing selected, no inspector: the menu is the only list. What scrolls out of its sight is no
+    // element, so it is not found by what it holds.
+    let menu = app.collectionViews.firstMatch
     for kind in ["Person", "Software System", "Container", "Component", "Infrastructure Node", "Deployment Node", "Box"] {
-      XCTAssertTrue(Journey.scrolledTo(app.buttons["add: \(kind)"], in: menu), kind)
+      XCTAssertTrue(Journey.scrolledTo(Journey.shape(kind, in: app), in: menu, swipes: 15), kind)
     }
     keep("palette")
-    app.buttons["More libraries"].tap()
+    let more = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More libraries'")).firstMatch
+    XCTAssertTrue(Journey.scrolledTo(more, in: menu, swipes: 15), "at the end")
+    more.tap()
     XCTAssertTrue(app.navigationBars["Shapes"].waitForExistence(timeout: Journey.patience), "the core's title")
     app.buttons["library: Code"].tap()
     let go = app.buttons["Add Go"]
     XCTAssertTrue(go.waitForExistence(timeout: Journey.patience), "a language")
-    XCTAssertTrue(app.buttons["Add Other"].exists)
+    XCTAssertTrue(app.buttons["Add Python"].exists, "another")
     go.tap()
     XCTAssertTrue(card("Go").waitForExistence(timeout: Journey.patience), "a piece of code added")
     XCTAssertTrue(app.textFields["Technology"].waitForValue(["Go struct"]), "its language's most usual thing")
@@ -197,6 +201,12 @@ import XCTest
 }
 
 extension Journey {
+  /// A shape in "+", by its label: its name, then its words ("Box, Anything, …"). A menu's section
+  /// passes no identifier on to the element tree.
+  @MainActor static func shape(_ name: String, in app: XCUIApplication) -> XCUIElement {
+    app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch
+  }
+
   /// An element of a lazy list brought into sight: the list swiped up, at most so many times, until
   /// it can be pressed (a row out of sight is no element).
   @MainActor static func scrolledTo(_ element: XCUIElement, in list: XCUIElement, swipes: Int = 8) -> Bool {

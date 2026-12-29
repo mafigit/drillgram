@@ -207,8 +207,8 @@ import XCTest
     XCTAssertTrue(app.textViews["Description"].exists)
     XCTAssertFalse(app.textFields["Technology"].exists, "a person takes no technology")
     shown(app.buttons["Kind"]).tap()
-    // Basic's kinds first: C4's are scrolled into sight.
-    XCTAssertTrue(Journey.scrolledTo(app.buttons["Container (C4)"], in: app.collectionViews.firstMatch))
+    // Basic's kinds first: C4's found by what they say, as the sheet finds them.
+    findKind("Container")
     app.buttons["Container (C4)"].tap()
     XCTAssertTrue(app.textFields["Technology"].waitForExistence(timeout: Journey.patience), "a container takes one")
     keep("a container's details")
@@ -217,13 +217,22 @@ import XCTest
     XCTAssertTrue(app.textFields["Technology"].waitForNonExistence(timeout: Journey.patience), "a person again")
   }
 
+  /// "Change kind…" (J122): a kind found by typing what it says in the sheet's search.
+  func findKind(_ words: String) {
+    let find = app.searchFields["Find a kind"]
+    XCTAssertTrue(find.waitForExistence(timeout: Journey.patience), "the core's sheet")
+    find.tap()
+    find.typeText(words)
+    XCTAssertTrue(app.buttons["\(words) (C4)"].waitForExistence(timeout: Journey.patience), words)
+  }
+
   func testTheKindColourAndTagsOfABox() {
     edit()
     card("Customer").tap()
     XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     shown(app.buttons["Kind"]).tap()
-    // Basic's kinds first: C4's are scrolled into sight.
-    XCTAssertTrue(Journey.scrolledTo(app.buttons["Software System (C4)"], in: app.collectionViews.firstMatch))
+    // Basic's kinds first: C4's found by what they say, as the sheet finds them.
+    findKind("Software System")
     app.buttons["Software System (C4)"].tap()
     XCTAssertTrue(app.buttons["Kind"].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(waitFor(app.buttons["Kind"], label: "Kind, Software System"))

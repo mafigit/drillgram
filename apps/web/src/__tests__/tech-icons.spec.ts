@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { EXAMPLES, exampleWorkspace } from '@drillgram/model'
-import { NOTICE, forLightGround, library } from '../../tech-icons.vite'
+import { NOTICE, forLightGround, library, techIcons } from '../../tech-icons.vite'
 
 describe('the drawing of an icon that is served', () => {
   const files: Record<string, string> = { 'go/default.svg': '<svg fill="#fff"/>', 'go/dark.svg': '<svg fill="#fff"/>', 'go/light.svg': '<svg fill="#000"/>', 'vue/default.svg': '<svg fill="#42b883"/>', 'vue/dark.svg': '<svg fill="#fff"/>', 'vue/light.svg': '<svg fill="#000"/>' }
@@ -141,5 +141,28 @@ describe('the icons of the examples', () => {
     )
     expect(drawn).not.toEqual([])
     for (const { icon, where } of drawn) expect(shipped.has(icon), where).toBe(true)
+  })
+})
+
+describe('the list of the icons that goes out with them, for the server (J201)', () => {
+  it('says the same as the app\'s own list, and is beside a picture of each', () => {
+    const plugin = techIcons()
+    const files = new Map<string, string | Uint8Array>()
+    const build = { emitFile: ({ fileName, source }: { fileName: string; source: string | Uint8Array }) => files.set(fileName, source) }
+    ;(plugin.generateBundle as (this: typeof build) => void).call(build)
+    const app = (plugin.load as (id: string) => string)('\0virtual:tech-icons')
+    const list = files.get('tech-icons/icons.json') as string
+    expect(`export default ${list}`).toBe(app)
+    const icons = JSON.parse(list) as { name: string; title: string; set: string; licence: string }[]
+    expect(icons.length).toBeGreaterThan(5000)
+    for (const { name, title, set, licence } of icons) {
+      expect([title, set, licence].every(Boolean), name).toBe(true)
+      expect(files.has(`tech-icons/${name}.svg`), name).toBe(true)
+    }
+  })
+
+  it('is no file the installed app keeps: a browser has the list in its own code', () => {
+    const config = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8')
+    expect(/globIgnores: \[([^\]]*)\]/.exec(config)![1]).toContain("'tech-icons/**'")
   })
 })

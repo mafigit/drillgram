@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { test, expect } from './fixtures.ts'
 import { Home } from './pages/home.ts'
@@ -203,5 +204,31 @@ test('J201 An agent that may change draws in a diagram people have open, and und
   await page.reload()
   for (const name of ['Online Shop', 'Payments', 'Mailer', 'Customer', 'Clerk']) await expect(editor.element(name)).toBeVisible()
   await expect(editor.errors).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J201 The picture an agent gets of a diagram with icons is the one the app exports', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop', { description: 'Sells books online' })
+  await editor.addElement('Software System', 'Ledger')
+  await editor.openIconPicker('Ledger')
+  await editor.iconPicker.getByRole('combobox', { name: 'Find an icon' }).fill('postgres')
+  await editor.iconPicker.getByRole('option', { name: 'PostgreSQL', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(editor.element('Ledger').getByRole('img', { name: 'PostgreSQL' })).toBeVisible()
+  const ofTheApp = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  expect(ofTheApp.match(/<image /g)).toHaveLength(2)
+
+  const { token } = (await (await page.request.post('/api/me/tokens', { data: { name: 'Laptop', days: 30 } })).json()) as { token: string }
+  const diagram = new URL(page.url()).pathname
+  const client = new Client({ name: 'drillgram-journey', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } })
+  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', page.url()), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+  try {
+    const exported = await client.callTool({ name: 'export_diagram', arguments: { diagram, format: 'svg' } })
+    // The app's file carries its fonts besides, and its lines as the page laid them: no line here.
+    expect((exported.structuredContent as { text: string }).text).toBe(ofTheApp.replace(/<style>.*?<\/style>/s, ''))
+  } finally {
+    await client.close()
+  }
   expect(consoleErrors).toEqual([])
 })

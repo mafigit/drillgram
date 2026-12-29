@@ -6976,7 +6976,8 @@ host does not take the token any more, and the File menu that it needs a new one
 
 Test: `apps/web/e2e/j201-an-agent-without-a-tab.spec.ts`, with a server only: without one no server has the
 workspaces. What each tool answers, who may read what and what a call is held to are the server's own tests
-(`apps/server/internal/api/tokens_test.go`, `agent_workspaces_test.go`, `agent_reads_test.go`, `agent_changes_test.go`).
+(`apps/server/internal/api/tokens_test.go`, `agent_workspaces_test.go`, `agent_reads_test.go`, `agent_changes_test.go`,
+`agent_icons_test.go`).
 
 1. Draw "Online Shop", open it, draw "Checkout API" in it and copy the address. Make the workspaces "Payments team" and
    "Payments archive". Under "Account", open "Access tokens" and make one named "Laptop".
@@ -6989,6 +6990,8 @@ workspaces. What each tool answers, who may read what and what a call is held to
 7. Go up to the Overview. Add the person "Customer" while "Laptop" adds "Mailer".
 8. Have "Laptop" add "Ledger", and undo. Add the person "Clerk", and have "Laptop" undo. Have it add "Archive" and undo. Have it
    add "Bank" with the description "Orders → bank, ≤ 3 days ✓ 🚀 注文を受け付けて発送します。", read the diagram, and undo. Reload.
+9. Draw "Online Shop" and "Ledger", give "Ledger" the icon "PostgreSQL" and export the diagram as SVG. Have the
+   agent export it as SVG too.
 
 Expected: 1. The cursor is in the name, and 90 days are filled in. The URL and the masked token are there to copy; the
 list has "Laptop", never used. 2. It is asked back which of the two is meant. 3. It reads "Checkout API", in the view the address
@@ -6997,4 +7000,4 @@ client is refused. 5. Nothing is wider than the dialog, and "Revoke" is in sight
 6. "Only read" is chosen until one asks for more, and the list says which token does what. "Reader" is refused in words. "Payments" is in the history as "Agent: Added …", by
 the person, whose view stays where it is. 7. "Payments" is there, and so are both new ones. 8. "Ledger" goes. "Clerk" is not the agent's: it is refused and "Clerk" stays; "Archive" goes. "Bank" shows its description,
 and the agent reads it as it wrote it; it goes too. After
-the reload all of it is as it was.
+the reload all of it is as it was. 9. Both files are the same, but for the fonts the app's carries: the icon is on its card and in the key, with its title.

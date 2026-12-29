@@ -76,13 +76,13 @@ fn unquoted(name: &str) -> &str {
 
 /// `WrittenEnd`: an end's name and multiplicity of its own.
 #[derive(Default)]
-struct Written {
-    name: Option<String>,
-    multiplicity: Option<String>,
+pub struct Written {
+    pub name: Option<String>,
+    pub multiplicity: Option<String>,
 }
 
 /// `writtenEnds`: the ends of a connection written in brackets, in order.
-fn written_ends(document: &Document, element: &Element) -> Vec<Written> {
+pub fn written_ends(document: &Document, element: &Element) -> Vec<Written> {
     let tree = &document.tree;
     let read = |end: NodeId| {
         let parts = significant(document, end);

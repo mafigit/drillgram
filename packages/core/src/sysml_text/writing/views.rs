@@ -9,19 +9,30 @@ use crate::sysml_views::written;
 impl<'d> Writer<'d> {
     /// `viewMembers`: the views a box owns, or those at the top of the text.
     pub(super) fn views_in(&self, owner: Owner) -> Vec<String> {
+        let views = self.diagram.views.iter().enumerate();
+        let node = |id: &str| self.names.tree.nodes.get(id).copied();
+        let here =
+            views.filter(|(_, view)| view.within.is_none() && view.owner.and_then(node) == owner);
+        self.view_texts(&here.map(|(at, _)| at).collect::<Vec<_>>(), owner)
+    }
+
+    /// `viewText`: a view as its fresh text writes it, in its owner, with the views inside it.
+    pub(super) fn view_text(&self, at: usize, owner: Owner) -> String {
+        self.view_texts(&[at], owner).pop().unwrap_or_default()
+    }
+
+    fn view_texts(&self, wanted: &[usize], owner: Owner) -> Vec<String> {
         let views = &self.diagram.views;
         let node = |id: &str| self.names.tree.nodes.get(id).copied();
         // Those inside a view are in its body: each comes after the one it stands in.
+        let mut is_here = vec![false; views.len()];
+        for (at, view) in views.iter().enumerate() {
+            is_here[at] = wanted.contains(&at) || view.within.is_some_and(|around| is_here[around]);
+        }
         let mut inside: Vec<Vec<String>> = vec![Vec::new(); views.len()];
         let mut own = Vec::new();
-        let is_here = |mut at: usize| {
-            while let Some(around) = views[at].within {
-                at = around;
-            }
-            views[at].owner.and_then(node) == owner
-        };
         for (at, view) in views.iter().enumerate().rev() {
-            if !is_here(at) {
+            if !is_here[at] {
                 continue;
             }
             let sysml = view.view.sysml.as_ref();
@@ -47,8 +58,8 @@ impl<'d> Writer<'d> {
             let header = format!("{keyword} {}{typed}", sysml_name(view.name));
             let said = view_with(&header, &body);
             match view.within {
-                Some(around) => inside[around].push(said),
-                None => own.push(said),
+                Some(around) if !wanted.contains(&at) => inside[around].push(said),
+                _ => own.push(said),
             }
         }
         own.reverse();

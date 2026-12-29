@@ -42,8 +42,26 @@ fn written_steps(chain: &str) -> Option<Vec<&str>> {
     (is_plain && !chain.contains([':', '$', '~'])).then_some(steps)
 }
 
+/// `CarriedFlows`: how a statement writes the flows its line carries.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Carried {
+    /// Each kept text with its names following the line, else from its parts.
+    Checked,
+    Parts,
+    /// None, but the body there is: the header alone, for a statement whose body stays.
+    Header,
+}
+
+/// An end of a junction as its statement writes it: `[1] s ::> a.x`.
+#[derive(PartialEq)]
+pub(super) struct WrittenEnd {
+    pub chain: String,
+    pub name: Option<String>,
+    pub multiplicity: Option<String>,
+}
+
 /// A flow or a message a line carries, from its parts between the ends of these names.
-fn flow_statement(flow: &Value, names: [&str; 2]) -> String {
+pub(super) fn flow_statement(flow: &Value, names: [&str; 2]) -> String {
     let said = Some(flow);
     let kind = text(said, "kind").unwrap_or_default();
     let [mut from, mut to] = names.map(|name| match kind {
@@ -197,7 +215,7 @@ impl<'d> Writer<'d> {
 
     /// `connectionEnds`: the names of a connection's own two ends: those of its definition, where the diagram draws
     /// it with two, else SysML 2.0's.
-    fn connection_ends(&self, typed: Option<&str>) -> [String; 2] {
+    pub(super) fn connection_ends(&self, typed: Option<&str>) -> [String; 2] {
         let names = &self.names;
         let definition = typed.and_then(|typed| {
             let mut all = names.tree.order.iter();
@@ -221,7 +239,7 @@ impl<'d> Writer<'d> {
     }
 
     /// `interconnectionStatement`: `connect a.p to b.q;`, `flow of Fuel from a to b;`.
-    pub(super) fn interconnection(&self, line: &Line, context: Owner) -> String {
+    pub(super) fn interconnection(&self, line: &Line, context: Owner, flows: Carried) -> String {
         let a = self.end_chain(context, line.from, line.text("sourceChain"));
         let b = self.end_chain(context, line.to, line.text("targetChain"));
         let name = line.label().map(sysml_name);
@@ -253,8 +271,12 @@ impl<'d> Writer<'d> {
             _ => {
                 let ends = self.connection_ends(typed);
                 let ends = [ends[0].as_str(), ends[1].as_str()];
-                let carried = list(line.sysml(), "flows").iter().map(|flow| {
-                    let kept = text(Some(flow), "text");
+                let carried = match flows {
+                    Carried::Header => &[][..],
+                    _ => list(line.sysml(), "flows"),
+                };
+                let carried = carried.iter().map(|flow| {
+                    let kept = text(Some(flow), "text").filter(|_| flows == Carried::Checked);
                     let kept = kept.and_then(|kept| kept_text(kept, line, [&a, &b], ends));
                     let said = kept.unwrap_or_else(|| flow_statement(flow, ends));
                     let said = said.replace("\r\n", "\n").replace('\r', "\n");
@@ -273,6 +295,37 @@ impl<'d> Writer<'d> {
         }
     }
 
+    /// `junctionEndsOf`: the ends of a junction, each a chain from the junction's owner.
+    pub(super) fn junction_ends(&self, at: usize) -> Vec<WrittenEnd> {
+        let lines = self.lines_from(at);
+        lines
+            .filter(|line| line.metaclass() == Some("EndFeatureMembership"))
+            .map(|line| WrittenEnd {
+                chain: self.end_chain(self.names.parent(at), line.to, line.text("targetChain")),
+                name: line.label().map(str::to_string),
+                multiplicity: line.text("multiplicity").map(str::to_string),
+            })
+            .collect()
+    }
+
+    /// `junctionFlowsNow`: the flows between two of the ends it has now, by their names: a flow never names what is
+    /// gone.
+    pub(super) fn junction_carries(&self, at: usize) -> Vec<&'d Value> {
+        let has = |name: Option<&str>| {
+            let mut lines = self
+                .lines_from(at)
+                .filter(|line| line.metaclass() == Some("EndFeatureMembership"));
+            name.is_some() && lines.any(|line| line.label() == name)
+        };
+        let flows = list(self.names.sysml(at), "flows").iter();
+        flows
+            .filter(|flow| {
+                let [from, to] = ["from", "to"].map(|end| text(Some(flow), end));
+                from != to && has(from) && has(to)
+            })
+            .collect()
+    }
+
     /// `junctionStatement`: an n-ary connection or interface, `connection hub[2] : Hub connect ([1] s ::> a.p, d ::>
     /// b.q, c.r) { flow of Fuel from s.self to d.self; }`; none for a box that is no junction.
     pub(super) fn junction(&self, at: usize) -> Option<String> {
@@ -287,36 +340,29 @@ impl<'d> Writer<'d> {
             (!declared.is_empty()).then_some(declared),
             text(sysml, "type").map(|typed| format!(": {typed}")),
         ]);
-        let lines = self.lines_from(at);
-        let lines: Vec<&Line> = lines
-            .filter(|line| line.metaclass() == Some("EndFeatureMembership"))
-            .collect();
+        let ends = self.junction_ends(at);
         // Fewer than two ends cannot be written as connected: the declaration alone.
-        if lines.len() < 2 {
+        if ends.len() < 2 {
             return Some(match declaration.as_str() {
                 "" => format!("{keyword};"),
                 _ => format!("{keyword} {declaration};"),
             });
         }
-        let end = |line: &&Line| {
-            let context = self.names.parent(at);
+        let end = |end: &WrittenEnd| {
+            let name = end.name.as_deref();
             spaced(&[
-                line.text("multiplicity").map(many),
-                line.label()
-                    .map(|label| format!("{} ::>", sysml_name(label))),
-                Some(self.end_chain(context, line.to, line.text("targetChain"))),
+                end.multiplicity.as_deref().map(many),
+                name.map(|name| format!("{} ::>", sysml_name(name))),
+                Some(end.chain.clone()),
             ])
         };
-        let ends = lines.iter().map(end).collect::<Vec<_>>().join(", ");
-        // The flows between two of the ends it has now, by their names: a flow never names what is gone.
-        let has = |name: &str| lines.iter().any(|line| line.label() == Some(name));
-        let mut carried = Vec::new();
-        for flow in list(sysml, "flows") {
-            let [from, to] = ["from", "to"].map(|end| text(Some(flow), end).unwrap_or_default());
-            if has(from) && has(to) && from != to {
-                carried.push(junction_flow(flow, [from, to], name.as_deref()));
-            }
-        }
+        let ends = ends.iter().map(end).collect::<Vec<_>>().join(", ");
+        let flows = self.junction_carries(at);
+        let carried = flows.iter().map(|flow| {
+            let ends = ["from", "to"].map(|end| text(Some(flow), end).unwrap_or_default());
+            junction_flow(flow, ends, name.as_deref())
+        });
+        let carried: Vec<String> = carried.collect();
         let body = body(&carried);
         Some(match (declaration.as_str(), keyword) {
             ("", "interface") => format!("interface ({ends}){body}"),

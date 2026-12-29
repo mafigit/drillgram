@@ -787,7 +787,7 @@ impl Document {
     }
 
     /// `standingFor`: the element, or the one it stands for that is wanted.
-    fn standing_for(
+    pub(super) fn standing_for(
         &self,
         element: ElementId,
         is_wanted: &dyn Fn(ElementId) -> bool,
@@ -1044,6 +1044,132 @@ impl Document {
             let mut members = members.iter();
             members.find_map(|id| self.deep(*id, name, seen, except))
         })
+    }
+
+    // ---- Names for an edited text (`writing/into_text/names.rs`).
+
+    /// `find`: the element of a qualified name, as it is read from the top of the text.
+    #[cfg(feature = "full")]
+    pub(super) fn find(&self, names: &[String]) -> Option<ElementId> {
+        let found = self.path_steps(None, &[names.to_vec()], true, None, "import");
+        found.last().copied().flatten()
+    }
+
+    /// `nameFrom`: the shortest name by which a name written where a reference is finds an element: its own, else
+    /// with as many of its owners before it as it takes, at least one when `qualified`, else, or always with
+    /// `from_top`, from the top of the text, which the answer says; its short name with `short`.
+    #[cfg(feature = "full")]
+    pub(super) fn name_from(
+        &self,
+        reference: &Reference,
+        target: ElementId,
+        (qualified, short, from_top): (bool, bool, bool),
+    ) -> Option<(Vec<String>, bool)> {
+        let mut names: Vec<String> = Vec::new();
+        let mut is_whole = true;
+        let mut at = Some(target);
+        while let Some(id) = at {
+            let element = &self.all[id];
+            let short_name = element.short_name.as_deref();
+            let own = short_name.filter(|_| short && id == target);
+            let Some(name) = own.or(element.called_name()).or(short_name) else {
+                is_whole = false;
+                break;
+            };
+            names.insert(0, name.to_string());
+            at = element.owner;
+        }
+        let owner = reference.owner;
+        let finds = |scope: Option<ElementId>, tail: &[String], is_global: bool| {
+            let path = [tail.to_vec()];
+            let ask = || {
+                let steps = self.path_steps(scope, &path, is_global, Some(owner), reference.role);
+                steps.last().copied().flatten() == Some(target)
+            };
+            // Whatever was asked before, as the names of a ring of headers may find another then.
+            ask() && self.apart(ask)
+        };
+        let count = names.len();
+        let least = match (from_top, qualified) {
+            (true, _) => count + 1,
+            (_, true) => count.min(2),
+            _ => 1,
+        };
+        for take in least..=count {
+            let tail = &names[count - take..];
+            if finds(self.all[owner].owner, tail, false) {
+                return Some((tail.to_vec(), false));
+            }
+        }
+        (is_whole && count > 0 && finds(None, &names, true)).then_some((names, true))
+    }
+
+    /// `featurePath`: the shortest way from a feature to an element through the features of each step, as a chain
+    /// goes on, at most three in between.
+    #[cfg(feature = "full")]
+    pub(super) fn feature_path(&self, from: ElementId, target: ElementId) -> Option<Vec<String>> {
+        const DEPTH: usize = 3;
+        let name = self.all[target].called_name()?;
+        let mut seen = HashSet::from([from]);
+        let mut level: Vec<(ElementId, Vec<String>)> = vec![(from, Vec::new())];
+        for depth in 0..=DEPTH {
+            for (at, path) in &level {
+                if self.member(Some(*at), name) == Some(target) {
+                    let mut path = path.clone();
+                    path.push(name.to_string());
+                    return Some(path);
+                }
+            }
+            if depth == DEPTH {
+                break;
+            }
+            let mut next = Vec::new();
+            for (at, path) in &level {
+                for feature in self.features(*at, &mut HashSet::new(), 0) {
+                    let Some(called) = self.all[feature].called_name() else {
+                        continue;
+                    };
+                    if seen.contains(&feature) || self.member(Some(*at), called) != Some(feature) {
+                        continue;
+                    }
+                    seen.insert(feature);
+                    let mut path = path.clone();
+                    path.push(called.to_string());
+                    next.push((feature, path));
+                }
+            }
+            level = next;
+        }
+        None
+    }
+
+    /// The features an element has, owned then inherited, each once.
+    #[cfg(feature = "full")]
+    fn features(
+        &self,
+        id: ElementId,
+        seen: &mut HashSet<ElementId>,
+        depth: usize,
+    ) -> Vec<ElementId> {
+        if depth > DEEPEST_NAME {
+            self.give_up();
+        }
+        if depth > DEEPEST_NAME || !seen.insert(id) {
+            return Vec::new();
+        }
+        let element = &self.all[id];
+        let members = element.members.iter().copied();
+        let mut found: Vec<ElementId> = members
+            .filter(|member| self.all[*member].category == "usage")
+            .collect();
+        for reference in element.references.iter().filter(|r| inherits(r.role)) {
+            if let Some(general) = self.resolve(reference) {
+                found.extend(self.features(general, seen, depth + 1));
+            }
+        }
+        let mut once = HashSet::new();
+        found.retain(|one| once.insert(*one));
+        found
     }
 
     // ---- What the checks compare.

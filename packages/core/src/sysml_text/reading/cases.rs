@@ -41,7 +41,7 @@ pub fn is_box(document: &Document, id: ElementId) -> bool {
 }
 
 /// `isCaseText`: its box keeps a subject and an objective.
-fn is_case(element: &Element) -> bool {
+pub fn is_case(element: &Element) -> bool {
     BOXES.contains(&element.metaclass) && element.metaclass.contains("Case")
 }
 
@@ -137,8 +137,13 @@ pub fn data(document: &Document, id: ElementId, box_of: BoxOf, into: &mut Fields
         if let Some(doc) = doc {
             into.insert("objective".into(), doc.into());
         }
-        other_rows(document, objective, into, &[Row::Concerns, Row::Frames]);
+        objective_rows(document, objective, into);
     }
+}
+
+/// `caseRowsOf`: a case's rows of its objective's, its concerns and frames.
+pub fn objective_rows(document: &Document, objective: ElementId, into: &mut Fields) {
+    other_rows(document, objective, into, &[Row::Concerns, Row::Frames]);
 }
 
 /// `includeLine`: the use case an include in a box names, and the line's label.

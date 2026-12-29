@@ -7,12 +7,12 @@
 
 mod allocation;
 mod behaviour;
-mod cases;
+pub(super) mod cases;
 mod drawing;
 mod files;
-mod interconnection;
+pub(super) mod interconnection;
 mod left_out;
-mod requirements;
+pub(super) mod requirements;
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -23,6 +23,8 @@ use serde_json::{Map, Value, json};
 use self::behaviour::{Implied, Said};
 use self::cases::Message;
 pub use self::drawing::Place;
+#[cfg(feature = "full")]
+pub(super) use self::drawing::is_layout_package;
 use self::drawing::{Drawing, NO_SHAPE};
 use self::left_out::Lost;
 use super::document::{Document, Element, ElementId, Reference, parse};
@@ -37,6 +39,13 @@ use crate::scene::frames::sysml_keyword;
 use crate::sysml::is_basic_name;
 use crate::sysml_data;
 pub use files::{File, Refusal, read_files, read_text};
+#[cfg(feature = "full")]
+pub(super) mod statements {
+    //! What the export asks of an imported text: what each of its statements says.
+    pub use super::allocation::read as allocation;
+    pub use super::behaviour::{is_bare_entry, state_action};
+    pub(in crate::sysml_text) use super::{Line, cases, interconnection, requirements};
+}
 #[cfg(feature = "full")]
 pub(super) use interconnection::{junction_flows, quoted, same_end, steps_of};
 
@@ -175,16 +184,19 @@ impl DiagramBox {
 
 /// A line as read (`Relationship`).
 #[derive(Clone, Debug, Default)]
-struct Line {
-    from: String,
-    to: String,
-    label: Option<String>,
+pub(super) struct Line {
+    pub from: String,
+    pub to: String,
+    pub label: Option<String>,
     /// Whether the label comes after the data it is read from, as it does on a transition.
     label_last: bool,
     technology: Option<String>,
     colour: Option<String>,
     style: Option<String>,
-    sysml: Option<Value>,
+    pub sysml: Option<Value>,
+    /// The element of the text that says a line of behaviour, and whether its header does.
+    #[cfg(feature = "full")]
+    statement: Option<(ElementId, bool)>,
 }
 
 impl Line {
@@ -241,6 +253,21 @@ pub struct Read {
     /// The lines of headers left out because their name finds nothing, though the text has a box so
     /// named, in words: a line for each of the first few, then how many more.
     pub left_out: Vec<String>,
+    /// What the text's export asks besides.
+    #[cfg(feature = "full")]
+    pub(super) of_text: OfText,
+}
+
+/// Where in the text a reading's boxes and lines are from.
+#[cfg(feature = "full")]
+pub(super) struct OfText {
+    /// The boxes by their elements, a frame of the diagram too.
+    pub boxes: Vec<(ElementId, String)>,
+    /// For each line, the element it was read from, where that says a succession or a transition; and whether it is
+    /// that element's header that does, `then fork f;`.
+    pub statements: Vec<Option<(ElementId, bool)>>,
+    /// The layout's view the top of the text stands on.
+    pub title: Option<String>,
 }
 
 /// A frame out of the elements (`Diagram.boundary`, `Diagram.enclosing`).
@@ -289,10 +316,14 @@ struct Reading {
 /// `readSysmlDiagram`: a text read for the import, its views' filters finding names in the texts of
 /// `context` too.
 pub fn read_diagram(text: &str, context: &[&str]) -> Result<Read, Fault> {
-    let document = parse(text, Language::Sysml)?;
-    let drawing = drawing::read_drawing(&document)?;
+    read_document(&parse(text, Language::Sysml)?, context)
+}
+
+/// `readSysmlDocument`: a text that is parsed, read.
+pub(super) fn read_document(document: &Rc<Document>, context: &[&str]) -> Result<Read, Fault> {
+    let drawing = drawing::read_drawing(document)?;
     let mut reading = Reading {
-        document: Rc::clone(&document),
+        document: Rc::clone(document),
         drawing,
         ids: IndexMap::new(),
         boxes: Vec::new(),
@@ -404,6 +435,14 @@ impl Reading {
                 kept_places.insert(id.to_string(), place_json(place));
             }
         }
+        #[cfg(feature = "full")]
+        let of_text = OfText {
+            boxes: (self.ids.iter())
+                .map(|(element, id)| (*element, drawn.id(id).to_string()))
+                .collect(),
+            statements: drawn.lines.iter().map(|line| line.statement).collect(),
+            title: self.title(),
+        };
         let boxes = drawn.boxes.into_iter().map(DiagramBox::json);
         let lines = drawn.lines.into_iter().map(Line::json);
         let diagram = said([
@@ -425,7 +464,21 @@ impl Reading {
             places: kept_places,
             kept: self.kept_count,
             left_out: left_out::told(&document, &self.lost, self.ids.keys().copied()),
+            #[cfg(feature = "full")]
+            of_text,
         })
+    }
+
+    /// The first view of the layout whose name is no element's; none where that is empty.
+    #[cfg(feature = "full")]
+    fn title(&self) -> Option<String> {
+        let names = self.document.all.iter();
+        let names: HashSet<&str> = names
+            .filter_map(|one| one.qualified_name.as_deref())
+            .collect();
+        let mut views = self.drawing.views.iter().map(|view| view.view.as_str());
+        let title = views.find(|view| !names.contains(view))?;
+        (!title.is_empty()).then(|| title.to_string())
     }
 
     /// The rows of the layout's view of an element.

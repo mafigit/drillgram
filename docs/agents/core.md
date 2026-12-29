@@ -1608,8 +1608,10 @@ letter. Full build only: the web app has the writers in its own code. A format n
   in PlantUML's own diagram; any other view and a flow are refused, as on the web.
 - `sysml` (`src/sysml_text/writing/`, `sysmlFormat.serialize` of `sysmlDiagramOfView`; J142): the model under the
   open view's boxes as SysML v2 text, with the package that keeps where each view draws them
-  (`src/sysml_layout.rs`). A flow is refused. A view with an imported text of its own, which the web edits in
-  place, is `{unported}`.
+  (`src/sysml_layout.rs`). A flow is refused. A view read from an imported text is written into that text
+  (`writing/into_text/`, the model's `sysml/text/export.ts`): its bytes stay but where the diagram differs, the
+  changes gathered by `writing/editor.rs`. Where the web's writer stops on an error that is not in words for
+  the reader, the core answers `{unported}`.
 
 Boxes inside each other are written with a list of what is left, not by calls in each other.
 
@@ -1619,7 +1621,9 @@ with 455,985 boxes as Markdown on 2026-12-29), and the views given a notation no
 with UML on every kind of box and line, shapes, frames and lines that run back (6,100 views each: 1,066 of
 them refused as Mermaid, 1,170 as D2, 2,819 as PlantUML). `js/__tests__/exportSysml.spec.ts` does so for SysML v2:
 the texts the model's tests read, imported and made models of no text, and the corpus's workspaces, with names, data of
-every metaclass, lines, nesting and views changed by seed (19,093 views, 965 of them refused).
+every metaclass, lines, nesting and views changed by seed (20,484 views, 996 of them refused); and the texts imported,
+then little or much of them changed as in the app, each view written into its text (59,435 views, 27,960 of them with
+a text of their own, 8,069 of those written back as they were read).
 
 Ported in slice 2 (`edit.rs`, `edit::TOOLS`): the tools of boxes and lines: add, edit, place,
 resize, move, delete and duplicate boxes, move one into another, change its kind (`kindInWords`,

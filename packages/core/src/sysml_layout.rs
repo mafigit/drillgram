@@ -1115,12 +1115,138 @@ fn drawing_text(drawing: &Drawing) -> String {
 /// always has a row, so there is always a package to write.
 pub fn layout_of(ws: &Workspace, view: &View) -> String {
     let diagram = diagram_of_view(ws, view);
-    let tree = tree(&diagram);
+    by_identity(&diagram, &tree(&diagram))
+}
+
+/// `sysmlDrawingOf(diagram, true)`: the package with each box by its element in the text, else its id.
+pub(crate) fn by_identity(diagram: &Diagram, tree: &Tree) -> String {
+    drawing_text(&drawing_by_identity(diagram, tree))
+}
+
+fn drawing_by_identity(diagram: &Diagram, tree: &Tree) -> Drawing {
     let identity = |at: usize| {
         let object = diagram.elements[at].object;
         Some(identity(origin_of(object.sysml.as_ref()), &object.id))
     };
-    drawing_text(&drawing(&diagram, &tree, &identity, true))
+    drawing(diagram, tree, &identity, true)
+}
+
+/// `layout_of` a text as it reads, for one whose layout was not kept when it was imported; nothing where its
+/// package would say nothing. None for a text of a C4 diagram: its package says a level or a frame, which no view's
+/// does.
+#[cfg(feature = "full")]
+pub(crate) fn layout_read(
+    diagram: &Value,
+    places: &Fields,
+    title: Option<&str>,
+) -> Result<Option<String>, crate::session::Fault> {
+    let unported = |why: &str| crate::session::Fault::Unported(why.to_string());
+    let of = |value: &'_ Value, key: &str| -> Vec<Value> {
+        value
+            .get(key)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    if diagram.get("boundary").is_some()
+        || diagram.get("level").and_then(Value::as_str) != Some("context")
+    {
+        return Ok(None);
+    }
+    let strange = |_| unported("a SysML text that reads as no diagram");
+    let elements = of(diagram, "elements").into_iter();
+    let objects: Result<Vec<ModelObject>, _> = elements.map(serde_json::from_value).collect();
+    let objects = objects.map_err(strange)?;
+    let lines = of(diagram, "relationships").into_iter().map(|mut line| {
+        line["id"] = "".into();
+        serde_json::from_value(line)
+    });
+    let lines: Result<Vec<crate::model::Connection>, _> = lines.collect();
+    let lines = lines.map_err(strange)?;
+    let place = |place: &Value| {
+        let at = |key: &str| place.get(key)?.as_f64();
+        Some(Place {
+            x: at("x")?,
+            y: at("y")?,
+            width: at("width")?,
+            height: at("height")?,
+        })
+    };
+    let all = |of: Option<&'_ Fields>| -> Vec<(String, Place)> {
+        let of = of.into_iter().flatten();
+        of.filter_map(|(id, at)| Some((id.clone(), place(at)?)))
+            .collect()
+    };
+    let texts = |of: Option<&'_ Value>| -> Vec<String> {
+        let list = of.and_then(Value::as_array).into_iter().flatten();
+        let texts = list.filter_map(Value::as_str);
+        texts.map(str::to_string).collect()
+    };
+    let placed = all(Some(places));
+    let views = of(diagram, "sysmlViews");
+    let of_views: Vec<_> = (views.iter())
+        .map(|view| {
+            let places = view.get("places").and_then(Value::as_object);
+            (view, texts(view.get("exposes")), all(places))
+        })
+        .collect();
+    let referred = diagram.get("referred").and_then(Value::as_object);
+    let referred = referred.into_iter().flatten().map(|(_, one)| {
+        let interaction = one.get("interaction");
+        let list = |key: &str| {
+            let list = interaction.and_then(|all| all.get(key));
+            list.and_then(Value::as_array).into_iter().flatten()
+        };
+        Sequence {
+            owner: one.get("owner").and_then(Value::as_str),
+            lifelines: list("lifelines")
+                .filter_map(|one| one.get("object")?.as_str())
+                .collect(),
+            messages: list("fragments").filter_map(Value::as_object).collect(),
+        }
+    });
+    let none = View::default();
+    let read = Diagram {
+        title: title.unwrap_or_default().to_string(),
+        notation: diagram.get("notation").and_then(Value::as_str),
+        elements: (objects.iter())
+            .map(|object| Element {
+                object,
+                inside: object.inside.as_deref(),
+                view_enclosing: object.view_enclosing,
+            })
+            .collect(),
+        lines: (lines.iter())
+            .map(|line| (line.from.as_str(), line.to.as_str(), line))
+            .collect(),
+        places: placed.iter().map(|(id, at)| (id.as_str(), *at)).collect(),
+        views: (of_views.iter())
+            .map(|(view, exposes, places)| DiagramView {
+                view: &none,
+                name: view.get("name").and_then(Value::as_str).unwrap_or_default(),
+                owner: view.get("owner").and_then(Value::as_str),
+                exposes: exposes.iter().map(String::as_str).collect(),
+                within: view
+                    .get("within")
+                    .and_then(Value::as_u64)
+                    .map(|at| at as usize),
+                origin: origin_of(view.get("sysml")),
+                places: places.iter().map(|(id, at)| (id.as_str(), *at)).collect(),
+            })
+            .collect(),
+        referred: referred.collect(),
+    };
+    let tree = tree(&read);
+    let mut drawing = drawing_by_identity(&read, &tree);
+    if title.is_none() && drawing.views[0].boxes.is_empty() {
+        drawing.views.remove(0);
+    }
+    let is_empty = drawing.views.is_empty() && drawing.usages.iter().all(|(_, all)| all.is_empty());
+    Ok(Some(if is_empty {
+        String::new()
+    } else {
+        drawing_text(&drawing)
+    }))
 }
 
 /// `sysmlDrawingOf(diagram)`: the package at the end of the text, each box by its name there.

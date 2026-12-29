@@ -65,7 +65,7 @@ impl Implied {
     }
 }
 
-fn is_state_owner(document: &Document, owner: Option<ElementId>) -> bool {
+pub fn is_state_owner(document: &Document, owner: Option<ElementId>) -> bool {
     owner.is_some_and(|id| is_state(Some(document.element(id).metaclass)))
 }
 
@@ -74,12 +74,12 @@ fn is_owner(document: &Document, owner: Option<ElementId>) -> bool {
         || owner.is_some_and(|id| is_action(Some(document.element(id).metaclass)))
 }
 
-fn is_state_action(element: &Element) -> bool {
+pub fn is_state_action(element: &Element) -> bool {
     matches!(element.membership.as_deref(), Some("entry" | "do" | "exit"))
 }
 
 /// `isBareEntry`: a bare `entry;`, a state's start.
-fn is_bare_entry(document: &Document, id: ElementId) -> bool {
+pub fn is_bare_entry(document: &Document, id: ElementId) -> bool {
     let element = document.element(id);
     let after = document.text_of(id).strip_prefix("entry");
     element.membership.as_deref() == Some("entry")
@@ -120,7 +120,7 @@ fn said(tree: &Tree, id: Option<NodeId>, keyword: &str) -> Option<String> {
 }
 
 /// `stateAction`: a state's action as written after its keyword, without the `;`.
-fn state_action(document: &Document, id: ElementId) -> Option<String> {
+pub fn state_action(document: &Document, id: ElementId) -> Option<String> {
     let keyword = document.element(id).membership.as_deref()?;
     // The keyword's length, whatever stands there: a visibility may come first.
     let text = document.text_of(id).get(keyword.len()..)?;
@@ -240,7 +240,8 @@ impl Reading {
         };
         let from = self.before(id, owner, false);
         if let (Some(from), Some(to)) = (from, self.id_of(id)) {
-            self.push_behaviour(from, to, json!({ "metaclass": "Succession" }));
+            let sysml = json!({ "metaclass": "Succession" });
+            self.push_behaviour(from, to, sysml, (id, true));
         }
     }
 
@@ -394,8 +395,17 @@ impl Reading {
         None
     }
 
-    fn push_behaviour(&mut self, from: String, to: String, sysml: Value) {
+    /// A line of behaviour, and the element that says it, by its header or as a statement.
+    fn push_behaviour(
+        &mut self,
+        from: String,
+        to: String,
+        sysml: Value,
+        _statement: (ElementId, bool),
+    ) {
         self.lines.push(Line {
+            #[cfg(feature = "full")]
+            statement: Some(_statement),
             label: sysml_data::line_label(Some(&sysml)),
             label_last: true,
             ..Line::of(from, to, sysml)
@@ -417,7 +427,8 @@ impl Reading {
             ),
             _ => return None,
         };
-        self.push_behaviour(from?, to?, json!({ "metaclass": "Succession" }));
+        let sysml = json!({ "metaclass": "Succession" });
+        self.push_behaviour(from?, to?, sysml, (id, false));
         Some(())
     }
 
@@ -436,7 +447,7 @@ impl Reading {
             let to = self.behaviour_end(target, owner, Some(Implied::Done));
             // `SYSML_ELSE_GUARD`
             let sysml = json!({ "metaclass": "Succession", "guard": "else" });
-            self.push_behaviour(from?, to?, sysml);
+            self.push_behaviour(from?, to?, sysml, (id, false));
             return Some(());
         }
         let node = |kind: &str| part(tree, element.node, kind);
@@ -473,7 +484,7 @@ impl Reading {
                 sysml[key] = said.into();
             }
         }
-        self.push_behaviour(from, to, sysml);
+        self.push_behaviour(from, to, sysml, (id, false));
         Some(())
     }
 }

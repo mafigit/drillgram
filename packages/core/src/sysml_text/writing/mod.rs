@@ -5,7 +5,9 @@
 
 mod behaviour;
 mod cases;
+mod editor;
 mod interconnection;
+mod into_text;
 mod names;
 mod requirements;
 mod views;
@@ -19,6 +21,7 @@ use crate::model::{Connection, View, Workspace};
 use crate::session::Fault;
 use crate::sysml_data::{is_behaviour_line, is_interconnection_line};
 use crate::sysml_layout::{self, Diagram, Tree, diagram_of_view};
+use interconnection::Carried;
 use names::Names;
 use words::{Described, Lines, is, list, member, text, texts};
 
@@ -160,8 +163,20 @@ impl<'d> Writer<'d> {
             .collect()
     }
 
-    /// `describe`: a box as its lines. `inside` has those of its members.
-    fn describe(&self, at: usize, inside: &mut [Lines]) -> Lines {
+    /// `typeOf`: a box's type as the text writes it, `~FuelPort` conjugated; a line of feature typing says it where
+    /// the box says none.
+    fn type_of(&self, at: usize) -> Option<String> {
+        let sysml = self.names.sysml(at);
+        let own = text(sysml, "type").map(|typed| {
+            let conjugated = if is(sysml, "isConjugated") { "~" } else { "" };
+            format!("{conjugated}{typed}")
+        });
+        own.or_else(|| self.header(at, &["FeatureTyping"]).into_iter().next())
+    }
+
+    /// `describe`: a box as its lines. `inside` has those of its members; none for the box alone, without its boxes
+    /// and what stands in it as a statement.
+    fn describe(&self, at: usize, inside: Option<&mut [Lines]>) -> Lines {
         if let Some(junction) = self.junction(at) {
             return member(&junction);
         }
@@ -177,17 +192,15 @@ impl<'d> Writer<'d> {
         members.extend(rows("attributes", "AttributeUsage"));
         members.extend(rows("ports", "PortUsage"));
         members.extend(requirements::rows(sysml, requirements::ROWS));
+        let is_alone = inside.is_none();
         self.behaviour(at, inside, &mut members);
-        members.extend(self.statements(owner));
+        if !is_alone {
+            members.extend(self.statements(owner));
+        }
         members.extend(texts(sysml, "unmapped").map(member));
         members.extend(text(sysml, "expression").map(member));
         let is_package = self.names.metaclass(at) == Some("Package");
-        let own_type = text(sysml, "type").filter(|_| !is_package).map(|typed| {
-            let conjugated = if is(sysml, "isConjugated") { "~" } else { "" };
-            format!("{conjugated}{typed}")
-        });
-        let typing = || self.header(at, &["FeatureTyping"]).into_iter().next();
-        let typed = own_type.or_else(typing);
+        let typed = self.type_of(at).filter(|_| !is_package);
         let conjugated = typed.as_ref().and_then(|typed| typed.strip_prefix('~'));
         let described = Described {
             metaclass: self.names.metaclass(at).unwrap_or("PartUsage"),
@@ -211,7 +224,7 @@ impl<'d> Writer<'d> {
     fn statements(&self, owner: Owner) -> Vec<Lines> {
         let mut said = Vec::new();
         let connections = self.lines_in(Statement::Interconnection, owner);
-        said.extend(connections.map(|line| self.interconnection(line, owner)));
+        said.extend(connections.map(|line| self.interconnection(line, owner, Carried::Checked)));
         if owner.is_none() {
             let lines = self.lines_in(Statement::Behaviour, None);
             said.extend(lines.map(|line| self.succession(line)));
@@ -219,7 +232,8 @@ impl<'d> Writer<'d> {
             let dependencies = self.lines.iter().filter(is_plain);
             said.extend(dependencies.map(|line| self.dependency(line)));
         }
-        said.extend(self.requirements(owner));
+        let requirements = self.lines_in(Statement::Requirement, owner);
+        said.extend(self.requirements(owner, requirements));
         let allocations = self.lines_in(Statement::Allocation, owner);
         said.extend(allocations.map(|line| self.allocation(line, owner)));
         said.extend(self.views_in(owner));
@@ -242,7 +256,7 @@ impl<'d> Writer<'d> {
         // The members of a box before the box: by a list, as boxes nest to any depth.
         let mut inside = vec![Lines::new(); self.diagram.elements.len()];
         for at in tree.order.iter().rev() {
-            let said = self.describe(*at, &mut inside);
+            let said = self.describe(*at, Some(&mut inside));
             inside[*at] = said;
         }
         let mut members = Vec::new();
@@ -291,15 +305,17 @@ fn checked_part(diagram: &Diagram) -> Value {
 
 /// `sysmlFormat.serialize(sysmlDiagramOfView(ws, view))`.
 pub(crate) fn write(ws: &Workspace, view: &View) -> Result<String, Fault> {
-    let sources = ws.sysml_sources.as_deref().unwrap_or_default();
-    let of_view = |source: &&Value| text(Some(source), "view") == Some(&view.id);
-    if sources.iter().any(|source| of_view(&source)) {
-        return Err(Fault::Unported(
-            "a view read from SysML v2 text, written into that text".into(),
-        ));
-    }
     let diagram = diagram_of_view(ws, view);
     crate::export::checked(&checked_part(&diagram))?;
     let tree = sysml_layout::tree(&diagram);
-    Ok(Writer::of(&diagram, &tree).fresh())
+    let writer = Writer::of(&diagram, &tree);
+    let sources = ws.sysml_sources.as_deref().unwrap_or_default();
+    let of_view = |source: &&Value| text(Some(source), "view") == Some(&view.id);
+    let Some(source) = sources.iter().find(of_view) else {
+        return Ok(writer.fresh());
+    };
+    let id = |source: &Value| text(Some(source), "id").map(str::to_string);
+    let others = sources.iter().filter(|one| id(one) != id(source));
+    let context: Vec<&str> = others.filter_map(|one| text(Some(one), "text")).collect();
+    into_text::edited(writer, source, &context)
 }

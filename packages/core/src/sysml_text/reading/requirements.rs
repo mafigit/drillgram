@@ -290,6 +290,20 @@ pub fn other_rows(document: &Document, owner: ElementId, into: &mut Fields, want
     }
 }
 
+/// `requirementRowTexts`: the members of a requirement a part of its rows was read from.
+#[cfg(feature = "full")]
+pub fn row_texts(document: &Document, owner: ElementId, part: &str) -> Vec<ElementId> {
+    let members = document.element(owner).members.iter().copied();
+    let is_of = |id: ElementId| match part {
+        "subject" => is_subject_row(document, id, owner),
+        "require" | "assume" => constraint_row(document, id) == Some(part),
+        "stakeholders" => other_row(document, id) == Some(Row::Stakeholders),
+        "concerns" => other_row(document, id) == Some(Row::Concerns),
+        _ => other_row(document, id) == Some(Row::Frames),
+    };
+    members.filter(|id| is_of(*id)).collect()
+}
+
 /// `isRequirementRow`: a member the box of its owner keeps as one of its rows.
 pub fn is_row(document: &Document, id: ElementId, owner: ElementId) -> bool {
     is_requirement(document.element(owner))

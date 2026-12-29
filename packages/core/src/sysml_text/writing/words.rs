@@ -67,19 +67,25 @@ pub(super) fn deeper(lines: Lines) -> impl Iterator<Item = String> {
     })
 }
 
-/// `doc` and `sysmlComment`: on one line, or a line for each of its lines, each starting with ` * `.
-pub(super) fn doc(body: &str) -> Lines {
+/// `sysmlComment`: on one line, or a line for each of its lines, each starting with ` * `.
+pub(super) fn comment(body: &str) -> Lines {
     let lines = split(&trim(body).replace("*/", "* /"));
     if let [line] = &lines[..] {
-        return vec![format!("doc /* {line} */")];
+        return vec![format!("/* {line} */")];
     }
     let line = |line: String| match is_blank(&line) {
         true => " *".to_string(),
         false => format!(" * {}", line.trim_end_matches(is_space)),
     };
-    let first = std::iter::once("doc /*".to_string());
+    let first = std::iter::once("/*".to_string());
     let lines = first.chain(lines.into_iter().map(line));
     lines.chain([" */".to_string()]).collect()
+}
+
+pub(super) fn doc(body: &str) -> Lines {
+    let mut lines = comment(body);
+    lines[0].insert_str(0, "doc ");
+    lines
 }
 
 /// `sysmlMultiplicity`: in brackets.

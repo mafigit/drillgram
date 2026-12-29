@@ -5,7 +5,7 @@
 use serde_json::Value;
 
 use super::words::{Lines, list, member, spaced, text};
-use super::{Line, Owner, Statement, Writer};
+use super::{Line, Owner, Writer};
 use crate::sysml::sysml_name;
 use crate::sysml_data::is_usage;
 
@@ -63,12 +63,18 @@ pub(super) fn part(sysml: Option<&Value>, part: &str) -> Vec<String> {
 
 /// `requirementMembers`: the rows a box writes as its own members.
 pub(super) fn rows(sysml: Option<&Value>, parts: &[&str]) -> Vec<Lines> {
-    let is_case = is_case(text(sysml, "metaclass"));
-    let own = parts
-        .iter()
-        .filter(|part| !is_case || !OBJECTIVE.contains(part));
-    let rows = own.flat_map(|each| part(sysml, each));
+    let rows = own_parts(sysml, parts).into_iter();
+    let rows = rows.flat_map(|each| part(sysml, each));
     rows.map(|row| member(&row)).collect()
+}
+
+/// `ownParts`: the parts a box writes as its own members: some of a case's are its objective's.
+pub(super) fn own_parts<'p>(sysml: Option<&Value>, parts: &[&'p str]) -> Vec<&'p str> {
+    let is_case = is_case(text(sysml, "metaclass"));
+    let parts = parts.iter().copied();
+    parts
+        .filter(|part| !is_case || !OBJECTIVE.contains(part))
+        .collect()
 }
 
 impl<'d> Writer<'d> {
@@ -101,7 +107,14 @@ impl<'d> Writer<'d> {
 
     /// `statements`: the lines of requirements that stand in an owner, a derivation's ends with one original in one
     /// statement, the verifies of a box in one objective.
-    pub(super) fn requirements(&self, owner: Owner) -> Vec<String> {
+    pub(super) fn requirements<'l>(
+        &'l self,
+        owner: Owner,
+        lines: impl Iterator<Item = &'l Line<'d>>,
+    ) -> Vec<String>
+    where
+        'd: 'l,
+    {
         /// A statement written once for all of its lines.
         enum Said {
             Alone(String),
@@ -111,7 +124,7 @@ impl<'d> Writer<'d> {
         let feature = |at: usize| self.feature_in(owner, at);
         let mut said: Vec<Said> = Vec::new();
         let (mut verified, mut derived) = (Vec::new(), Vec::<(usize, Vec<usize>)>::new());
-        for line in self.lines_in(Statement::Requirement, owner) {
+        for line in lines {
             let alone = match line.metaclass().unwrap_or_default() {
                 "Satisfy" => format!("satisfy {} by {};", feature(line.to), feature(line.from)),
                 "Verify" => {

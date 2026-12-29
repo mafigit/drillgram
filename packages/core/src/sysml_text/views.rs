@@ -173,7 +173,7 @@ pub fn inherited_filters(document: &Rc<Document>, view: ElementId) -> Vec<ViewFi
 const DEEPEST_VIEW: usize = 500;
 
 /// `filtersOfTexts`: filters written apart from the text, one that does not read left out.
-fn filters_of_texts(texts: &[&str]) -> Result<Vec<ViewFilter>, Fault> {
+pub fn filters_of_texts(texts: &[&str]) -> Result<Vec<ViewFilter>, Fault> {
     let mut found = Vec::new();
     for text in texts {
         if let Some(condition) = parse_filter(text)? {
@@ -646,7 +646,7 @@ pub fn with_context(document: &Rc<Document>, context: &[&str]) -> Result<Rc<Docu
 }
 
 /// `samePlace`: the element at the same place in another document of the same text.
-fn same_place(from: &Rc<Document>, element: ElementId, to: &Rc<Document>) -> Option<ElementId> {
+pub fn same_place(from: &Rc<Document>, element: ElementId, to: &Rc<Document>) -> Option<ElementId> {
     if Rc::ptr_eq(from, to) {
         return Some(element);
     }
@@ -677,7 +677,7 @@ fn same_place(from: &Rc<Document>, element: ElementId, to: &Rc<Document>) -> Opt
 
 /// A text without a keyword and the space after it, and without the `;` at its end:
 /// `text.replace(/^filter\s+/, '').replace(/\s*;$/, '')`.
-fn without<'t>(text: &'t str, keyword: &str) -> &'t str {
+pub fn without<'t>(text: &'t str, keyword: &str) -> &'t str {
     let after = text.strip_prefix(keyword).map(|after| {
         let rest = after.trim_start_matches(js::is_space);
         if rest.len() < after.len() { rest } else { text }

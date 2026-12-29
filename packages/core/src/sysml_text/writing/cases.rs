@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use super::names::{name_end, qualified_end, unquoted};
 use super::requirements::{is_case, part};
-use super::words::{doc, list, spaced, text, texts};
+use super::words::{doc, spaced, text, texts};
 use super::{Line, Owner, Writer};
 use crate::js::{collapse_spaces, is_space, trim};
 use crate::sysml::sysml_name;
@@ -70,11 +70,42 @@ fn message_text(written: &str) -> String {
 }
 
 /// A message as the export writes it.
-struct Message<'d> {
-    from: usize,
-    to: usize,
-    text: String,
-    sysml: Option<&'d Value>,
+pub(super) struct Message<'d> {
+    pub from: usize,
+    pub to: usize,
+    pub text: String,
+    pub sysml: Option<&'d Value>,
+}
+
+/// A succession the order of messages keeps, between two of them by their names, as its statement.
+pub(super) struct Kept {
+    pub first: String,
+    pub then: String,
+    pub text: String,
+}
+
+/// `successionsKept`: `first pong then ping;`, of each message after one it follows.
+pub(super) fn successions_kept(messages: &[Message]) -> Vec<Kept> {
+    let names: Vec<Option<String>> = messages
+        .iter()
+        .map(|one| message_said(&one.text).name)
+        .collect();
+    let mut kept = Vec::new();
+    for (at, message) in messages.iter().enumerate() {
+        for follows in texts(message.sysml, "follows") {
+            let first = names
+                .iter()
+                .position(|name| name.as_deref() == Some(follows));
+            if let (Some(_), Some(then)) = (first.filter(|first| *first < at), &names[at]) {
+                kept.push(Kept {
+                    first: follows.to_string(),
+                    then: then.clone(),
+                    text: format!("first {} then {};", sysml_name(follows), sysml_name(then)),
+                });
+            }
+        }
+    }
+    kept
 }
 
 impl<'d> Writer<'d> {
@@ -105,7 +136,7 @@ impl<'d> Writer<'d> {
     }
 
     /// `includeText`: an include as its use case writes it.
-    fn include(&self, owner: usize, line: &Line) -> String {
+    pub(super) fn include(&self, owner: usize, line: &Line) -> String {
         let label = line.label().map(sysml_name);
         if !is_usage(self.names.metaclass(line.to)) {
             let label = label.map_or(String::new(), |label| format!("{label} "));
@@ -133,7 +164,7 @@ impl<'d> Writer<'d> {
 
     /// `messageStatement`: `then message start of StartCmd from driver to car;`; one whose lifelines say where it
     /// starts and ends with no ends.
-    fn message(&self, owner: Owner, message: &Message, then: bool) -> String {
+    pub(super) fn message(&self, owner: Owner, message: &Message, then: bool) -> String {
         let Message {
             from,
             to,
@@ -174,52 +205,36 @@ impl<'d> Writer<'d> {
             let includes = includes.filter(|line| line.metaclass() == Some("Include"));
             said.extend(includes.map(|line| self.include(owner, line)));
         }
-        let Some((_, messages)) = self.messages.iter().find(|(at, _)| *at == owner) else {
-            return said;
+        let messages = self.messages_in(owner);
+        let takes_then = self.takes_then(owner);
+        let written = messages.iter().enumerate();
+        said.extend(written.map(|(at, one)| self.message(owner, one, at > 0 && takes_then)));
+        said.extend(successions_kept(&messages).into_iter().map(|one| one.text));
+        said
+    }
+
+    /// `takesThen`: whether `then` may stand before a message: in a definition's or a usage's body, not in a
+    /// package's, nor the file's.
+    pub(super) fn takes_then(&self, owner: Owner) -> bool {
+        owner.is_some_and(|at| self.names.metaclass(at) != Some("Package"))
+    }
+
+    /// The messages that stand in an owner, in their order.
+    pub(super) fn messages_in(&self, owner: Owner) -> Vec<Message<'d>> {
+        let node = |message: &Map<String, Value>, end| {
+            let id = message.get(end)?.as_str()?;
+            self.names.tree.nodes.get(id).copied()
         };
         let read = |message: &&'d Map<String, Value>| {
-            let node = |end| {
-                self.names
-                    .tree
-                    .nodes
-                    .get(message.get(end)?.as_str()?)
-                    .copied()
-            };
             Some(Message {
-                from: node("from")?,
-                to: node("to")?,
+                from: node(message, "from")?,
+                to: node(message, "to")?,
                 text: message_text(message.get("text")?.as_str()?),
                 sysml: message.get("sysml"),
             })
         };
-        let messages: Vec<Message> = messages.iter().filter_map(read).collect();
-        // `then` only in a definition's or a usage's body: not in a package's, nor the file's.
-        let takes_then = owner.is_some_and(|at| self.names.metaclass(at) != Some("Package"));
-        let written = messages.iter().enumerate();
-        said.extend(written.map(|(at, one)| self.message(owner, one, at > 0 && takes_then)));
-        // `successionsKept`: of each message after one it follows.
-        let names: Vec<Option<String>> = messages
-            .iter()
-            .map(|one| message_said(&one.text).name)
-            .collect();
-        for (at, message) in messages.iter().enumerate() {
-            for follows in list(message.sysml, "follows")
-                .iter()
-                .filter_map(Value::as_str)
-            {
-                let first = names
-                    .iter()
-                    .position(|name| name.as_deref() == Some(follows));
-                if let (Some(first), Some(then)) = (first.filter(|first| *first < at), &names[at]) {
-                    let first = names[first].as_deref().unwrap_or_default();
-                    said.push(format!(
-                        "first {} then {};",
-                        sysml_name(first),
-                        sysml_name(then)
-                    ));
-                }
-            }
-        }
-        said
+        let here = self.messages.iter().filter(|(at, _)| *at == owner);
+        here.flat_map(|(_, messages)| messages.iter().filter_map(read))
+            .collect()
     }
 }

@@ -9,7 +9,7 @@ use crate::scene::frames::sysml_keyword;
 use crate::sysml::sysml_name;
 use crate::sysml_data::{is_behaviour_line, is_state};
 
-const STATE_ACTIONS: [&str; 3] = ["entry", "do", "exit"];
+pub(super) const STATE_ACTIONS: [&str; 3] = ["entry", "do", "exit"];
 
 /// `isSysmlElse`.
 pub(super) fn is_else(line: &Line) -> bool {
@@ -22,7 +22,7 @@ fn after(word: &str, said: Option<&str>) -> String {
 }
 
 impl<'d> Writer<'d> {
-    fn in_state(&self, at: usize) -> bool {
+    pub(super) fn in_state(&self, at: usize) -> bool {
         let parent = self.names.parent(at);
         is_state(parent.and_then(|parent| self.names.metaclass(parent)))
     }
@@ -38,7 +38,7 @@ impl<'d> Writer<'d> {
     }
 
     /// How a statement names a box: `start` and `done` of its own owner as they are.
-    fn step_in(&self, owner: Owner, target: usize) -> String {
+    pub(super) fn step_in(&self, owner: Owner, target: usize) -> String {
         let is_own = self.names.parent(target) == owner;
         match self.names.metaclass(target) {
             Some("StartNode") if is_own => "start".into(),
@@ -66,24 +66,43 @@ impl<'d> Writer<'d> {
         }
     }
 
-    /// `statementText`: a succession or a transition as a statement in its owner.
+    /// A succession or a transition as a fresh text writes it.
     pub(super) fn succession(&self, line: &Line) -> String {
         let owner = self.names.parent(line.from);
         let [from, to] = [line.from, line.to].map(|end| self.step_in(owner, end));
+        self.succession_as(line, None, Some(&from), &to)
+    }
+
+    /// `statementText`: a succession or a transition as a statement in its owner, between ends of these names: with
+    /// its name where it had one; one that follows its source without naming it (`then b;`) has no `from`. An else
+    /// names none either, but in a state's body, where it is a transition.
+    pub(super) fn succession_as(
+        &self,
+        line: &Line,
+        name: Option<&str>,
+        from: Option<&str>,
+        to: &str,
+    ) -> String {
+        let named = name.map_or(String::new(), |name| format!("{name} "));
+        if is_else(line) && !self.is_state_else(line) {
+            return format!("else {to};");
+        }
+        let first = from.unwrap_or_default();
         if is_else(line) {
-            if !self.is_state_else(line) {
-                return format!("else {to};");
-            }
             let guard = after("if", self.else_guard(line).as_deref());
-            return format!("transition first {from}{guard} then {to};");
+            return format!("transition {named}first {first}{guard} then {to};");
         }
         let guard = after("if", line.text("guard"));
-        if line.metaclass() != Some("Transition") {
-            return format!("first {from}{guard} then {to};");
+        if line.metaclass() == Some("Transition") {
+            let trigger = after("accept", line.text("trigger"));
+            let effect = after("do", line.text("effect"));
+            return format!("transition {named}first {first}{trigger}{guard}{effect} then {to};");
         }
-        let trigger = after("accept", line.text("trigger"));
-        let effect = after("do", line.text("effect"));
-        format!("transition first {from}{trigger}{guard}{effect} then {to};")
+        match (name, from) {
+            (Some(name), _) => format!("succession {name} first {first}{guard} then {to};"),
+            (None, Some(_)) => format!("first {first}{guard} then {to};"),
+            (None, None) => format!("{guard} then {to};").trim_start().to_string(),
+        }
     }
 
     /// A box as a member of a body or of the text, but a done; then the else successions from it.
@@ -118,20 +137,14 @@ impl<'d> Writer<'d> {
 
     /// `behaviourMembers`: a box's parameters, a state's actions, its boxes, a state's start with its successions
     /// after it, and the statements of the lines that start in it.
-    pub(super) fn behaviour(&self, at: usize, inside: &mut [Lines], members: &mut Vec<Lines>) {
+    pub(super) fn behaviour(
+        &self,
+        at: usize,
+        inside: Option<&mut [Lines]>,
+        members: &mut Vec<Lines>,
+    ) {
         let sysml = self.names.sysml(at);
-        for parameter in list(sysml, "parameters") {
-            let row = Described::row("ItemUsage", parameter);
-            let direction = row.direction.or(Some("in"));
-            members.push(
-                Described {
-                    direction,
-                    is_conjugated: false,
-                    ..row
-                }
-                .written(),
-            );
-        }
+        members.extend(list(sysml, "parameters").iter().map(parameter));
         // A state whose entry action says more than `entry;` starts there: its start is no `entry;` of its own.
         let children = &self.names.tree.children[at];
         let mut starts = children
@@ -145,9 +158,13 @@ impl<'d> Writer<'d> {
             };
             members.push(member(&format!("{which} {action};")));
             if which == "entry" {
+                let start = start.filter(|_| inside.is_some());
                 members.extend(start.into_iter().flat_map(|start| self.initial(start)));
             }
         }
+        let Some(inside) = inside else {
+            return;
+        };
         for &child in children {
             if Some(child) != start {
                 self.member_of_text(child, Some(at), inside, members);
@@ -220,6 +237,17 @@ impl<'d> Writer<'d> {
         };
         again(described.with_body(header))
     }
+}
+
+/// `parameterDescription`: `in item fuel : Fuel;`.
+pub(super) fn parameter(row: &serde_json::Value) -> Lines {
+    let row = Described::row("ItemUsage", row);
+    Described {
+        direction: row.direction.or(Some("in")),
+        is_conjugated: false,
+        ..row
+    }
+    .written()
 }
 
 /// A part that says something: an empty one is left out.

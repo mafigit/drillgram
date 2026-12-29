@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::words::{list, qualified, text};
 use crate::scene::frames::sysml_keyword;
+use crate::sysml_data::{is_action, is_state};
 use crate::sysml_layout::{Diagram, Tree, origin_of};
 use crate::sysml_text::reading::quoted;
 
@@ -109,6 +110,24 @@ fn is_keyword_named(name: &str, sysml: Option<&Value>) -> bool {
             | "DecisionNode"
             | "MergeNode"
     ) && sysml_keyword(metaclass) == Some(name)
+}
+
+/// `nameFor`: a name for a box of no name of its own: its keyword's first word and a number, `accept1`, that is not
+/// taken.
+pub(super) fn name_for(metaclass: Option<&str>, is_taken: impl Fn(&str) -> bool) -> String {
+    let is_behaviour = |m: &&str| {
+        is_action(Some(m))
+            || is_state(Some(m))
+            || matches!(
+                *m,
+                "StartNode" | "DoneNode" | "ForkNode" | "JoinNode" | "DecisionNode" | "MergeNode"
+            )
+    };
+    let keyword = metaclass.filter(is_behaviour).and_then(sysml_keyword);
+    let base = keyword.and_then(|keyword| keyword.split(' ').next());
+    let base = base.unwrap_or("action");
+    let mut numbered = (1..).map(|number| format!("{base}{number}"));
+    numbered.find(|name| !is_taken(name)).unwrap_or_default()
 }
 
 impl<'d> Names<'d> {
@@ -447,18 +466,16 @@ impl<'d> Names<'d> {
         format!("$::{}", qualified(&path))
     }
 
-    /// `giveName`: a name of its own for a box, `accept1`, that nothing finds yet from where it stands.
-    fn give_name(&mut self, at: usize) {
-        let keyword = self
-            .metaclass(at)
-            .and_then(sysml_keyword)
-            .unwrap_or("action");
-        let base = keyword.split(' ').next().unwrap_or(keyword);
-        let mut numbered = (1..).map(|number| format!("{base}{number}"));
-        let name = numbered.find(|name| !self.name_finds(self.parent(at), name, at));
-        self.names[at] = name.unwrap_or_default();
+    /// `giveName`: a name of its own for a box, `accept1`, that nothing finds yet from where it stands, nor is taken
+    /// otherwise.
+    pub fn give_name(&mut self, at: usize, is_taken: &dyn Fn(&str) -> bool) -> String {
+        let name = name_for(self.metaclass(at), |name| {
+            is_taken(name) || self.name_finds(self.parent(at), name, at)
+        });
+        self.names[at].clone_from(&name);
         // Who redefines it is called as it is.
         self.call();
+        name
     }
 
     /// `withBehaviourNames`: a name for each new box of behaviour named by its keyword alone where the text could
@@ -494,7 +511,7 @@ impl<'d> Names<'d> {
         };
         for &at in &self.tree.order {
             if named.contains(&at) && is_new(self, at) {
-                self.give_name(at);
+                self.give_name(at, &|_| false);
             }
         }
         // Until each is found by its name: one that gets a name may be found in place of another in turn.
@@ -511,7 +528,7 @@ impl<'d> Names<'d> {
                     .flatten()
                     .find(|one| is_new(self, *one));
                 if let Some(nameless) = nameless {
-                    self.give_name(nameless);
+                    self.give_name(nameless, &|_| false);
                     given = true;
                 }
             }

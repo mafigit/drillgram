@@ -6359,7 +6359,7 @@ imports one with `import_diagram`, format `drawio`, and is answered with the sam
 
 ## J183 Icons of your own
 
-Test: `apps/web/e2e/j183-icons-of-your-own.spec.ts`; also in `browser-only`
+Test: `apps/web/e2e/j183-icons-of-your-own.spec.ts`; also in `browser-only`; iPad and iPhone: `apps/apple/DrillgramUITests/IconJourney.swift`
 
 1. Open the app and add the software systems "Billing" and "Shipping". Open the icons of
    "Billing" and press "Import icons…".

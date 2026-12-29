@@ -46,6 +46,74 @@ import XCTest
     XCTAssertTrue(attached.wait(for: \.isSelected, toEqual: false, timeout: Journey.patience), "pressed again it goes")
   }
 
+  /// J183: "Import icons…" in the picker reads SVG files (given by their paths as the picker would,
+  /// `DRILLGRAM_ICON_FILES`) and says in the core's words what came and what was left out; the set
+  /// named, its prefix made of the name until typed, "Import" brings it into the workspace as one
+  /// change, the picker on its tab; one of its icons goes on the card; "Remove from the workspace"
+  /// takes the set out again, one change.
+  func testIconsOfOnesOwnComeInFromFilesAndGoAgain() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let files = [
+      ("billing.svg", ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><script>alert(1)</script><rect width="24" height="24" fill="#2a6" onclick="alert(2)"/></svg>"##),
+      ("Shipping.svg", ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#36c"/></svg>"##),
+      ("readme.svg", "not an svg"),
+    ]
+    var paths: [String] = []
+    for (name, text) in files {
+      let file = folder.appendingPathComponent(name)
+      try Data(text.utf8).write(to: file)
+      paths.append(file.path)
+    }
+    app.launchEnvironment["DRILLGRAM_ICON_FILES"] = paths.joined(separator: "\n")
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    card("Customer").tap()
+    app.buttons["Icons"].tap()
+    let importing = app.buttons["Import icons…"]
+    XCTAssertTrue(importing.waitForExistence(timeout: Journey.patience), "in the picker")
+    importing.tap()
+    XCTAssertTrue(app.navigationBars["Import icons"].waitForExistence(timeout: Journey.patience), "the core's title")
+    XCTAssertTrue(app.staticTexts["2 icons are ready: billing, shipping."].waitForExistence(timeout: Journey.patience), "what came of the files")
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "readme.svg")).firstMatch.exists, "the file left out, with why")
+    let name = app.textFields["Name of the set"]
+    name.tap()
+    XCTAssertTrue(name.waitForKeys())
+    name.typeText("Acme symbols")
+    let prefix = app.textFields["Prefix"]
+    XCTAssertTrue(prefix.waitForValue(["acme-symbols"]), "made of the name until typed")
+    // A prefix of one's own, as the web's journey types it: the cursor at its end, the made one deleted.
+    prefix.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+    XCTAssertTrue(prefix.waitForKeys())
+    prefix.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "acme-symbols".count) + "acme")
+    XCTAssertTrue(prefix.waitForValue(["acme"]), "typed")
+    app.buttons["Licence"].tap()
+    let own = app.buttons["Own work"]
+    XCTAssertTrue(own.waitForExistence(timeout: Journey.patience), "the core's licences")
+    own.tap()
+    // Its hint ("Where known") stands in the field, its name is said.
+    let author = app.textFields["Author"]
+    XCTAssertTrue(author.waitForExistence(timeout: Journey.patience), "the author's field")
+    author.tap()
+    XCTAssertTrue(author.waitForKeys())
+    author.typeText("Acme Ltd")
+    keep("import form")
+    let bring = app.buttons["Import"]
+    XCTAssertTrue(bring.wait(for: \.isEnabled, toEqual: true, timeout: Journey.patience), "the set can come in")
+    bring.tap()
+    XCTAssertTrue(app.staticTexts["change"].waitForLabel("Brought 2 icons of the set \"Acme symbols\" into the workspace"))
+    let billing = app.buttons["acme:billing"]
+    XCTAssertTrue(billing.waitForExistence(timeout: Journey.patience), "the picker on the set's tab")
+    XCTAssertTrue(app.buttons["acme:shipping"].exists)
+    billing.tap()
+    XCTAssertTrue(billing.wait(for: \.isSelected, toEqual: true, timeout: Journey.patience), "on the card")
+    app.buttons["Remove from the workspace"].tap()
+    XCTAssertTrue(app.staticTexts["change"].waitForLabel("Removed the icon set \"Acme symbols\" from the workspace"))
+    XCTAssertTrue(billing.waitForNonExistence(timeout: Journey.patience), "the set gone")
+  }
+
   func testACardsIconIsDrawnInItsOwnColours() throws {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
     try Data(#"{"format":"drillgram-workspace","version":1,"name":"Icons","entries":[{"id":"e1","type":"change","at":"2026-12-21T10:00:00.000Z","event":{"type":"exampleLoaded","edition":2}},{"id":"e2","type":"change","at":"2026-12-21T10:01:00.000Z","event":{"type":"objectIconsSet","object":"Customer","icons":["aws-amazon-api-gateway"]}}]}"#.utf8).write(to: file)

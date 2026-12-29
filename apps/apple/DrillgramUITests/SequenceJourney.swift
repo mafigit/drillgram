@@ -150,7 +150,8 @@ import XCTest
     if add.exists, add.isHittable {
       add.tap()
     } else {
-      app.buttons["TopOverflowBarButtonItem"].tap()
+      // "OverflowBarButtonItem" on iOS 26, "TopOverflowBarButtonItem" on 27.
+      app.buttons.matching(NSPredicate(format: "identifier IN %@", ["TopOverflowBarButtonItem", "OverflowBarButtonItem"])).firstMatch.tap()
       let item = app.collectionViews.buttons.matching(NSPredicate(format: "identifier == 'Add' OR label == 'Add'")).firstMatch
       XCTAssertTrue(item.waitForExistence(timeout: Journey.patience), "+ in the overflow menu")
       item.tap()

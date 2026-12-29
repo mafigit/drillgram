@@ -69,7 +69,8 @@ import XCTest
     XCTAssertTrue(app.buttons["decision: ADR-001"].exists)
     // "Export as Markdown" in the panel's bar, under its overflow where the bar has no room.
     let export = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "Export as Markdown", "Export as Markdown")).firstMatch
-    if !(export.exists && export.isHittable) { app.navigationBars["Decisions"].buttons["TopOverflowBarButtonItem"].tap() }
+    // The bar's overflow is "OverflowBarButtonItem" on iOS 26, "TopOverflowBarButtonItem" on 27.
+    if !(export.exists && export.isHittable) { app.navigationBars["Decisions"].buttons.matching(NSPredicate(format: "identifier IN %@", ["TopOverflowBarButtonItem", "OverflowBarButtonItem"])).firstMatch.tap() }
     XCTAssertTrue(export.waitForExistence(timeout: Journey.patience), "Export as Markdown")
     export.tap()
     XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: Journey.patience), "the share sheet comes up")

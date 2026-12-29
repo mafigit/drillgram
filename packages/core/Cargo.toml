@@ -51,7 +51,7 @@ unicode-segmentation = { version = "1", optional = true }
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 unicode-normalization = { version = "0.1", default-features = false, optional = true }
 # Whether a character is a letter or a sign, for Markdown (rustybuzz brings it along).
-unicode-properties = { version = "0.1", default-features = false, features = ["general-category"], optional = true }
+unicode-properties = { version = "0.1", default-features = false, features = ["emoji", "general-category"], optional = true }
 # The layout engine (MPL-2.0, a git submodule): called, never copied (docs/agents/layout-engine.md).
 # Without its feature `wasm-exports`, whose functions are named as the core's own.
 tidy-layout = { path = "../layout", default-features = false, optional = true }

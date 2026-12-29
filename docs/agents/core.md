@@ -818,6 +818,8 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   that it always ends (`textRounds.spec.ts`). It gave up after six until 2026-12-29, on 17 of 60 long
   descriptions in Khmer, Lao or Burmese; most texts take two or three. What else a tool wants of its client
   is asked four times at most. The core keeps each width per role and run (thread-local, 100,000 at most).
+  A session opened with `guess` asks for none: its tools guess what they lack (`guess.rs`), but for an SVG.
+  That is for the server alone, which has no client ([server.md](server.md), J201).
 - **Lines** (`wrap.rs`): `wrap` and `truncate` as scene/text.ts makes them, between grapheme
   clusters, never inside one: text.ts cut between UTF-16 units until slice 6b, which changed it
   to clusters (`Intl.Segmenter`) so that the two agree (a pair of surrogates was cut in half, a

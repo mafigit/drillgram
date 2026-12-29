@@ -142,6 +142,11 @@ names). Everything else is a tab's agent (J7), as before.
   label on the agent's line is not undone with it.
 - **What needs a browser is refused before it begins** (`NeedsATab`): the icon libraries, gathering from other workspaces, the courses. So is what a tool
   asks a client for on the way (`Answer.Needs`: an icon of the app in `add_box`).
+- **Signs the core has no font for** (→, ✓, Greek, Japanese, emoji) have no width here, where no browser measures: the server
+  opens its session with `guess`, and the core guesses them, a share of the font's size for each kind of sign
+  (`packages/core/src/text/guess.rs` has the table and where it comes from). A card may be one step (20 px; in Burmese two) too tall or too short for its text until it is resized or its
+  description is changed. Arranging in the app places the cards anew, but does not fit them to their text. `guessedWidths.spec.ts` in packages/core
+  holds both to what Chromium measures. An SVG is refused where it has such signs, in words that name Mermaid and D2: nobody lays its lines out again.
 - **No call knows of another.** `open_workspace` finds a workspace by its name, its id or a pasted link, and answers `diagram`
   (`/w/<id>/view/<view>`), which every other tool is given. Several that fit are named and asked back, never guessed.
 - **A tool offered here** is every one of `tools.json` that is not in `NeedsATab` (`server_tools.go`): a new one is offered by itself. `diagram`

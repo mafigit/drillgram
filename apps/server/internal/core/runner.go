@@ -222,7 +222,7 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 		Odd      string `json:"odd"`
 		Error    string `json:"error"`
 	}
-	if err := i.ask("session_open", map[string]any{"entries": entries, "notes": true}, &opened); err != nil {
+	if err := i.ask("session_open", map[string]any{"entries": entries, "notes": true, "guess": true}, &opened); err != nil {
 		return Answer{}, err
 	}
 	if opened.Handle == nil {
@@ -342,7 +342,8 @@ func (i instance) tool(session int, name string, args json.RawMessage, at time.T
 	case said.Unported != nil:
 		return Answer{Refused: *said.Unported, Needs: true}, nil
 	case said.Needs != nil:
-		return Answer{Refused: "a text to be measured in fonts the core does not have", Needs: true}, nil
+		// Only an SVG: whatever else lacks a width guesses it (packages/core/src/text/guess.rs).
+		return Answer{Refused: "it has no font for some of the signs in this diagram, so an SVG of it would have its lines in the wrong places. Export it as Mermaid or D2 instead, which need none", Needs: true}, nil
 	case len(said.Wants) > 0:
 		return Answer{Refused: "it needs " + wanted(said.Wants[0].Want), Needs: true}, nil
 	case said.Answer != nil:

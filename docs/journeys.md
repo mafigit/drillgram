@@ -6985,12 +6985,14 @@ workspaces. What each tool answers, who may read what and what a call is held to
 6. Draw "Online Shop" and open it. Make the token "Reader", and "Laptop", which may "Read and change". Open the history. Through MCP, have "Reader" add the
    software system "Payments" to the Overview, then "Laptop".
 7. Go up to the Overview. Add the person "Customer" while "Laptop" adds "Mailer".
-8. Have "Laptop" add "Ledger", and undo. Add the person "Clerk", and have "Laptop" undo. Have it add "Archive" and undo. Reload.
+8. Have "Laptop" add "Ledger", and undo. Add the person "Clerk", and have "Laptop" undo. Have it add "Archive" and undo. Have it
+   add "Bank" with the description "Orders → bank, ≤ 3 days ✓ 🚀 注文を受け付けて発送します。", read the diagram, and undo. Reload.
 
 Expected: 1. The cursor is in the name, and 90 days are filled in. The URL and the masked token are there to copy; the
 list has "Laptop", never used. 2. It is asked back which of the two is meant. 3. It reads "Checkout API", in the view the address
 names. 4. The list says when the token was last used, and the token itself is not shown again. Revoking asks once more; then the
 client is refused. 5. Nothing is wider than the dialog, and "Revoke" is in sight. The new token stays in the open dialog.
 6. "Only read" is chosen until one asks for more, and the list says which token does what. "Reader" is refused in words. "Payments" is in the history as "Agent: Added …", by
-the person, whose view stays where it is. 7. "Payments" is there, and so are both new ones. 8. "Ledger" goes. "Clerk" is not the agent's: it is refused and "Clerk" stays; "Archive" goes. After
+the person, whose view stays where it is. 7. "Payments" is there, and so are both new ones. 8. "Ledger" goes. "Clerk" is not the agent's: it is refused and "Clerk" stays; "Archive" goes. "Bank" shows its description,
+and the agent reads it as it wrote it; it goes too. After
 the reload all of it is as it was.

@@ -73,9 +73,13 @@ pub(super) fn lacks_none() {
     LACKING.set(false);
 }
 
+/// About how wide a run is in a role that nobody measures (`guess::about`).
+pub(crate) type Guess = fn(Role, &str) -> f64;
+
 /// Measures with the embedded fonts and the client's widths, and notes the runs it lacks.
 pub struct Measure<'c> {
     client: &'c ClientWidths,
+    guess: Cell<Option<Guess>>,
     needs: RefCell<IndexSet<(Role, String)>>,
 }
 
@@ -83,8 +87,15 @@ impl<'c> Measure<'c> {
     pub fn new(client: &'c ClientWidths) -> Self {
         Measure {
             client,
+            guess: Cell::new(None),
             needs: RefCell::new(IndexSet::new()),
         }
+    }
+
+    /// From here on a run the client has not measured is as wide as `guess` says: it is no run that is
+    /// lacking, and its width is not kept with the client's.
+    pub(crate) fn guesses(&self, guess: Guess) {
+        self.guess.set(Some(guess));
     }
 
     /// The edition of the client's widths (`ClientWidths::edition`).
@@ -93,7 +104,8 @@ impl<'c> Measure<'c> {
     }
 
     /// A text's width in a role, in pixels. A run the client has not measured yet is noted, and counts
-    /// as wide as its clusters; infinite where it has not measured those either.
+    /// as wide as its clusters; infinite where it has not measured those either. Unless widths are
+    /// guessed (`guesses`).
     pub fn width(&self, role: Role, text: &str) -> f64 {
         let font = role.font();
         let fonts = fonts();
@@ -107,9 +119,10 @@ impl<'c> Measure<'c> {
                     width +=
                         shaped(faces[face].at(font.weight), run) as f64 * font.size / fonts.upem
                 }
-                Source::Client => match self.client.get(role, run) {
-                    Some(measured) => width += measured,
-                    None => {
+                Source::Client => match (self.client.get(role, run), self.guess.get()) {
+                    (Some(measured), _) => width += measured,
+                    (None, Some(guess)) => width += guess(role, run),
+                    (None, None) => {
                         let about = self.lacks(role, run);
                         lacking |= about.is_none();
                         width += about.unwrap_or(0.0);

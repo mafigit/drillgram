@@ -9,6 +9,7 @@ mod breaks;
 pub mod card;
 mod flow;
 pub mod fonts;
+pub(crate) mod guess;
 pub mod itemise;
 pub mod measure;
 pub(crate) mod name;

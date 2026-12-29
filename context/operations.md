@@ -417,8 +417,10 @@ With the server (not the Cloudflare build) an agent can work in your workspaces 
 The agent sees every workspace you can open. One that may change edits those you can edit: its changes are in the history as yours, by an
 agent, show at once wherever the workspace is open, and are undone like any other. It can undo its own changes, and nobody else's.
 For most questions a token that only reads is enough. **Revoke** ends a token at once. A new password of
-your own does not end your tokens; one that an admin sets you does. What it cannot do by itself (a PNG, a text in letters the server has no
-font for, an icon from a library, gathering from other workspaces, a course, a very large workspace or arranging a very large diagram), it says, and a shared tab can.
+your own does not end your tokens; one that an admin sets you does. What it cannot do by itself (a PNG, an SVG with signs the server has no
+font for, such as → or 注, an icon from a library, gathering from other workspaces, a course, a very large workspace or arranging a very large diagram), it says, and a shared tab can.
+A card it writes with such signs may be one step (20 px; in Burmese two) too tall or too short for its text until it is resized or its description is changed.
+Arranging in the app places the cards anew, but does not fit them to their text.
 
 A proxy that signs people in must let `/mcp` through to the server with its `Authorization` header as it came.
 

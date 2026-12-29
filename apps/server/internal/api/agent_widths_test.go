@@ -107,7 +107,7 @@ func TestAPictureWithSignsNoFontOfTheCoreDrawsIsRefusedInWords(t *testing.T) {
 	ada := s.user("ada@example.org")
 	a := agentOf{t, s.listen(), makeChangingToken(ada, "Laptop").Token}
 	at := "/w/" + shop(ada)
-	if said, failed := a.call("export_diagram", obj{"diagram": at, "format": "svg"}); failed || !strings.Contains(said, "<svg") {
+	if said, failed := a.call("export_diagram", obj{"diagram": at, "format": "svg"}); failed || !strings.Contains(said, "svg xmlns") {
 		t.Fatalf("a picture of plain letters: %s", said)
 	}
 	a.does("add_box", obj{"diagram": at, "name": "Pays → bank", "kind": "container"}, &struct{}{})

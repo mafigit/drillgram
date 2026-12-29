@@ -243,6 +243,8 @@ pub struct Session {
     pub locked: bool,
     /// Its changes are a person's (`session_set`'s `person`), not logged as an agent's.
     pub person: bool,
+    /// Nobody measures for it: its tools guess the widths they lack (`text/guess.rs`).
+    guesses: bool,
     /// What the workspace is called, which only the client knows: its exports say it.
     #[cfg(feature = "full")]
     pub name: Option<String>,
@@ -310,6 +312,7 @@ impl Session {
             notes_hidden: false,
             locked: false,
             person: false,
+            guesses: false,
             #[cfg(feature = "full")]
             name: None,
             platform: Platform::default(),
@@ -724,6 +727,10 @@ struct Opening {
     /// Keep the entries of the log its changes make, for `session_noted`.
     #[serde(default)]
     notes: bool,
+    /// Guess the widths its tools lack instead of asking for them: for the server alone, which has no
+    /// client to measure (J201).
+    #[serde(default)]
+    guess: bool,
 }
 
 /// `{base?}`, `{history: {base, log, cursor, comments}, notes?}`, `{entries, notes?}` or `{log}` →
@@ -733,7 +740,7 @@ struct Opening {
 /// keeps the entries of the log that what is done on it makes (`session_noted`), for a client
 /// that writes them where the history came from, a workspace's file. One of an open log shows what
 /// the log does, whenever it is asked; what is done on it is noted, and is there for good once the
-/// client gave it to the log.
+/// client gave it to the log. `guess`, beside any of them: its tools ask for no widths.
 pub fn open_json(input: &str) -> String {
     let opening: Opening = match from_text(input) {
         Ok(opening) => opening,
@@ -765,6 +772,7 @@ pub fn open_json(input: &str) -> String {
     }
     let mut session = Session::new(history);
     session.log = opening.log.map(|log| (log, None));
+    session.guesses = opening.guess;
     if !session.catch_up() {
         return error("no log to open a session on");
     }
@@ -1076,6 +1084,10 @@ pub fn tool_json(input: &str) -> String {
         session.told = None;
         session.before = Some(Box::new(lesson::Before::of(session)));
         let ran = crate::text::ask::measured(&asked.widths, asked.forget, |measure| {
+            // Not in a picture (SVG): it is finished, and no browser lays its lines out again.
+            if session.guesses && asked.name != "export_diagram" {
+                measure.guesses(crate::text::guess::about);
+            }
             run_tool(
                 session,
                 &asked.name,

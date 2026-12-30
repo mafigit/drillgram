@@ -10,8 +10,8 @@
 import { writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CARD, ROOT_VIEW_ID, applyEvent, emptyWorkspace, partStart, startHistory, stepAt, walkCourse } from '@drillgram/model'
-import type { History, Nav, Quiz, QuizAnswer, Size, StepPlace, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { CARD, ROOT_VIEW_ID, applyEvent, checkpointEvent, emptyWorkspace, partStart, startHistory, stepAt, walkCourse } from '@drillgram/model'
+import type { History, Nav, Quiz, QuizAnswer, Size, StepPlace, Tutorial, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { runAgentTool } from '../../../../apps/web/src/lib/agentEditor'
 import type { AgentEditor } from '../../../../apps/web/src/lib/agentEditor'
 import { parseAgentTool } from '../../../../apps/web/src/lib/agentTools'
@@ -19,7 +19,10 @@ import { memoryStore } from '../../../../apps/web/src/session/memoryStore'
 import { sessionEditor } from '../../../../apps/web/src/session/editor'
 import { LABEL_FONT, labelBox } from '../../../../apps/web/src/components/canvas/labelSize'
 import { keyList } from '../../../../apps/web/src/export/key'
-import { useLesson } from '../../../../apps/web/src/composables/useLesson'
+import { LESSON_CLOSED, useLesson } from '../../../../apps/web/src/composables/useLesson'
+import { lessonPart } from '../../../../apps/web/src/lib/lessonArriving'
+import { agentActive } from '../../../../apps/web/src/lib/agentSharing'
+import { cardToReveal } from '../../../../apps/web/src/session/boxes'
 import type { Lesson } from '../../../../apps/web/src/composables/useLesson'
 import type { Bookmark } from '../../../../apps/web/src/tutorials/bookmark'
 import { COURSES } from '../../../../apps/web/src/tutorials/catalogue'
@@ -29,14 +32,14 @@ import { loadLayoutEngine } from '../../../layout/js/index'
 import { courseFile } from '../courses'
 import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
-import type { Core, TextRole, TutorialsTold } from '../index'
+import type { Core, LessonPressAsk, LessonPressed, TextRole, TutorialsTold } from '../index'
 import { clientCounting, coreMeasured, referenceMeasure } from './coreMeasure'
 import { pick, seeded } from './courseEdits'
 import type { Random } from './courseEdits'
 import { drawnFor } from './byName'
 import { courseShown } from '../../../../apps/web/src/session/courseCards'
 import { lessonShown } from '../../../../apps/web/src/session/lessonShown'
-import type { LessonOpen, LessonShown } from '../../../../apps/web/src/session/lessonShown'
+import type { LessonOpen, LessonPress, LessonShown } from '../../../../apps/web/src/session/lessonShown'
 import { quizAnswer, quizDraft, quizPressed } from '../../../../apps/web/src/session/quizShown'
 import type { QuizDraft, QuizPress } from '../../../../apps/web/src/session/quizShown'
 import { bookmarkOf } from '../../../../apps/web/src/tutorials/bookmark'
@@ -48,7 +51,15 @@ vi.hoisted(() => {
 })
 // The user's list of workspaces needs a page and a server: here it is empty but while a lesson is shown (`lessonsShown`).
 const others = vi.hoisted(() => ({ value: [] as { id: string; name: string; role: string }[] }))
-vi.mock('../../../../apps/web/src/composables/useWorkspaces', () => ({ useWorkspaces: () => ({ workspaces: others }), withLog: async () => { throw new Error('no other workspace is made here') } }))
+/** Makes a workspace of a log, where a play is one through several. */
+const making = vi.hoisted(() => ({ make: undefined as ((name: string, log: unknown[]) => { id: string }) | undefined }))
+vi.mock('../../../../apps/web/src/composables/useWorkspaces', () => ({
+  useWorkspaces: () => ({ workspaces: others }),
+  withLog: async (name: string, log: unknown[]) => {
+    if (!making.make) throw new Error('no other workspace is made here')
+    return making.make(name, log)
+  },
+}))
 
 /** The clock of every change, in both. */
 const AT = '2026-12-21T12:00:00.000Z'
@@ -68,10 +79,14 @@ beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
   measured = coreMeasured(core)
   file = await courseFile()
+  // The lesson's part of the app and the courses are there by the time one is opened.
+  await Promise.all([lessonPart(), ...COURSES.map((one) => one.load?.())])
   vi.stubGlobal('window', { localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) } })
   // The lesson watches where the learner is to check by itself, which `worked` never tells it.
   const warn = console.warn
   vi.spyOn(console, 'warn').mockImplementation((...said: unknown[]) => (String(said[0]).includes('Invalid watch source') ? undefined : warn(...said)))
+  // "Do it for me" lets its press be seen first.
+  vi.stubGlobal('requestAnimationFrame', (then: () => void) => setImmediate(then))
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(AT) })
 })
 afterAll(() => {
@@ -106,6 +121,11 @@ class Reference {
   editor!: AgentEditor
   lesson!: Lesson
   fits = 0
+  /** The open workspace's id, and what the lesson asked of the editor since it was asked last. */
+  workspace = HERE
+  went: string[] = []
+  revealed?: string
+  begun = false
 
   constructor(start: Workspace | History) {
     const store = memoryStore(start, () => AT)
@@ -134,15 +154,16 @@ class Reference {
     const keyEntries = () => keyList(editor.diagramKey()).map(({ id, words }) => ({ id, words }))
     this.lesson = useLesson({
       store: this.store,
-      workspace: HERE,
-      router: { push: async () => {} },
+      workspace: this.workspace,
+      router: { push: async (to: string) => void this.went.push(to) },
       nav: worked(nav),
       keyEntries: worked(keyEntries),
       go: (to: Partial<Nav>) => this.go(to),
-      closePanel: () => (this.panel = undefined),
+      closePanel: () => ((this.panel = undefined), (this.begun = true)),
       fit: () => void this.fits++,
+      reveal: (made: string[]) => (this.revealed = cardToReveal(made, editor.view())),
     } as unknown as Parameters<typeof useLesson>[0])
-    this.editor = Object.assign(editor, { tutorials: { lesson: this.lesson, workspace: HERE } })
+    this.editor = Object.assign(editor, { tutorials: { lesson: this.lesson, workspace: this.workspace } })
   }
 
   /** `lessonGo` of DiagramEditor.vue: the router opens a view after a while, a panel opens at once after it. */
@@ -178,6 +199,10 @@ class Client {
   preview = 'none'
   /** Told to show the diagram whole, since the two were compared last. */
   fit = false
+  workspace = HERE
+  /** What is open in the panel, and the draft of the quiz, as the core gave them. */
+  open: LessonOpen = {}
+  quiz?: QuizDraft
 
   constructor(start: Workspace | History) {
     this.handle = this.opened(start)
@@ -198,7 +223,7 @@ class Client {
 
   async call(name: string, args: unknown): Promise<Said> {
     const answer = await core.sessions.toolLater(this.handle, name, args, { at: AT, day: AT.slice(0, 10) }, clientCounting(measured).measure, {
-      tutorials: () => ({ workspace: HERE, bookmarks: plain(this.bookmarks), ...(this.panel !== undefined && { panel: this.panel }), ...(this.preview !== 'none' && { preview: this.preview }) }),
+      tutorials: () => this.tutorials(),
       courses: () => {
         fileAsked++
         return file
@@ -207,6 +232,22 @@ class Client {
     if ('unported' in answer) return answer
     const { tutorials, ...said } = answer
     if (tutorials) this.show(tutorials)
+    return said
+  }
+
+  tutorials = () => ({ workspace: this.workspace, bookmarks: plain(this.bookmarks), ...(this.panel !== undefined && { panel: this.panel }), ...(this.preview !== 'none' && { preview: this.preview }) })
+
+  /** A press in the lesson, its answer kept and shown. */
+  press(press: LessonPressAsk['press'], more: { made?: string; workspaces?: typeof others.value } = {}): LessonPressed | null {
+    const ask = { tutorials: this.tutorials(), workspaces: plain(others.value), open: this.open, ...(this.quiz && { quiz: this.quiz }), press, at: AT, paired: agentActive.value, ...more }
+    let said = core.sessions.lessonPressed(this.handle, ask, clientCounting(measured).measure)
+    if (said && 'wants' in said) said = core.sessions.lessonPressed(this.handle, { ...ask, courses: file }, clientCounting(measured).measure)
+    if (said === null) return null
+    if (!('open' in said)) throw new Error(`${JSON.stringify(press)}: ${JSON.stringify(said)}`)
+    this.show(said)
+    this.open = said.open
+    this.quiz = said.quiz as QuizDraft | undefined
+    if (said.goes && 'opens' in said.goes) this.show({ bookmark: said.goes.bookmark })
     return said
   }
 
@@ -318,6 +359,7 @@ class Both {
     const { lesson, store } = reference
     const course = lesson.tutorial.value
     if (!course || !lesson.bookmark.value?.open) return
+    const there = others.value
     for (let round = 0; round < rounds; round++) {
       const random = drawnFor(`lesson shown ${shownCount.panels}`)
       const chance = (of: number) => random() < of
@@ -359,7 +401,7 @@ class Both {
         core.sessions.lesson(
           client.handle,
           {
-            tutorials: { workspace: HERE, bookmarks: plain(client.bookmarks), ...(client.panel !== undefined && { panel: client.panel }), ...(client.preview !== 'none' && { preview: client.preview }) },
+            tutorials: client.tutorials(),
             workspaces: others.value,
             open,
             touch,
@@ -399,7 +441,7 @@ class Both {
       }
       if (JSON.stringify(core.sessions.state(client.handle)) !== before) throw new Error('the lesson shown changed the session')
     }
-    others.value = []
+    others.value = there
   }
 
   /** The lesson's own check, 150 ms after a change; a client that has none asks for it with a call. */
@@ -909,6 +951,354 @@ describe('the lesson as its panel shows it (J118, J119, J159, J166)', () => {
   })
 })
 
+/** What a walk pressed, by name, and what the presses led to. */
+const walked = { presses: {} as Record<string, number>, led: {} as Record<string, number>, walks: 0 }
+
+/** A learner at the panel of the lesson, both the web's and the core's, through the workspaces a course is done in. */
+class Walk {
+  readonly both = new Both()
+  /** The workspaces there are, each with its history as it was left. */
+  readonly kept = new Map<string, History>()
+  /** The answer in the web's quiz as the learner has it (LessonQuiz.vue). */
+  private draft?: QuizDraft
+  private made = 0
+  constructor() {
+    making.make = (name, log) => {
+      const id = `made-${++this.made}`
+      const [{ event }] = log as [{ event: WorkspaceEvent }]
+      this.kept.set(id, applied(event))
+      others.value = [...others.value, { id, name, role: 'owner' }]
+      return { id }
+    }
+    others.value = [{ id: HERE, name: 'Mine', role: 'owner' }]
+  }
+  close() {
+    this.both.close()
+    making.make = undefined
+    others.value = []
+    agentActive.value = false
+  }
+
+  /** The course opened in the open workspace, by the bookmark there is. */
+  async begin(course: string, start: History, more: Record<string, unknown> = {}) {
+    this.both.keep({ [course]: { ...bookmark(course), parts: { 0: HERE }, ...more } })
+    await this.enter(HERE, start)
+  }
+
+  /** A workspace opened in both, its lesson begun. */
+  private async enter(id: string, history: History) {
+    const { reference, client } = this.both
+    core.sessions.free(client.handle)
+    const store = memoryStore(history, () => AT)
+    Object.assign(reference, { workspace: id, view: ROOT_VIEW_ID, panel: undefined, preview: 'none', went: [], begun: false, revealed: undefined })
+    reference.store = { ...store, dispatchSaved: async (event, by) => { store.dispatch(event, by); await settled(); return true } }
+    Object.assign(client, { workspace: id, panel: undefined, preview: 'none', open: {}, quiz: undefined })
+    client.handle = client.opened(history)
+    reference.open()
+    // The course comes a while after its workspace.
+    for (let turn = 0; turn < 200 && !reference.lesson.tutorial.value; turn++) await settled()
+    this.draft = undefined
+    client.press('begin')
+    this.same(`${id} opened`)
+  }
+
+  /** What is open in the panel, the draft of the quiz and all else is the same in both. */
+  same(after: string) {
+    const { reference, client } = this.both
+    const { lesson } = reference
+    const open = Object.fromEntries(Object.entries(lesson.panelOpen.value).filter(([, value]) => value && (typeof value !== 'object' || Object.keys(value).length > 0) || value === 0)) as LessonOpen
+    if (open.hints === 0) delete open.hints
+    const difference = firstDifference(plain({ open: client.open, quiz: client.quiz ?? null }), plain({ open, quiz: this.draft ?? null }))
+    if (difference) throw new Error(`after ${after} the panel of the core and of the web differ: ${JSON.stringify(difference).slice(0, 800)}`)
+    this.both.same(after)
+  }
+
+  /** Something in the workspace changed: both lessons check it. */
+  async changed(name: string, args: unknown) {
+    const { both } = this
+    both.trace.push(`${name} ${JSON.stringify(args)}`)
+    const [theirs, ours] = [await both.reference.call(name, args), await both.client.call(name, args)]
+    expect(plain(ours)).toEqual(plain(theirs))
+    await this.checks()
+  }
+  async checks() {
+    const { reference, client } = this.both
+    reference.lesson.checkNow()
+    client.press('check')
+    this.same('a check')
+  }
+
+  /** The open quiz as it stands. */
+  get at(): QuizDraft {
+    const step = this.both.step
+    return this.draft ?? (step.kind === 'quiz' ? quizDraft(step.quiz, this.both.reference.lesson.answer.value) : {})
+  }
+
+  /** The quiz worked at, no answer yet. */
+  quiz(press: QuizPress) {
+    const { lesson } = this.both.reference
+    const { client } = this.both
+    const step = lesson.step.value!
+    if (step.kind !== 'quiz') throw new Error('no quiz')
+    const kept = lesson.answer.value
+    this.draft = quizPressed(step.quiz, this.draft ?? quizDraft(step.quiz, kept), press)
+    const said = core.sessions.quizPressed(client.handle, { course: lesson.tutorial.value!.id, step: step.id, press, ...(client.quiz && { quiz: client.quiz }), ...(kept && { answer: plain(kept) }) })
+    if (!('quiz' in said)) throw new Error(JSON.stringify(said))
+    client.quiz = said.quiz as QuizDraft
+  }
+
+  /** A press in both, and where it leads. */
+  async press(press: LessonPress | 'answer') {
+    const { reference, client, trace } = this.both
+    const { lesson } = reference
+    const words = JSON.stringify(press)
+    trace.push(`pressed ${words} at ${lesson.step.value?.id}`)
+    count(walked.presses, typeof press === 'string' ? press : `{${Object.keys(press)[0]}}`)
+    // A lesson has run its checks by the time somebody presses.
+    if (lesson.bookmark.value?.open) await this.checks()
+    const [step, workspaces] = [lesson.step.value, others.value]
+    Object.assign(reference, { went: [], begun: false, revealed: undefined })
+    if (press === 'answer') {
+      // `submit` of LessonQuiz.vue.
+      if (step?.kind !== 'quiz') throw new Error('no quiz')
+      this.draft ??= quizDraft(step.quiz, lesson.answer.value)
+      const answer = quizAnswer(step.quiz, this.draft)
+      if (answer) {
+        this.draft = { ...this.draft, checked: answer }
+        lesson.answerQuiz(answer)
+      }
+    } else await lesson.press(press)
+    await settled()
+    // The quiz is taken away with its step, the end of the course in its place, and the panel.
+    if (lesson.step.value !== step || lesson.ended.value || !lesson.bookmark.value?.open) this.draft = undefined
+    const [left, asked] = [client.workspace, { open: client.open, quiz: client.quiz }]
+    let said = client.press(press, { workspaces })
+    if (!said) throw new Error(`${words}: the core knows no lesson here`)
+    const goes = said.goes
+    if (goes && 'makes' in goes) {
+      const id = reference.went[0]?.slice('/w/'.length)
+      expect(others.value.find((one) => one.id === id), words).toMatchObject({ name: goes.makes.name })
+      expect(goes.makes.failed).toBe(`"${goes.makes.name}" could not be made.`)
+      const difference = firstDifference(plain(applied(goes.makes.event as WorkspaceEvent)), plain(this.kept.get(id!)))
+      if (difference) throw new Error(`${words}: another start of ${goes.makes.name}: ${JSON.stringify(difference).slice(0, 800)}`)
+      // Asked the same again, with the one that was made.
+      Object.assign(client, asked)
+      said = client.press(press, { made: id })!
+      count(walked.led, 'a new workspace')
+    }
+    const opens = said.goes && 'opens' in said.goes ? said.goes.opens : undefined
+    expect(opens && `/w/${opens}`, words).toBe(reference.went[0])
+    expect(said.reveal, `${words}: revealed`).toBe(reference.revealed)
+    expect(said.perspective, `${words}: a module begun`).toBe(reference.begun ? 'none' : undefined)
+    expect(said.lights, `${words}: lit`).toBe(lesson.spot.value !== undefined && (press === 'show' || (typeof press === 'object' && 'show' in press)) ? lesson.spot.value : undefined)
+    expect(said.closed).toEqual(press === 'close' ? LESSON_CLOSED : undefined)
+    for (const [what, is] of Object.entries({ 'a card revealed': said.reveal, 'a control lit': said.lights, 'a module begun': said.perspective, 'the diagram whole': said.fit, 'a view': said.view, 'a preview': said.preview, 'asked first': said.open.gate, 'asked before Back': said.open.back, 'the end': said.open.ended })) if (is) count(walked.led, what)
+    if (opens === undefined) return this.same(words)
+    // The course goes on in another workspace: it is opened, and the lesson begins there.
+    const difference = firstDifference(plain(client.bookmarks), plain(reference.bookmarks()))
+    if (difference) throw new Error(`${words}: the bookmark differs: ${JSON.stringify(difference).slice(0, 800)}`)
+    count(walked.led, 'another workspace')
+    this.kept.set(left, reference.store.history.value)
+    await this.enter(opens, this.kept.get(opens)!)
+  }
+}
+/** A workspace begun with one change, as `withLog` makes it. */
+const applied = (event: WorkspaceEvent): History => {
+  const store = memoryStore(emptyWorkspace(), () => AT)
+  store.dispatch(event)
+  return store.history.value
+}
+const walking = async (run: (walk: Walk) => Promise<void>) => {
+  // Before a lesson is opened of what the walk before kept.
+  kept.clear()
+  const walk = new Walk()
+  walked.walks++
+  try {
+    await run(walk)
+  } catch (error) {
+    throw new Error(`${(error as Error).message}\nafter:\n${walk.both.trace.slice(-14).join('\n')}`, { cause: error })
+  } finally {
+    walk.close()
+  }
+}
+const begun = (course: Tutorial, module = 0): History => applied(checkpointEvent(course, module)!)
+
+describe('a press in the lesson (J118, J119, J120, J159, J162, J163, J166, J167)', () => {
+  /** The quiz that is open answered, right or as far off as one card, item or box. */
+  const answers = async (walk: Walk, right: boolean) => {
+    const { both } = walk
+    const step = both.step
+    if (step.kind !== 'quiz') return
+    const { quiz } = step
+    if (quiz.type === 'pick') {
+      const boxes = both.reference.store.workspace.value.model.objects.map((one) => one.id)
+      const fits = quiz.right(both.reference.store.workspace.value)
+      const picked = () => {
+        const answer = both.reference.lesson.answer.value
+        return answer?.type === 'pick' ? answer.picked : []
+      }
+      if (!both.reference.lesson.picking.value) await walk.press('picking')
+      const wrong = boxes.find((id) => !fits.includes(id))
+      if (!right) {
+        if (wrong !== undefined && !picked().includes(wrong)) await walk.press({ pick: wrong })
+      } else if (fits.length === 1) await walk.press({ pick: fits[0]! })
+      else for (const id of new Set([...picked(), ...fits])) if (picked().includes(id) !== fits.includes(id)) await walk.press({ pick: id })
+      return
+    }
+    if (quiz.type === 'choose') {
+      const several = quiz.options.filter((one) => one.right).length > 1
+      const wanted = quiz.options.filter((one) => one.right === right).slice(0, right ? undefined : 1)
+      for (const one of quiz.options) if (several ? wanted.includes(one) !== walk.at.chosen?.includes(one.id) : wanted.includes(one)) walk.quiz({ choose: one.id })
+    }
+    if (quiz.type === 'sort') {
+      for (const [at, card] of quiz.cards.entries()) {
+        walk.quiz({ hold: card.id })
+        walk.quiz({ put: right || at > 0 ? card.group : quiz.groups.find((one) => one.id !== card.group)!.id })
+      }
+    }
+    if (quiz.type === 'order') {
+      const wanted = quiz.items.map((one) => one.id)
+      if (right) {
+        // Put in their order one after another, each moved up to its place.
+        for (const [place, id] of wanted.entries()) for (let n = 0; n < wanted.length; n++) if (walk.at.order!.indexOf(id) > place) walk.quiz({ move: id, by: -1 })
+      }
+    }
+    await walk.press('answer')
+  }
+
+  for (const course of [fixtureTutorial, c4Tutorial]) {
+    it(`leads through the whole course as the web's does: ${course.name}`, () => walking(async (walk) => {
+      await walk.begin(course.id, begun(course))
+      const { both } = walk
+      const seen = new Set<string>()
+      for (let n = 0; n < 400; n++) {
+        const { lesson } = both.reference
+        const { step } = both
+        const last = lesson.last.value
+        if (!seen.has(step.id)) {
+          seen.add(step.id)
+          for (const _ of step.hints ?? []) await walk.press('clue')
+          if (step.showMe) await walk.press('show')
+          if (step.kind !== 'read') {
+            // Not done yet, it asks first.
+            await walk.press(last ? 'finish' : 'next')
+            if (lesson.gate.value) await walk.press('stay')
+            else if (lesson.step.value !== step) continue
+          }
+          if (step.kind === 'quiz') {
+            await answers(walk, false)
+            await answers(walk, true)
+            expect(lesson.result.value?.right, step.id).toBe(true)
+          } else if (step.kind !== 'read') {
+            await walk.press('solve')
+            expect(lesson.allPassed.value, step.id).toBe(true)
+          }
+        }
+        await walk.press(last ? 'finish' : 'next')
+        if (last) break
+      }
+      const { lesson } = both.reference
+      expect(lesson.ended.value).toBe(true)
+      expect(seen.size).toBe(course.modules.flatMap((one) => one.steps).length)
+      // Closed at the end and opened again, it is there still; and looked at again.
+      await walk.press('close')
+      await walk.press('reopen')
+      expect(lesson.ended.value).toBe(true)
+      await walk.press('review')
+      // Back through all of it, the part before in its own workspace.
+      for (let n = 0; n < 400 && !both.reference.lesson.first.value; n++) {
+        await walk.press('back')
+        if (both.reference.lesson.backAsked.value) await walk.press('goBack')
+      }
+      expect(both.reference.lesson.first.value).toBe(true)
+    }), 300_000)
+  }
+
+  it('takes a course on in the workspace of its name that is there, and an agent is to be paired again', () => walking(async (walk) => {
+    const fresh = fixtureTutorial.modules.findIndex((one) => one.fresh)
+    await walk.begin('fixture', begun(fixtureTutorial, fresh - 1), { loaded: fresh - 1, done: true, end: true })
+    others.value = [...others.value, { id: 'theirs', name: fixtureTutorial.modules[fresh]!.fresh!.name, role: 'editor' }, { id: 'before', name: fixtureTutorial.modules[fresh]!.fresh!.name, role: 'owner' }]
+    walk.kept.set('before', begun(fixtureTutorial, fresh))
+    agentActive.value = true
+    await walk.press('outline')
+    await walk.press({ jump: fresh })
+    await walk.press('jump')
+    expect(walk.both.client.workspace).toBe('before')
+    expect(walk.both.client.bookmarks.fixture).toMatchObject({ pairAgain: true })
+    agentActive.value = false
+    await walk.press('pairedAgain')
+    expect(walk.both.client.bookmarks.fixture).toMatchObject({ pairAgain: false })
+    // To the course's own workspace again, at the start of a module.
+    await walk.press({ jump: 0 })
+    await walk.press('jump')
+    expect(walk.both.client.bookmarks.fixture).toMatchObject({ workspace: HERE, complete: false, loaded: 0 })
+    expect(walk.both.reference.store.workspace.value).toEqual(begun(fixtureTutorial).states.at(-1))
+  }))
+
+  it('changes nothing where it is refused or lacks something', () => walking(async (walk) => {
+    await walk.begin('c4', begun(c4Tutorial))
+    const { client } = walk.both
+    const ask = { tutorials: client.tutorials(), workspaces: [], at: AT }
+    const before = JSON.stringify(core.sessions.state(client.handle))
+    expect(core.sessions.lessonPressed(client.handle, { ...ask, press: 'dance' as never })).toEqual({ refused: 'A lesson has no button dance.' })
+    expect(core.sessions.lessonPressed(client.handle, { ...ask } as never)).toEqual({ refused: 'Nothing was pressed.' })
+    expect(core.sessions.lessonPressed(client.handle, { ...ask, press: 'next', at: undefined } as never)).toEqual({ refused: 'A press needs its time.' })
+    expect(core.sessions.lessonPressed(client.handle, { ...ask, press: 'next', tutorials: { workspace: 'elsewhere', bookmarks: ask.tutorials.bookmarks } })).toBeNull()
+    expect(JSON.stringify(core.sessions.state(client.handle))).toBe(before)
+    // Nowhere to go: a module and a step that are none.
+    await walk.press('jump')
+    await walk.press('back')
+  }))
+
+  const WALKS = Number(process.env.DRILLGRAM_WALKS ?? 25)
+  for (const course of [fixtureTutorial, c4Tutorial]) {
+    it(`does what the web's does, whatever is pressed: ${course.name}, ${WALKS} walks`, async () => {
+      for (let seed = 0; seed < WALKS; seed++) {
+        const random = seeded(seed * 11 + (course === c4Tutorial ? 5 : 6))
+        const chance = (of: number) => random() < of
+        await walking(async (walk) => {
+          const { both } = walk
+          const { modules } = course
+          const module = Math.floor(random() * modules.length)
+          const steps = modules.flatMap((one) => one.steps.map((step) => step.id))
+          await walk.begin(course.id, begun(course, module), { loaded: module, parts: { [partStart(course, module)]: HERE }, finished: steps.filter(() => chance(0.4)), ...(chance(0.3) && { done: true, end: chance(0.5) }), ...(chance(0.2) && { outline: true }) })
+          for (let n = 0; n < 30; n++) {
+            const { lesson, store } = both.reference
+            if (!lesson.bookmark.value?.open) {
+              await walk.press('reopen')
+              continue
+            }
+            const boxes = store.workspace.value.model.objects.map((one) => one.id)
+            agentActive.value = chance(0.2)
+            // Some of the course's workspaces go, as the learner deletes them.
+            if (chance(0.04)) others.value = others.value.filter((one) => one.id === lesson.bookmark.value!.workspace)
+            if (lesson.jumpTo.value !== undefined && chance(0.7)) await walk.press(chance(0.8) ? 'jump' : 'cancel')
+            else if (lesson.backAsked.value && chance(0.8)) await walk.press(chance(0.8) ? 'goBack' : 'stay')
+            else if (lesson.gate.value && chance(0.8)) await walk.press(chance(0.8) ? 'anyway' : 'stay')
+            else if (both.step.kind === 'quiz' && !lesson.ended.value && chance(0.4)) await answers(walk, chance(0.6))
+            else if (boxes.length > 0 && chance(0.1)) await walk.changed(...pick<() => [string, unknown]>(random, [() => ['edit_box', { box_id: pick(random, boxes), description: 'Says what it does' }], () => ['delete_boxes', { box_ids: [pick(random, boxes)] }], () => ['move_history', { action: 'undo' }], () => ['move_history', { action: 'redo' }]])())
+            else if (chance(0.06)) both.show(pick(random, [{ panel: 'decisions' }, { panel: 'tags' }, { panel: null }, { preview: 'greyscale' }, { preview: 'none' }]))
+            else {
+              const to = Math.floor(random() * modules.length)
+              const step = { module: to, index: Math.floor(random() * modules[to]!.steps.length) }
+              await walk.press(
+                pick<LessonPress>(random, [
+                  'next', 'next', 'next', 'next', 'back', 'back', 'solve', 'solve', 'clue', 'show', 'outline', 'fold', 'close', 'review', 'pairedAgain', 'picking', 'stay', 'cancel', 'anyway', 'finish',
+                  { jump: to }, { jump: to }, { step }, { step }, { part: 'Start', open: chance(0.5) }, { show: 'add-shape' }, { pick: boxes.length > 0 ? pick(random, boxes) : 'none' },
+                ]),
+              )
+            }
+            if (chance(0.15) && both.reference.lesson.bookmark.value?.open) {
+              await walk.checks()
+              await both.shown()
+            }
+          }
+        }).catch((error: Error) => { throw new Error(`walk ${seed}: ${error.message}`) })
+      }
+    }, 600_000)
+  }
+})
+
 /** Plays by seed: an agent and a learner on one course, each call the next of what may come. */
 async function play(random: Random, both: Both, course: string, calls: number) {
   await both.answer('start_tutorial', { tutorial_id: course })
@@ -986,6 +1376,12 @@ describe('what was compared', () => {
     for (const [part, least] of Object.entries(parts)) expect(shownCount.parts[part] ?? 0, part).toBeGreaterThanOrEqual(least)
     expect(shownCount.panels).toBeGreaterThanOrEqual(4_000)
     expect(shownCount.presses).toBeGreaterThanOrEqual(1_600)
-    if (process.env.DRILLGRAM_LESSON_REPORT) writeFileSync(process.env.DRILLGRAM_LESSON_REPORT, JSON.stringify({ ...counted, refused: counted.refused.size, shown: shownCount }))
+    const presses = {
+      clue: 130, show: 50, next: 300, stay: 110, solve: 110, answer: 150, picking: 50, '{pick}': 60, finish: 25, close: 18, reopen: 16, review: 30, back: 150, goBack: 8, outline: 24, '{jump}': 50, jump: 35, pairedAgain: 30, '{step}': 55, fold: 30, '{part}': 30, anyway: 70, '{show}': 22, cancel: 30,
+    }
+    for (const [press, least] of Object.entries(presses)) expect(walked.presses[press] ?? 0, press).toBeGreaterThanOrEqual(least)
+    const led = { 'a control lit': 55, 'asked first': 150, 'a card revealed': 22, 'a module begun': 28, 'the diagram whole': 34, 'a new workspace': 24, 'another workspace': 38, 'the end': 70, 'asked before Back': 13, 'a view': 26, 'a preview': 1 }
+    for (const [what, least] of Object.entries(led)) expect(walked.led[what] ?? 0, what).toBeGreaterThanOrEqual(least)
+    if (process.env.DRILLGRAM_LESSON_REPORT) writeFileSync(process.env.DRILLGRAM_LESSON_REPORT, JSON.stringify({ ...counted, refused: counted.refused.size, shown: shownCount, walked }))
   })
 })

@@ -3826,6 +3826,9 @@ struct Inspector: View {
           }
         }
       }
+      // Made anew for each selection: a field typed in and left by a tap on another card goes, and
+      // saves what was typed for its own card (`Field`'s commit as it goes), never for the next.
+      .id(String(describing: selected))
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .sheet(item: $groupForm) { ask in
@@ -4166,7 +4169,8 @@ struct Field: View {
       }
     }
     .onAppear { text = value; report("made") }
-    .onDisappear { report("gone") }
+    // Left by another selection, it goes: what was typed is sent for its own card.
+    .onDisappear { report("gone"); commit() }
     .onChange(of: text) { _, now in report("text '\(now)'") }
     .onChange(of: value) {
       report("value '\(value)' at answer \(answers), focused \(focused)")

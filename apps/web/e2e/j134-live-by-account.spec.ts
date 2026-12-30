@@ -70,10 +70,14 @@ test('J134 Members who open a workspace are in it together, as their accounts', 
   await expect(cleo.editor.people).toHaveCount(2)
   await ben.editor.addElement('Person', 'Customer')
   await expect(cleo.editor.element('Customer')).toBeVisible()
-  // Ben's browser wrote his change to the server's log itself, as his.
+  // Ben's browser writes his change to the server's log itself, as his; Cleo may have it from him before the server does.
   const benId = ((await (await ben.page.request.get('/api/me')).json()) as { id: string }).id
-  const log = (await (await ben.page.request.get(`/api/workspaces/${workspace}/log`)).json()) as { head: number; entries: { by: string; entry: unknown }[] }
-  expect(log.entries.filter((kept) => JSON.stringify(kept.entry).includes('"Customer"')).map((kept) => kept.by)).toEqual([benId])
+  let log!: { head: number; entries: { by: string; entry: unknown }[] }
+  const whoAdded = async () => {
+    log = (await (await ben.page.request.get(`/api/workspaces/${workspace}/log`)).json()) as typeof log
+    return log.entries.filter((kept) => JSON.stringify(kept.entry).includes('"Customer"')).map((kept) => kept.by)
+  }
+  await expect.poll(whoAdded).toEqual([benId])
 
   // Cleo only looks: her editor has no tools to change, and the server refuses her writes.
   await expect(cleo.editor.toolbar).toContainText('View only')

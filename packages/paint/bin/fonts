@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""The fonts the painter draws letters with (fonts/), made again from the page's and from npm packages.
+
+    packages/paint/bin/fonts
+
+Needs python3 with fontTools 4.66 and brotli (`pip install 'fonttools[woff]==4.66.1'`) and the network. Run it after
+packages/core/bin/fonts, which makes what it reads: apps/web/src/assets/fonts/*.woff2, the instances of Geist
+and Geist Mono the page draws with, one for each subset and weight, and packages/core/fonts/faces.json, which says
+the characters each subset is for. What it writes is committed.
+
+One file for each family and weight, of all its subsets: a text that mixes scripts is shaped with one font then. A character
+that two subsets have comes from the one a browser takes it from, the last declared. Advances and
+kerning stay those the core measures with (tests/fonts.rs); hinting goes, as nothing here reads it.
+
+The page has no arrows and few signs: a browser takes those of the machine's fonts. Here is no machine's font, so the
+arrows and signs that Geist has beyond the page's subsets are added to each file, and signs.ttf has those it has not, and Greek, from
+Noto, in one weight for all. All of it is in the memory of every picture, so no emoji and no ideographs: a frame stands there.
+"""
+
+import hashlib
+import io
+import json
+import sys
+import tarfile
+import tempfile
+import urllib.request
+from pathlib import Path
+
+from fontTools import subset
+from fontTools import version as fonttools_version
+from fontTools.merge import Merger
+from fontTools.ttLib import TTFont
+from fontTools.ttLib.scaleUpem import scale_upem
+
+PAINT = Path(__file__).resolve().parent.parent
+OUT = PAINT / "fonts"
+FACES = PAINT.parent / "core" / "fonts" / "faces.json"
+PAGE = PAINT.parent.parent / "apps" / "web" / "src" / "assets" / "fonts"
+
+# npm packages (SIL Open Font License 1.1, no Reserved Font Name), with the SHA-256 of each.
+PACKAGES = {
+    "geist/-/geist-1.10.0.tgz": "99d857a86c158a2b509beabc19cf3a2fc06526baf915a39d760a2a7f8c450d56",
+    "@fontsource/noto-sans-math/-/noto-sans-math-6.0.0.tgz": "d9bd1df39a2a5c3a15277de631c46504d3f3e836a50bdf89e42b1380208555db",
+    "@fontsource/noto-sans-symbols-2/-/noto-sans-symbols-2-6.0.0.tgz": "5fd84d7a4f915b8891d2be37bbe15347a0462872679db5adfe20043a665576df",
+    "@fontsource/noto-sans-symbols/-/noto-sans-symbols-6.0.0.tgz": "6bb0c905d8055d3c35722e6125af06446f8b60bd03b55f0db852968583911cb0",
+    "@fontsource/noto-sans/-/noto-sans-6.0.1.tgz": "e5cb97b41c546e3d436208e7eed451dfde4c141b74419729b7a2570900af0d72",
+}
+GEIST, MATH, SYMBOLS_2, SYMBOLS, NOTO = PACKAGES
+WEIGHTS = {"400": "Regular", "500": "Medium", "600": "SemiBold"}
+# Of Geist: the arrows, signs and shapes. Its few Greek letters stay out: a word has all of its letters from one font.
+OF_GEIST = {*range(0x2010, 0x2C00)} - {0x2126}
+# Of Noto, in this order: what a diagram's texts are likely to have.
+OF_NOTO = [
+    (NOTO, "noto-sans-greek-400-normal", {*range(0x370, 0x400)}),
+    (MATH, "noto-sans-math-math-400-normal", {0x20, *range(0x2190, 0x2200), *range(0x27F0, 0x2800), *map(ord, """
+        ∀∃∅∈∉∋∌∏∑−∓∗∘∙√∝∞∠∧∨∩∪∫∴∵∼≃≅≈≠≡≢≤≥≪≫⊂⊃⊆⊇⊕⊗⊢⊤⊥⋀⋁⋂⋃⋅⋮⋯⌈⌉⌊⌋⏎■□▪▫▲△▶▷▼▽◀◁►◄◆◇◈○●◦★☆♠♣♥♦♪♫✓⬤⚫⚪⭐""")}),
+    (SYMBOLS_2, "noto-sans-symbols-2-symbols-400-normal", {*map(ord, """
+        ➔➜➝➞➡➤➙⬅⬆⬇⬌✔✗✘✕✖☐☑☒⌘⌥⌚⌛⏱⏳⏸⏹⏵⚠⚡☁☂☀☎✉✎✏❤✂✈❗❓⛔☰⏻🔒🔓📦📊🏠🔍💻👍🟢🟡""")}),
+    (SYMBOLS, "noto-sans-symbols-symbols-400-normal", {*map(ord, "⌃⚙⚒⚖⚑⚐♻⚓⎇")}),
+]
+# The tables of a font whose signs stand alone: none is placed by another, or joined with it.
+PLAIN = {"GlyphOrder", "head", "hhea", "maxp", "OS/2", "hmtx", "cmap", "loca", "glyf", "name", "post"}
+# Emoji that agents write often, as the sign that says the same.
+AS = {"✅": "✔", "❌": "✖"}
+
+
+def package(name: str) -> tarfile.TarFile:
+    with urllib.request.urlopen(f"https://registry.npmjs.org/{name}") as answer:
+        data = answer.read()
+    if hashlib.sha256(data).hexdigest() != PACKAGES[name]:
+        raise SystemExit(f"bin/fonts: {name} is another than it was")
+    return tarfile.open(fileobj=io.BytesIO(data))
+
+
+def file_of(held: tarfile.TarFile, path: str) -> TTFont:
+    font = TTFont(io.BytesIO(held.extractfile(f"package/{path}").read()), recalcTimestamp=False)
+    font.flavor = None
+    return font
+
+
+def cut(font: TTFont, mine: set, path: Path) -> str:
+    """A font of these characters alone."""
+    options = subset.Options()
+    options.layout_features = ["*"]
+    options.name_IDs = ["*"]
+    options.notdef_outline = True
+    options.glyph_names = False
+    options.hinting = False
+    options.drop_tables += ["gasp", "prep"]
+    subsetter = subset.Subsetter(options)
+    subsetter.populate(unicodes=mine)
+    subsetter.subset(font)
+    font.save(path)
+    return str(path)
+
+
+def merged(parts: list, path: Path, also=lambda font: None) -> None:
+    font = Merger().merge(parts)
+    font.recalcTimestamp = False
+    font["head"].created = font["head"].modified = TTFont(parts[-1])["head"].created
+    also(font)
+    font.save(path)
+
+
+def part(face, weight: str, known: set, into: Path) -> str:
+    """The characters of a subset that no later one had, as a font of its own."""
+    font = TTFont(PAGE / (Path(face["files"][weight]).stem + ".woff2"), recalcTimestamp=False)
+    font.flavor = None
+    mine = {c for c in font.getBestCmap() if any(first <= c <= last for first, last in face["ranges"])} - known
+    known |= mine
+    return cut(font, mine, into / f"{face['subset']}.ttf")
+
+
+def geist(held: tarfile.TarFile, family: str, weight: str, known: set, em: int, into: Path) -> str:
+    """The signs of Geist that the page's subsets have not."""
+    name = {"sans": "geist-sans/Geist", "mono": "geist-mono/GeistMono"}[family]
+    font = file_of(held, f"dist/fonts/{name}-{WEIGHTS[weight]}.ttf")
+    mine = OF_GEIST & set(font.getBestCmap()) - known
+    known |= mine
+    scale_upem(font, em)
+    return cut(font, mine, into / "signs.ttf")
+
+
+def signs() -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        known, parts = set(), []
+        for name, stem, wanted in OF_NOTO:
+            font = file_of(package(name), f"files/{stem}.woff2")
+            mine = wanted & set(font.getBestCmap()) - known
+            for table in set(font.keys()) - PLAIN:
+                del font[table]
+            font["OS/2"].version = 4
+            known |= mine
+            parts.append(cut(font, mine, Path(folder) / f"{stem}.ttf"))
+
+        def also(font):
+            for table in font["cmap"].tables:
+                if table.isUnicode():
+                    for emoji, sign in AS.items():
+                        table.cmap[ord(emoji)] = table.cmap[ord(sign)]
+
+        path = OUT / "signs.ttf"
+        merged(parts, path, also)
+        print(f"bin/fonts: {path.name}, {len(known)} characters, {path.stat().st_size} bytes")
+
+
+def main() -> int:
+    if not fonttools_version.startswith("4.66"):
+        print(f"bin/fonts: fontTools 4.66 is asked for, {fonttools_version} found", file=sys.stderr)
+        return 1
+    OUT.mkdir(exist_ok=True)
+    held = package(GEIST)
+    for family, described in json.loads(FACES.read_text())["families"].items():
+        for weight in described["faces"][0]["files"]:
+            with tempfile.TemporaryDirectory() as folder:
+                known, into = set(), Path(folder)
+                parts = [part(face, weight, known, into) for face in reversed(described["faces"])]
+                parts.insert(0, geist(held, family, weight, known, TTFont(parts[-1])["head"].unitsPerEm, into))
+                path = OUT / f"{family}-{weight}.ttf"
+                merged(parts, path)
+            print(f"bin/fonts: {path.name}, {len(known)} characters, {path.stat().st_size} bytes")
+    signs()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -54,6 +54,14 @@ Parts of this repository and of the app built from it are under other terms:
   in every build, with their licence (OFL.txt there, and in THIRD-PARTY-NOTICES.txt): Copyright
   2024 The Geist Project Authors, SIL Open Font License 1.1.
 
+- packages/paint/fonts, the same instances in one file for each family and weight, made by
+  packages/paint/bin/fonts; the server paints the letters of an agent's pictures with them and
+  carries them, and no build of the web app does. More signs of theirs are in them, from the npm
+  package geist: Copyright 2024 The Geist Project Authors, and 2023 Vercel, in collaboration with
+  basement.studio. signs.ttf is made of Noto Sans, Noto Sans Math, Noto Sans Symbols and Noto Sans
+  Symbols 2 (from the npm packages of @fontsource): Copyright 2022 The Noto Project Authors. All SIL
+  Open Font License 1.1 (LICENSES/OFL-1.1.txt).
+
 - docs/diagram/*.svg, the pictures of Drillgram's own diagram in the README: each carries the faces of
   Geist and Geist Mono its texts are drawn in: Copyright 2024 The Geist Project Authors, SIL Open Font
   License 1.1 (LICENSES/OFL-1.1.txt).
@@ -68,8 +76,9 @@ Parts of this repository and of the app built from it are under other terms:
   are in apps/web/engine-crates.txt, which every build carries in THIRD-PARTY-NOTICES.txt, and in
   packages/core/crates.txt, which a build that holds the core carries there too, and the server's image
   in /licences. Those of the module the
-  server keeps workspaces in git repositories with are in packages/sync/crates.txt, which the server's
-  image carries in /licences.
+  server keeps workspaces in git repositories with are in packages/sync/crates.txt, and those of
+  the module it paints pictures with in packages/paint/crates.txt, which the server's image carries
+  in /licences.
 
 - The packages the app is built with (pnpm-lock.yaml) and the Go modules the server is built
   with (apps/server/go.sum) keep their own licences.

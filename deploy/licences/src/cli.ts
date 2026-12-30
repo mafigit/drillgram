@@ -1,5 +1,5 @@
 // `pnpm licences`: the licence gate, run by bin/ci-check. Lists the packages (npm, through pnpm),
-// the crates of the layout engine, of the core, of the git client and of the server's module (through cargo) and the Go modules of the server (through
+// the crates of the layout engine, of the core, of the git client and of the server's two modules (through cargo) and the Go modules of the server (through
 // go-licenses), the last two from the lists the check's image was built with where there are
 // such, and fails when one is under a licence that licences.allow.json does not allow, or when
 // the licence texts of the crates in our programs (crates.ts) are not those of what is linked.
@@ -27,10 +27,10 @@ function npmPackages(): Package[] {
 }
 
 /**
- * The crates of the layout engine, of the core, of the git client and of the server's module, each among
+ * The crates of the layout engine, of the core, of the git client and of the server's modules, each among
  * its own, as `cargo metadata` lists them. The check's image has no cargo: there the lists were written
- * while the four were built (apps/web/e2e/Dockerfile), and DRILLGRAM_CRATES, DRILLGRAM_CORE_CRATES,
- * DRILLGRAM_GIT_CRATES and DRILLGRAM_SYNC_CRATES say where.
+ * while they were built (apps/web/e2e/Dockerfile), and DRILLGRAM_CRATES, DRILLGRAM_CORE_CRATES,
+ * DRILLGRAM_GIT_CRATES, DRILLGRAM_SYNC_CRATES and DRILLGRAM_PAINT_CRATES say where.
  */
 const metadataOf = (given: string | undefined, manifest: string, target?: string) => {
   const text = given && existsSync(given) ? readFileSync(given, 'utf8') : run('cargo', [...metadataArgs({ target }), '--manifest-path', manifest])
@@ -42,10 +42,11 @@ const core = metadataOf(process.env.DRILLGRAM_CORE_CRATES, 'packages/core/Cargo.
 // WebAssembly it is in the server's module.
 const git = metadataOf(process.env.DRILLGRAM_GIT_CRATES, 'packages/git/Cargo.toml')
 const sync = metadataOf(process.env.DRILLGRAM_SYNC_CRATES, NOTICES.sync.manifest, NOTICES.sync.target)
+const paint = metadataOf(process.env.DRILLGRAM_PAINT_CRATES, NOTICES.paint.manifest, NOTICES.paint.target)
 
-/** Every crate of the four; one that several use counts once. */
+/** Every crate of them; one that several use counts once. */
 function crates(): Package[] {
-  const once = new Map([...engine.packages, ...core.packages, ...git.packages, ...sync.packages].map((crate) => [`${crate.name}@${crate.version}`, crate]))
+  const once = new Map([...engine.packages, ...core.packages, ...git.packages, ...sync.packages, ...paint.packages].map((crate) => [`${crate.name}@${crate.version}`, crate]))
   return [...once.values()].map((crate) => ({ name: crate.name, version: crate.version, licence: crate.license ?? undefined, from: 'crates' as const }))
 }
 
@@ -73,7 +74,7 @@ if (problems.length > 0 || unused.length > 0) {
   console.error('Allow the licence or except the package in deploy/licences/licences.allow.json, with the reason; see docs/agents/licences.md.')
   process.exit(1)
 }
-const old = Object.entries({ engine, core, sync }).flatMap(([name, metadata]) => {
+const old = Object.entries({ engine, core, sync, paint }).flatMap(([name, metadata]) => {
   const { file } = NOTICES[name as keyof typeof NOTICES]
   return outdated(readFileSync(join(root, file), 'utf8'), linked(metadata), rustVersion(root)).map((what) => `${file}: ${what}`)
 })

@@ -13,7 +13,7 @@ export interface NoticeFile {
   target?: string
 }
 
-export const NOTICES: Record<'engine' | 'core' | 'sync', NoticeFile> = {
+export const NOTICES: Record<'engine' | 'core' | 'sync' | 'paint', NoticeFile> = {
   engine: {
     manifest: 'packages/layout/Cargo.toml',
     file: 'apps/web/engine-crates.txt',
@@ -28,6 +28,12 @@ export const NOTICES: Record<'engine' | 'core' | 'sync', NoticeFile> = {
     manifest: 'packages/sync/Cargo.toml',
     file: 'packages/sync/crates.txt',
     about: `The crates compiled into the module with which Drillgram's server keeps workspaces in git repositories, with their licences.\n${HOW}`,
+    target: 'wasm32-unknown-unknown',
+  },
+  paint: {
+    manifest: 'packages/paint/Cargo.toml',
+    file: 'packages/paint/crates.txt',
+    about: `The crates compiled into the module with which Drillgram's server paints pictures of diagrams, with their licences.\n${HOW}`,
     target: 'wasm32-unknown-unknown',
   },
 }

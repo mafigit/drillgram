@@ -1,0 +1,30 @@
+[package]
+name = "drillgram-paint"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Paints the SVG the core writes of a diagram, a band at a time, for the server's PNGs"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The shapes and the icons. Without its text, its fonts and its raster pictures: texts are painted here, and
+# the core writes no picture but SVGs.
+resvg = { version = "=0.51.0", default-features = false }
+# The texts: which signs stand where, and their outlines. The core measures with the same shaper.
+harfrust = "0.16"
+skrifa = "0.50"
+svgtypes = "0.16"
+# What one sign is, as the core has it: one that no font here has is one placeholder.
+unicode-segmentation = "1"
+memchr = { version = "2", default-features = false }
+base64 = "0.23"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

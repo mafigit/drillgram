@@ -1,0 +1,26 @@
+#!/bin/sh
+# `bin/build` compiles the painter to WebAssembly, pkg/drillgram_paint.wasm, and puts it where the server takes
+# it in (apps/server/internal/paint/module). `bin/build test` runs its tests first. Plain sh, as the core's.
+set -eu
+cd "$(dirname "$0")/.."
+
+asked=${1:-build}
+case "$asked" in
+  build | test) ;;
+  *) echo "usage: bin/build [build|test]" >&2; exit 2 ;;
+esac
+if [ "$asked" = test ]; then cargo test --locked; fi
+
+# The folders of the machine stay out, as in the core's bin/build. simd128: tiny-skia paints with it.
+root=$(cd ../.. && pwd)
+registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
+std=$(rustc --print sysroot)/lib/rustlib/src/rust
+commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
+flags=$(printf '%s\037' '-Ctarget-feature=+simd128' "--remap-path-prefix=$registry=" "--remap-path-prefix=$root=" "--remap-path-prefix=$std=/rustc/$commit")
+# As a module alone, as packages/sync: with the library for Rust beside it cargo leaves the whole program's
+# optimisation out.
+CARGO_ENCODED_RUSTFLAGS=${flags%?} cargo rustc --lib --crate-type cdylib --release --locked --target wasm32-unknown-unknown
+mkdir -p pkg
+cp "${CARGO_TARGET_DIR:-target}"/wasm32-unknown-unknown/release/drillgram_paint.wasm pkg/
+server=$root/apps/server/internal/paint/module
+if [ -d "$server" ]; then cp pkg/drillgram_paint.wasm "$server/"; fi

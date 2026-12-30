@@ -11,6 +11,8 @@ target
 apps/server/internal/gitsync/module/*.wasm
 # The core the server runs an agent's tools with, which packages/core/bin/build puts there.
 apps/server/internal/core/module/*.wasm
+# What paints their pictures, which packages/paint/bin/build puts there.
+apps/server/internal/paint/module/*.wasm
 # What the public repository must not say (docs/agents/publishing.md).
 context/private/
 # What compose.yaml is told on this machine: passwords among it.

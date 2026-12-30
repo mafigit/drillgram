@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test'
 import type { BrowserContext, Page, Route } from '@playwright/test'
 import { GitHub, GitLab } from '../../src/lib/git/__tests__/standIns.ts'
 import type { StandIn } from '../../src/lib/git/__tests__/standIns.ts'
@@ -79,6 +80,23 @@ export function askGit(page: Page, method: string, rest = '', body?: unknown): P
     { method, workspace, rest, body },
   )
 }
+
+/** How the connected workspace of a browser stands with its repository: the row the app keeps of it (`GitRow`). */
+const standsIn = (page: Page) =>
+  page.evaluate(async () => {
+    const got = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => ((request.onsuccess = () => resolve(request.result)), (request.onerror = () => reject(request.error))))
+    const database = await got(indexedDB.open('drillgram-git'))
+    const [row] = await got(database.transaction('git').objectStore('git').getAll())
+    database.close()
+    return { waits: row?.waitingSince !== undefined, syncs: row?.run !== undefined }
+  })
+
+/**
+ * Waits until the app has noted that a change is to go to the repository, or, `synced`, that a sync is over and
+ * nothing waits. Each comes a moment after what else shows of it (the change is saved, the commit is there), and
+ * counts from the time of the page's clock then: a clock that is moved on before it moves the time it is due as well.
+ */
+export const untilNoted = (page: Page, what: 'waits' | 'synced') => expect.poll(() => standsIn(page)).toEqual({ waits: what === 'waits', syncs: false })
 
 /** Everything a browser keeps of the app but the store that is there for tokens, and what is in that one. */
 export function keptIn(page: Page): Promise<{ tokens: string; rest: string }> {

@@ -46,6 +46,8 @@ Every change is test-driven. No production code without a failing test that dema
 - GitHub and GitLab for the app without a server are `gitHost(context, name)` of `e2e/support/gitHosts.ts` (J200): the
   stand-ins of the unit specs behind Playwright's routes. `hold` keeps a write waiting, to close the page in it.
   `askGit` asks the app's own part for git in the built page, as nothing goes over the network for `/api` there.
+  Before the clock is moved on to a sync, `untilNoted` waits for what it is due by: the app notes a change that
+  waits, and the end of a sync, a moment after `waitUntilSaved` or the commit, by the page's clock of that moment.
 - A first visit starts the tour (J63) over the empty workspace. The browser of a test has
   seen it (the fixtures note that in its storage before the app starts);
   `test.use({ tour: true })` is a browser that has not. Below 1024 px the key starts folded

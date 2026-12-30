@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
-import { askGit, gitHost, HOSTS, keptIn } from './support/gitHosts.ts'
+import { askGit, gitHost, HOSTS, keptIn, untilNoted } from './support/gitHosts.ts'
 import type { Host } from './support/gitHosts.ts'
 
 // J200 A workspace kept in GitHub or GitLab without a server: docs/journeys.md#j200-a-workspace-kept-on-github-or-gitlab-without-a-server
@@ -60,12 +60,13 @@ for (const name of Object.keys(HOSTS) as (keyof typeof HOSTS)[]) {
 
     // 2. Half a minute after the last change it goes out by itself.
     await editor.addElement('Software System', 'Mail')
-    await editor.waitUntilSaved()
+    await untilNoted(page, 'waits')
     await page.clock.fastForward(31 * SECOND)
     await expect.poll(() => drawn(host)).toEqual(['Online Shop', 'Customer', 'Mail'])
 
     // 3. What Ben commits shows in the page that is open, without a reload.
     commit(host, { type: 'objectAdded', view: 'landscape', kind: 'softwareSystem', name: 'Payments' })
+    await untilNoted(page, 'synced')
     await page.clock.fastForward(5 * MINUTE + SECOND)
     await expect(editor.element('Payments')).toBeVisible()
     expect(await askGit(page, 'GET', 'notices')).toEqual({ status: 200, data: [] })
@@ -73,7 +74,7 @@ for (const name of Object.keys(HOSTS) as (keyof typeof HOSTS)[]) {
     // 4. He deletes a card while she gives it another name.
     commit(host, { type: 'objectsRemoved', objects: ['OnlineShop'] })
     await editor.rename('Online Shop', 'Web Shop')
-    await editor.waitUntilSaved()
+    await untilNoted(page, 'waits')
     await page.clock.fastForward(31 * SECOND)
     await expect(editor.element('Web Shop')).toHaveCount(0)
     await expect(editor.element('Payments')).toBeVisible()
@@ -90,7 +91,7 @@ for (const name of Object.keys(HOSTS) as (keyof typeof HOSTS)[]) {
     await page.reload()
     await expect(editor.element('Payments')).toBeVisible()
     await editor.addElement('Person', 'Clerk')
-    await editor.waitUntilSaved()
+    await untilNoted(page, 'waits')
     await page.clock.fastForward(31 * SECOND)
     await expect.poll(() => drawn(host)).toContain('Clerk')
     expect((await askGit(page, 'GET', 'notices')).data).toHaveLength(1)
@@ -117,7 +118,7 @@ test('J200 A page that is closed while a change is on its way loses nothing and 
   await editor.waitUntilSaved()
   await connect(editor, host)
   await editor.addElement('Software System', 'Mail')
-  await editor.waitUntilSaved()
+  await untilNoted(page, 'waits')
 
   const { asked, release } = host.hold()
   await page.clock.fastForward(31 * SECOND)
@@ -126,6 +127,7 @@ test('J200 A page that is closed while a change is on its way loses nothing and 
   release()
   await expect.poll(() => drawn(host)).toEqual(['Online Shop', 'Mail'])
   await expect(editor.element('Mail')).toBeVisible()
+  await untilNoted(page, 'synced')
   await page.clock.fastForward(5 * MINUTE + SECOND)
   await expect.poll(async () => ((await askGit(page, 'GET')).data as Stands).git).toMatchObject({ commit: host.repository.tip()!.id, error: null })
   expect(host.repository.commits().filter(({ message }) => message.startsWith('Update'))).toHaveLength(1)
@@ -171,6 +173,7 @@ test('J200 Two tabs: one syncs, both show what came', async ({ page, context, ed
   await expect(tab.getByRole('heading', { level: 2 })).toBeVisible()
 
   commit(host, { type: 'objectAdded', view: 'landscape', kind: 'softwareSystem', name: 'Payments' })
+  await untilNoted(page, 'synced')
   await page.clock.fastForward(5 * MINUTE + SECOND)
   await expect(editor.element('Payments')).toBeVisible()
   const other = new (editor.constructor as new (page: typeof tab) => DiagramEditor)(tab)

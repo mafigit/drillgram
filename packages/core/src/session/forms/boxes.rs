@@ -61,6 +61,8 @@ struct BoxForm {
     /// The workspaces it is gathered from (J99), by name.
     linked: Option<String>,
     icons: Option<Value>,
+    /// "Add constraint" opened it (J113, #42): its OCL is asked for whatever else it is made.
+    constrains: bool,
 }
 
 /// What a box is in UML or SysML; `''` for nothing.
@@ -172,6 +174,7 @@ impl BoxForm {
             stereotypes: Vec::new(),
             linked: None,
             icons: None,
+            constrains: false,
         }
     }
 
@@ -257,6 +260,7 @@ impl BoxForm {
 
     fn asked(ws: &Workspace, view: &View, asked: &Value) -> Result<Self, Fault> {
         let mut form = Self::started(ws, view, asked)?;
+        form.constrains = form.of.is_none() && asked["constraintOn"].is_object();
         let changed = asked["changed"].as_str();
         let typed = asked["form"].as_object();
         if let Some(typed) = typed {
@@ -329,7 +333,7 @@ impl BoxForm {
     fn fields(&self, ws: &Workspace) -> Vec<Value> {
         let mut all = Vec::new();
         let note = self.is_note();
-        if !note {
+        if !note || self.constrains {
             all.push(field("name", "text", "Title", json!({})));
         }
         let sysml = self.in_sysml();
@@ -342,6 +346,9 @@ impl BoxForm {
                 json!({ "title": "What it is in SysML v2", "choices": sysml_kinds(&was), "asks": "form" }),
             ));
             all.extend(flags(sysml));
+        }
+        if self.is_constraint() || self.constrains {
+            all.push(self.members.ocl());
         }
         let in_uml = !self.metaclass().is_empty();
         if in_uml {
@@ -591,7 +598,7 @@ pub(in super::super) fn saved(
         if let Some(id) = asked["portOn"].as_str() {
             return port_on(&opened, &form, id);
         }
-        if asked["constraintOn"].is_object() {
+        if form.constrains {
             return constraint_on(&opened, &form, &asked["constraintOn"]);
         }
         add_box_event(

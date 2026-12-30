@@ -18,7 +18,7 @@ import type { SysmlForm } from './canvas/sysmlForm'
 import { loadOcl } from '@/lib/lazyModel'
 import { codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON } from './canvas/kinds'
-import { boxFormMenu, codePicked, nameProblem, rowsToType, slotsToFill, sysmlMade, tagOf, tagTyped, tagValue, tagsAsked, umlMade } from '@/session/boxFormMenu'
+import { boxFormMenu, codePicked, missingOf, rowsToType, slotsToFill, sysmlMade, tagOf, tagTyped, tagValue, tagsAsked, umlMade } from '@/session/boxFormMenu'
 import type { BoxFormAsked, FormField } from '@/session/boxFormMenu'
 
 // What a new object says: its name and what it does; a C4 container or component also its
@@ -29,6 +29,8 @@ const props = defineProps<{
   kind: ElementKind
   /** Changing an object that is there, not making a new one. */
   edit?: boolean
+  /** Opened by "Add constraint" on a box or a line (J113, #42): then it asks for its OCL. */
+  adds?: BoxFormAsked['adds']
   /**
    * Gathered from other workspaces (J99): their names. Its name, description and external are
    * theirs, shown here read-only; the rest (its shape) is this workspace's.
@@ -152,7 +154,7 @@ const stereotypes = inject(CANVAS_STEREOTYPES, computed(() => []))
 // An OCL constraint (UML 10/15) is a note whose text is its OCL: typed here, and where it does not
 // parse said under the field as it is typed (design.md: what is wrong with a field stands at it).
 // It is kept as typed all the same: a constraint that does not parse is a hint, not a refusal.
-const isConstraint = computed(() => uml.value.metaclass === 'Constraint')
+const isConstraint = computed(() => uml.value.metaclass === 'Constraint' || props.adds === 'constraint')
 // The parser is loaded when the form is a constraint's (J72: the page opens without it), at once,
 // before anything is typed; until it answers the field says nothing of it.
 const ocl = shallowRef<OclParser>()
@@ -163,6 +165,7 @@ watch(isConstraint, (constraint) => {
 const asked = computed<BoxFormAsked>(() => ({
   kind: props.kind,
   edit: props.edit,
+  adds: props.adds,
   details: details.value,
   code: code.value,
   linked: props.linked,
@@ -204,21 +207,25 @@ const styled = computed(() => menu.value.fields.some((field) => field.under === 
 const styleOpen = ref(menu.value.open.includes('Style'))
 const id = useId()
 
-// A box needs a name: without one the form stays open and says so at the field, keeping what
-// was typed (a note and a constraint go by their text).
-const nameMissing = ref<string>()
+// A box needs a name, a constraint its OCL: without it the form stays open and says so at the field
+// until it is there, keeping what was typed (a note and a constraint go by their text).
+const missing = ref<Record<string, string>>({})
 const titleField = ref<{ $el: HTMLInputElement }>()
-watch(name, (now) => {
-  if (now.trim() !== '') nameMissing.value = undefined
-})
+const oclField = ref<HTMLTextAreaElement>()
+watch(
+  () => missingOf(asked.value, name.value) ?? {},
+  (now) => {
+    if (Object.keys(missing.value).some((field) => !(field in now))) missing.value = {}
+  },
+)
+/** What is said under a constraint's OCL: where it does not parse, or that there is none. */
+const oclSays = computed(() => at.value['uml.specification']?.problem ?? missing.value['uml.specification'])
 function add() {
   // Nothing of an inherited box is saved: its definition says it (J172).
   if (props.inherited !== undefined) return
-  nameMissing.value = nameProblem(asked.value, name.value)
-  if (nameMissing.value !== undefined) {
-    titleField.value?.$el.focus()
-    return
-  }
+  missing.value = missingOf(asked.value, name.value) ?? {}
+  if (missing.value['name']) return titleField.value?.$el.focus()
+  if (missing.value['uml.specification']) return oclField.value?.focus()
   emit('add')
 }
 </script>
@@ -253,11 +260,11 @@ function add() {
           autocomplete="off"
           class="h-9"
           :readonly="menu.linked?.fixed.includes('name')"
-          :aria-invalid="nameMissing ? 'true' : undefined"
-          :aria-describedby="nameMissing ? 'title-missing' : undefined"
+          :aria-invalid="missing['name'] ? 'true' : undefined"
+          :aria-describedby="missing['name'] ? 'title-missing' : undefined"
         />
       </div>
-      <p v-if="nameMissing" id="title-missing" class="text-destructive text-xs">{{ nameMissing }}</p>
+      <p v-if="missing['name']" id="title-missing" class="text-destructive text-xs">{{ missing['name'] }}</p>
       <!-- What it is in SysML v2, first after its title and in groups (J176): it decides the fields
            under it, and 43 kinds in one list under "Style" were a long way to a part. Only where
            SysML is in use (J140), as UML (J117). -->
@@ -278,6 +285,7 @@ function add() {
       <template v-if="at['uml.specification']">
         <!-- Enter makes a new line in OCL too; Ctrl or Cmd with Enter saves. -->
         <textarea
+          ref="oclField"
           v-model="uml.specification"
           v-focus.select
           :aria-label="at['uml.specification'].label"
@@ -285,14 +293,14 @@ function add() {
           rows="4"
           spellcheck="false"
           autocomplete="off"
-          :aria-invalid="at['uml.specification'].problem ? 'true' : undefined"
-          :aria-describedby="at['uml.specification'].problem ? 'constraint-problem' : undefined"
+          :aria-invalid="oclSays ? 'true' : undefined"
+          :aria-describedby="oclSays ? 'constraint-problem' : undefined"
           class="border-input bg-background rounded-md border px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2 aria-invalid:border-destructive"
           @keydown.enter.ctrl.prevent="add()"
           @keydown.enter.meta.prevent="add()"
           @keydown.esc="emit('cancel')"
         />
-        <p v-if="at['uml.specification'].problem" id="constraint-problem" data-testid="constraint-problem" class="text-destructive text-xs">{{ at['uml.specification'].problem }}</p>
+        <p v-if="oclSays" id="constraint-problem" data-testid="constraint-problem" class="text-destructive text-xs">{{ oclSays }}</p>
       </template>
       <p v-if="menu.linked" class="text-muted-foreground text-xs">{{ menu.linked.says }}</p>
       <!-- Any UML element can have stereotypes; only a classifier has compartments. -->

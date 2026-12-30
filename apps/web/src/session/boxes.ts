@@ -77,7 +77,7 @@ export type ConstraintOn = { object: string } | { connection: string }
 
 /**
  * "Add constraint" on a box or a line (J113): the change that adds the note with this OCL, named by it where it is
- * given no title. None without its OCL: the form stays open, its field to be typed into.
+ * given no title. None without its OCL, which the form asks for first (`missingOf`).
  */
 export function addConstraintEvent(view: string, on: ConstraintOn, given: string, ocl = ''): WorkspaceEvent | undefined {
   const [name, specification] = [given.trim(), ocl.trim()]

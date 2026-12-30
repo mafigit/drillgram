@@ -1428,8 +1428,7 @@ function commitAdding() {
     stopAdding()
     return
   }
-  // An OCL constraint (UML 10/15): a note stuck on the box it was asked for on. Without its OCL the
-  // form stays open, its field to be typed into.
+  // An OCL constraint (UML 10/15): a note stuck on the box it was asked for on. Its form asks for its OCL.
   const constrained = addingConstraintOn.value
   if (kind && constrained) {
     const event = addConstraintEvent(viewId.value, constrained, newName.value, newDetails.value.uml.specification)
@@ -4786,6 +4785,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               v-model:name="newName"
               v-model:details="newDetails"
               :kind="addingKind"
+              :adds="addingConstraintOn && 'constraint'"
               :classes="umlClasses"
               :interactions="interactionChoices"
               :uml-in-use="umlView"
@@ -5037,6 +5037,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           v-model:name="newName"
           v-model:details="newDetails"
           :kind="addingKind"
+          :adds="addingConstraintOn && 'constraint'"
           :classes="umlClasses"
           :interactions="interactionChoices"
           :uml-in-use="umlView"

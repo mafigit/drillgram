@@ -326,6 +326,16 @@ impl UmlForm {
         }
     }
 
+    /// `saysOcl`: a constraint is its OCL (J113); where that does not parse is a hint, not a refusal.
+    pub fn ocl(&self) -> Value {
+        let mut more = json!({ "hint": "inv: self.age >= 0" });
+        if let Some(problem) = problem_in(self.text("specification")) {
+            more["problem"] = json!(problem);
+        }
+        more["asks"] = json!("form");
+        field("uml.specification", "lines", "Constraint", more)
+    }
+
     /// What its fields say, by their ids.
     pub fn held(&self) -> impl Iterator<Item = (String, Value)> + '_ {
         let held = PARTS.iter().filter(|(part, _)| self.held.contains(part));
@@ -542,7 +552,7 @@ fn stereotypes_in(form: &UmlForm, kind: &str, stereotypes: &[(Stereotype, bool)]
     all
 }
 
-/// `saysInUml`: what a kind asks beside its name, before what it is for.
+/// `saysInUml`: what a kind asks beside its name and a constraint's OCL, before what it is for.
 pub(super) fn fields(
     ws: &Workspace,
     form: &UmlForm,
@@ -552,15 +562,6 @@ pub(super) fn fields(
     let hinted = |hint: &str| json!({ "hint": hint });
     let rows = |row: &str, hint: &str| json!({ "row": row, "hint": hint });
     let mut all = Vec::new();
-    // A constraint is its OCL (J113); where that does not parse is a hint, not a refusal.
-    if asks(kind, "specification") {
-        let mut more = hinted("inv: self.age >= 0");
-        if let Some(problem) = problem_in(form.text("specification")) {
-            more["problem"] = json!(problem);
-        }
-        more["asks"] = json!("form");
-        all.push(field("uml.specification", "lines", "Constraint", more));
-    }
     all.extend(stereotypes_in(form, kind, stereotypes));
     let mut ask = |part: &str, shown, label, more: &dyn Fn() -> Value| {
         if asks(kind, part) {

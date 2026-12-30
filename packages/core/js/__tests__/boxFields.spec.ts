@@ -682,5 +682,5 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
 
 /** Half of what ran on 2026-12-30 (BOX_FIELDS_COUNTS=<file> writes it there). */
 const FLOORS = { edited: 314, added: 41, tagged: 15, constraints: 3, picked: 209, typed: 778, tables: 29, notes: 13, code: 15, classes: 57, otherUml: 88, umlPicked: 60, sysml: 123, sysmlPicked: 39, untouched: 77, missing: 94, measured: 1 }
-const ON_FLOORS = { ports: 31, onBoxes: 24, onLines: 10, titled: 26, missing: 57, elsewhere: 0, refused: 8 }
+const ON_FLOORS = { ports: 31, onBoxes: 24, onLines: 10, titled: 26, missing: 54, elsewhere: 18, refused: 8 }
 const UML_FLOORS = { typed: 2976, picked: 2085, slots: 126, tags: 635, problems: 9 }

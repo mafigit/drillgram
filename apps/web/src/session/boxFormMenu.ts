@@ -58,6 +58,8 @@ export interface BoxFormAsked {
   kind: ElementKind
   /** Of a box that is there, not of a new one. */
   edit?: boolean
+  /** Opened by "Add constraint" on a box or a line (J113, #42): its OCL is asked for whatever else the form is made. */
+  adds?: 'constraint'
   details: BoxFormDetails
   /** Code's language and what it is there, as picked: together its technology. */
   code: { language: string; construct: string }
@@ -168,14 +170,18 @@ function stereotypesIn({ details: { uml }, stereotypes = [] }: BoxFormAsked): Fo
   ]
 }
 
+/** A constraint is its OCL (J113); where that does not parse is a hint, not a refusal. */
+function saysOcl({ details, adds, ocl }: BoxFormAsked): FormField[] {
+  if (!isConstraint(details) && adds !== 'constraint') return []
+  const problem = ocl && constraintProblem(details.uml.specification ?? '', ocl)
+  return [{ id: 'uml.specification', as: 'lines', label: 'Constraint', hint: 'inv: self.age >= 0', ...(problem !== undefined && { problem }), asks: 'form' }]
+}
+
 /** What a kind of UML says beside its name (J89): any its stereotypes, a classifier its compartments, a row each as UML writes a feature. */
 function saysInUml(asked: BoxFormAsked): FormField[] {
-  const { details: { uml }, classes = [], interactions = [], ocl } = asked
+  const { details: { uml }, classes = [], interactions = [] } = asked
   if (uml.metaclass === '') return []
-  const problem = isConstraint(asked.details) && ocl ? constraintProblem(uml.specification ?? '', ocl) : undefined
   return [
-    // A constraint is its OCL (J113); where that does not parse is a hint, not a refusal.
-    ...(isConstraint(asked.details) ? [{ id: 'uml.specification', as: 'lines', label: 'Constraint', hint: 'inv: self.age >= 0', ...(problem !== undefined && { problem }), asks: 'form' } as const] : []),
     ...stereotypesIn(asked),
     // A profile's (J111).
     ...(elementHas(uml.metaclass, 'applied') ? [{ id: 'uml.applied', as: 'check', label: 'Applied to the workspace' } as const] : []),
@@ -284,7 +290,7 @@ function says({ language }: BoxFormAsked['code']): FormField[] {
 
 /** What the form of a box asks, as it stands. */
 export function boxFormMenu(asked: BoxFormAsked): BoxFormMenu {
-  const { kind, edit, details, code, linked, umlShown, sysmlShown, sysmlWas = '', inherited } = asked
+  const { kind, edit, adds, details, code, linked, umlShown, sysmlShown, sysmlWas = '', inherited } = asked
   const { shape, uml, sysml } = details
   const takes = kindDetails(kind)
   const note = isNote(details)
@@ -300,9 +306,10 @@ export function boxFormMenu(asked: BoxFormAsked): BoxFormMenu {
   ]
   const fields: FormField[] = [
     // "Title", not "Name": iOS Safari offers a contact for any field called "Name".
-    ...(note ? [] : [{ id: 'name', as: 'text', label: 'Title' } as const]),
+    ...(note && !adds ? [] : [{ id: 'name', as: 'text', label: 'Title' } as const]),
     // First after its title (J176): it decides the fields under it.
     ...(!note && sysmlShown ? [{ id: 'sysml.metaclass', as: 'choice', label: 'SysML kind', title: 'What it is in SysML v2', choices: sysmlChoices(sysmlWas), asks: 'form' } as const, ...besideItsKind(details)] : []),
+    ...saysOcl(asked),
     ...saysInUml(asked),
     ...saysInSysml(details),
     ...describes(asked, takes.language),
@@ -454,7 +461,13 @@ export function rowsPasted({ text, at, rows }: { text: string; at: number; rows:
   return { rows: [...rows.slice(0, from), ...lines, ...rows.slice(at + 1)], focus: from + lines.length - 1 }
 }
 
-/** What is said at the title of a new box without a name; a note and a constraint go by their text. */
-export function nameProblem({ edit, details, linked }: BoxFormAsked, name: string): string | undefined {
-  return !edit && !isNote(details) && !isConstraint(details) && linked === undefined && name.trim() === '' ? 'Give it a name.' : undefined
+/**
+ * What a new box is still to say before it is added, by its field: a name, as only a note and a constraint go by their
+ * text, and the OCL of a constraint on a box or a line.
+ */
+export function missingOf({ edit, adds, details, linked }: BoxFormAsked, name: string): Record<string, string> | undefined {
+  if (edit || linked !== undefined) return undefined
+  if (!isNote(details) && !isConstraint(details) && name.trim() === '') return { name: 'Give it a name.' }
+  if (adds === 'constraint' && !details.uml.specification?.trim()) return { 'uml.specification': 'Give it its OCL.' }
+  return undefined
 }

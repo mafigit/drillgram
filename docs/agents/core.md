@@ -2561,7 +2561,8 @@ the core is compared with.
   `{new, form, portOn: box}` gives `portAdded`, `{new, form, constraintOn: {object}}` or `{connection}` gives
   `constraintAdded` (`addPortEvent`, `addConstraintEvent` of `session/boxes.ts`). A constraint wants its OCL first
   (`{missing: {"uml.specification": "Give it its OCL."}}`) and no title. A box or a line that is gone, or that takes none, is
-  refused in the words of `add_port` and `add_constraint`.
+  refused in the words of `add_port` and `add_constraint`. `constraintOn` goes to `boxForm` too: the OCL is then asked for,
+  and the title, whatever else the form is made.
 - `boxSaved` `{name, details, box}` or `{name, details, kind, at? | middle?}` (`addBoxEvent`, `editBoxEvent` of apps/web
   `session/boxes.ts`; `edit.rs`, which the tools use too): what a person's form of a box saves, the `event` to give
   `session_event`, with the room its card needs and its place. `details` are the form's, tidied as the event is applied.

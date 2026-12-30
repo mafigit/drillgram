@@ -14,8 +14,7 @@ import { failureText } from '../../lib/api'
 import type { WorkspaceInfo } from '../../lib/api'
 import { isYours, openedSaid } from '../../lib/homeLists'
 import { keepPreview, previewOf } from '../../lib/previews'
-import { bookmarkOfWorkspace, courseGoesWith, placeSaid } from '../../tutorials/bookmark'
-import { courseNamed } from '../../tutorials/catalogue'
+import { courseOfWorkspace } from '../../tutorials/bookmark'
 import DiagramPreview from './DiagramPreview.vue'
 
 // A list of workspaces on Home (J132): a row each, or a card in a grid. The name opens the
@@ -55,13 +54,7 @@ const said = (workspace: WorkspaceInfo) => (workspace.openedAt === null && works
 const fullDate = (at: string | null) => (at === null ? undefined : new Date(at).toLocaleString())
 const ownerOf = (workspace: WorkspaceInfo) => (isYours(workspace) ? 'You' : workspace.owner)
 /** A workspace a course made: the row says so, and where the learner is when the lesson is in it (J159). */
-function courseOf(workspace: WorkspaceInfo): string | undefined {
-  const kept = bookmarkOfWorkspace(workspace.id)
-  const course = kept && courseNamed(kept.course)
-  if (!kept || !course) return undefined
-  const place = kept.workspace === workspace.id ? placeSaid(kept) : undefined
-  return place ? `Course · ${place}` : 'Course'
-}
+const courseOf = (workspace: WorkspaceInfo) => courseOfWorkspace(workspace.id)?.says
 
 // A row's menu (J161): rename, duplicate and delete it without opening it. Its owner renames and
 // deletes it; a copy is anybody's who may read it.
@@ -261,7 +254,7 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
         <DialogDescription>
           "{{ asked.workspace.name }}" goes with every diagram, object and connection in it, and its change log, for everybody it is
           shared with. Undo, on the note that says it went, brings it back for a few seconds.
-          <template v-if="courseGoesWith(asked.workspace.id)">{{ courseGoesWith(asked.workspace.id) }}</template>
+          {{ courseOfWorkspace(asked.workspace.id)?.goes }}
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>

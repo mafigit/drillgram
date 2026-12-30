@@ -138,7 +138,37 @@ struct Panel<'a> {
     touch: bool,
 }
 
-/// `{do: "lesson", tutorials, workspaces, open?, quiz?, touch?, courses?}` → `LessonShown`, or null where no lesson is open here.
+/// `LESSON_WORDS` of apps/web `session/lessonShown.ts`: what the panel says at every step.
+fn words() -> Value {
+    json!({
+        "lesson": "Lesson",
+        "close": { "says": "Close the lesson", "about": "Close the lesson: your place is kept, and Resume lesson in the top bar opens it again" },
+        "unfold": "Open the lesson",
+        "fold": { "says": "Fold the lesson", "about": "Fold the lesson: the map gets its width back" },
+        "outline": "The modules of the course",
+        "done": "Done",
+        "progress": "Course progress",
+        "checks": "Checks",
+        "clues": "Clues for this step",
+        "open": "Steps still open",
+        "cards": "Cards to sort",
+        "order": "Order",
+        "feedback": "Feedback",
+        "more": "Show the whole step",
+        "less": "Show less",
+    })
+}
+
+/// `lessonClosed` of apps/web `tutorials/bookmark.ts`: the way back to a lesson that is closed (J168).
+fn closed() -> Value {
+    json!({ "closed": {
+        "key": "reopen", "says": "Resume lesson",
+        "about": "Resume lesson: the course of this workspace, where you left it",
+    } })
+}
+
+/// `{do: "lesson", tutorials, workspaces, open?, quiz?, touch?, courses?}` → `LessonShown`, `{closed}` where the lesson of
+/// this workspace is closed, or null where it has none.
 pub(super) fn shown(
     session: &mut Session,
     asked: &Value,
@@ -148,6 +178,10 @@ pub(super) fn shown(
     let Some(tutorials) = read::<Tutorials>(asked, "tutorials")? else {
         return Ok(Value::Null);
     };
+    let kept = tutorials.bookmark(session)?;
+    if kept.is_some_and(|kept| !kept.says("open")) {
+        return Ok(closed());
+    }
     let open: Open = read(asked, "open")?.unwrap_or_default();
     let whole_course = open.outline || open.ended;
     let standing = Standing::of(session, &courses, &tutorials, measure, whole_course)?;
@@ -260,6 +294,10 @@ impl<'a> Panel<'a> {
             ),
             ("brief", Some(json!(brief))),
             ("passed", Some(json!(self.all_passed()))),
+            (
+                "folded",
+                self.now.bookmark.says("folded").then(|| json!(true)),
+            ),
             ("progress", Some(json!(self.progress()))),
             (
                 "hintsQuiet",
@@ -271,6 +309,7 @@ impl<'a> Panel<'a> {
             ("end", end),
             ("step", shown),
             ("foot", foot),
+            ("words", Some(words())),
         ])))
     }
 
@@ -321,7 +360,8 @@ impl<'a> Panel<'a> {
             // A part whose modules are all done is folded, unless the learner is in it.
             let folded = self.open.unfolded.get(*title).and_then(Value::as_bool);
             let open = folded.unwrap_or_else(|| within.clone().any(|at| at == here || !done(at)));
-            json!({ "title": title, "open": open, "modules": within.map(line).collect::<Vec<_>>() })
+            let about = if title.is_empty() { "Modules".to_string() } else { format!("Modules: {title}") };
+            json!({ "title": title, "about": about, "open": open, "modules": within.map(line).collect::<Vec<_>>() })
         });
         let to = self.open.jump.filter(|to| *to < modules.len());
         let asks = to.map(|to| {

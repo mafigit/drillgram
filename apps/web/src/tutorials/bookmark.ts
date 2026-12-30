@@ -99,17 +99,37 @@ export const bookmarkInWorkspace = (workspace: string): Bookmark | undefined => 
 
 /**
  * The bookmark of the course a workspace is for: the one the lesson is in, or another part of a
- * course (J159). Home marks the workspace with it, and deleting it says the place goes too.
+ * course (J159).
  */
-export const bookmarkOfWorkspace = (workspace: string): Bookmark | undefined =>
+const bookmarkOfWorkspace = (workspace: string): Bookmark | undefined =>
   Object.values(readAll()).find((kept) => kept.workspace === workspace || Object.values(kept.parts ?? {}).includes(workspace))
 
-/** What deleting a course's workspace takes with it, said in its question (J161); none for a workspace of no course. */
-export function courseGoesWith(workspace: string): string | undefined {
+/**
+ * What a course's workspace says: on its row on Home that a course made it, and where the learner is when the
+ * lesson is in it (J159); and in the question before it is deleted what goes with it (J161). None for a workspace
+ * of no course. The core says the same (`places`, packages/core/src/tutorial/cards.rs), for the native apps.
+ */
+export function courseOfWorkspace(workspace: string): { says: string; goes: string } | undefined {
   const kept = bookmarkOfWorkspace(workspace)
   const course = kept && courseNamed(kept.course)
-  return course ? `Your place in "${course.name}" goes with it.` : undefined
+  if (!kept || !course) return undefined
+  const place = kept.workspace === workspace ? placeSaid(kept) : undefined
+  return { says: place ? `Course · ${place}` : 'Course', goes: `Your place in "${course.name}" goes with it.` }
 }
+
+/**
+ * The way back to a lesson that is closed, for as long as it is (J168); none while it is open, or without one. The core
+ * says the same (`closed` of `lesson`, packages/core/src/session/lesson_panel.rs), for the native apps.
+ */
+export const lessonClosed = (bookmark: Bookmark | undefined) =>
+  bookmark && !bookmark.open ? ({ key: 'reopen', says: 'Resume lesson', about: 'Resume lesson: the course of this workspace, where you left it' } as const) : undefined
+
+/** What the lesson's column says before the course has come, too: its name, and the button that closes it. The rest is `LESSON_WORDS` (session/lessonShown.ts). */
+export const LESSON_COLUMN = {
+  lesson: 'Lesson',
+  /** `about`: what the button does, said more fully as the pointer rests on it. */
+  close: { says: 'Close the lesson', about: 'Close the lesson: your place is kept, and Resume lesson in the top bar opens it again' },
+} as const
 
 /**
  * How far into its course a bookmark is, from 0 to 1: the modules behind it and the share of the

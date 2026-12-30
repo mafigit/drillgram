@@ -1,4 +1,5 @@
 import type { CheckStatus, QuizResult, Step, StepPlace, Tutorial } from '@drillgram/model'
+import { LESSON_COLUMN } from '../tutorials/bookmark'
 import type { Bookmark } from '../tutorials/bookmark'
 import type { CourseEntry } from '../tutorials/catalogue'
 import { forTouch } from '../tutorials/touch'
@@ -9,6 +10,31 @@ import type { QuizDraft, QuizShown } from './quizShown'
 // A lesson as its panel shows it (Tutorial 2/11): where the learner is, the outline, the step with its text, its checks
 // and the help for it, the end of the course, and which button stands out. How it is laid out, folded or pulled up is
 // the panel's own. The core says the same (`lessonShown`, packages/core/src/session/lesson_panel.rs), for the native apps.
+
+/** The words the panel has at every step (J118, J119, J163, J167). */
+export const LESSON_WORDS = {
+  ...LESSON_COLUMN,
+  /** The rail's button, and the one that folds the column to it. */
+  unfold: 'Open the lesson',
+  fold: { says: 'Fold the lesson', about: 'Fold the lesson: the map gets its width back' },
+  /** What the header's place in the course opens. */
+  outline: 'The modules of the course',
+  /** A module that is done, in the outline. */
+  done: 'Done',
+  /** The names of the panel's parts, to a screen reader. */
+  progress: 'Course progress',
+  checks: 'Checks',
+  clues: 'Clues for this step',
+  /** The steps still open, at the end of the course. */
+  open: 'Steps still open',
+  /** A quiz's cards that are in no group yet, its items in their order, and how it was graded. */
+  cards: 'Cards to sort',
+  order: 'Order',
+  feedback: 'Feedback',
+  /** A phone's handle: at rest, and pulled up. */
+  more: 'Show the whole step',
+  less: 'Show less',
+} as const
 
 /** What a jump to a module does, said before it is made (#57). */
 export type JumpPlace =
@@ -108,13 +134,15 @@ export interface LessonShown {
   /** Folded to a rail: the step, and the checks passed; with a tick once all are (`passed`). */
   brief: string
   passed: boolean
+  /** The column is folded to its rail; a sheet under the canvas is never. */
+  folded?: true
   /** The steps done of the whole course, 0 to 100. */
   progress: number
   /** The hints of the notation are not explained yet: they are kept quiet (J166). */
   hintsQuiet?: true
   outline?: {
-    /** One without a title is all there is. */
-    parts: { title: string; open: boolean; modules: { at: number; number: string; title: string; about: string; done: boolean; here?: string }[] }[]
+    /** One without a title is all there is; `about` names the list of its modules. */
+    parts: { title: string; about: string; open: boolean; modules: { at: number; number: string; title: string; about: string; done: boolean; here?: string }[] }[]
     asks?: LessonQuestion
   }
   /** The end of the course, in the place of the step and its buttons. */
@@ -149,6 +177,8 @@ export interface LessonShown {
   }
   /** At the foot of the step: a question, else Back and Next or Finish. */
   foot?: { asks: LessonQuestion } | { buttons: LessonButton[] }
+  /** What the panel says at every step. */
+  words: typeof LESSON_WORDS
 }
 
 /** The steps still open at the end that are offered there (J159). */
@@ -187,7 +217,7 @@ function outlineShown({ entry, course, place, done, jumpPlace, open = {} }: Less
     parts: named.map((part, at) => {
       const within = modules.slice(part.from, named[at + 1]?.from ?? modules.length)
       // A part whose modules are all done is folded, unless the learner is in it.
-      return { title: part.title, open: open.unfolded?.[part.title] ?? within.some((one) => one.here !== undefined || !one.done), modules: within }
+      return { title: part.title, about: part.title ? `Modules: ${part.title}` : 'Modules', open: open.unfolded?.[part.title] ?? within.some((one) => one.here !== undefined || !one.done), modules: within }
     }),
     ...(to && {
       asks: {
@@ -308,9 +338,11 @@ export function lessonShown(now: LessonNow): LessonShown | undefined {
     where: { module: `Module ${place.module + 1} of ${course.modules.length}`, title: module.title, step: stepOf },
     brief: checks.length > 0 ? `${stepOf} · ${passed} of ${checks.length} checks` : stepOf,
     passed: allPassed,
+    ...(bookmark?.folded && { folded: true }),
     progress,
     ...(beforeHints(course, place) && { hintsQuiet: true }),
     ...(open.outline && { outline: outlineShown(now) }),
     ...(open.ended ? { end: endShown(now) } : { step: stepShown(), foot: foot() }),
+    words: LESSON_WORDS,
   }
 }

@@ -22,7 +22,7 @@ import { openCourse } from '../../composables/useLesson'
 import type { Lesson } from '../../composables/useLesson'
 import { courseAfter } from '../../tutorials/catalogue'
 import { SHOW_ME } from '../../tutorials/anchors'
-import { lessonShown } from '../../session/lessonShown'
+import { LESSON_WORDS, lessonShown } from '../../session/lessonShown'
 import type { LessonPress } from '../../session/lessonShown'
 import LessonQuiz from './LessonQuiz.vue'
 
@@ -198,24 +198,24 @@ onKeyStroke('Escape', () => {
 <template>
   <aside
     ref="panel"
-    aria-label="Lesson"
+    :aria-label="LESSON_WORDS.lesson"
     class="lesson bg-background text-foreground relative z-10 flex shrink-0 flex-col text-sm"
     :style="sheetStyle"
     :class="
       narrow
         ? ['border-t', over ? 'lesson-over z-30 max-h-[70dvh] rounded-t-2xl' : 'max-h-[45dvh]']
-        : lesson.folded.value
+        : shown?.folded
           ? 'w-12 border-r'
           : 'w-88 border-r'
     "
   >
     <!-- The rail: the step and the checks, the rest of the room is the map's. -->
-    <div v-if="lesson.folded.value && !narrow" class="flex h-full flex-col items-center gap-3 py-2">
-      <Button variant="ghost" size="icon" aria-label="Open the lesson" title="Open the lesson" @click="lesson.press('fold')">
+    <div v-if="shown?.folded && !narrow" class="flex h-full flex-col items-center gap-3 py-2">
+      <Button variant="ghost" size="icon" :aria-label="shown.words.unfold" :title="shown.words.unfold" @click="lesson.press('fold')">
         <PanelLeftOpenIcon aria-hidden="true" />
       </Button>
-      <p class="rail-words text-muted-foreground text-xs tabular-nums" :title="shown?.brief">{{ shown?.brief }}</p>
-      <span v-if="shown?.passed" class="bg-foreground text-background grid size-4 place-items-center rounded-full" aria-hidden="true">
+      <p class="rail-words text-muted-foreground text-xs tabular-nums" :title="shown.brief">{{ shown.brief }}</p>
+      <span v-if="shown.passed" class="bg-foreground text-background grid size-4 place-items-center rounded-full" aria-hidden="true">
         <CheckIcon class="size-3" stroke-width="3" />
       </span>
     </div>
@@ -231,7 +231,7 @@ onKeyStroke('Escape', () => {
         @click="pull"
       >
         <span class="bg-foreground/25 h-1 w-9 rounded-full" aria-hidden="true" />
-        <span class="flex items-center gap-1">{{ expanded ? 'Show less' : 'Show the whole step' }}<ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': !expanded }" aria-hidden="true" /></span>
+        <span class="flex items-center gap-1">{{ expanded ? shown.words.less : shown.words.more }}<ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': !expanded }" aria-hidden="true" /></span>
       </button>
 
       <header class="flex shrink-0 items-center gap-1 px-2 pt-1" :class="narrow ? 'pb-0' : 'pt-2 pb-1'">
@@ -239,7 +239,7 @@ onKeyStroke('Escape', () => {
           type="button"
           class="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 aria-expanded:bg-muted aria-expanded:text-foreground flex min-w-0 flex-1 items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs font-medium outline-none focus-visible:ring-3"
           :aria-expanded="lesson.outline.value"
-          title="The modules of the course"
+          :title="shown.words.outline"
           @click="lesson.press('outline')"
         >
           <!-- Read as one line, "Module 4 of 17 · Containers · Step 2 of 5"; seen as the counts over the title. -->
@@ -252,16 +252,16 @@ onKeyStroke('Escape', () => {
           </span>
           <ChevronDownIcon class="size-3.5 shrink-0 transition-transform" :class="{ 'rotate-180': lesson.outline.value }" aria-hidden="true" />
         </button>
-        <Button v-if="!narrow" variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Fold the lesson" title="Fold the lesson: the map gets its width back" @click="lesson.press('fold')">
+        <Button v-if="!narrow" variant="ghost" size="icon-sm" class="text-muted-foreground" :aria-label="shown.words.fold.says" :title="shown.words.fold.about" @click="lesson.press('fold')">
           <PanelLeftCloseIcon aria-hidden="true" />
         </Button>
-        <Button variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Close the lesson" title="Close the lesson: your place is kept, and Resume lesson in the top bar opens it again" @click="lesson.press('close')">
+        <Button variant="ghost" size="icon-sm" class="text-muted-foreground" :aria-label="shown.words.close.says" :title="shown.words.close.about" @click="lesson.press('close')">
           <XIcon aria-hidden="true" />
         </Button>
       </header>
       <div
         role="progressbar"
-        aria-label="Course progress"
+        :aria-label="shown.words.progress"
         aria-valuemin="0"
         aria-valuemax="100"
         :aria-valuenow="shown.progress"
@@ -284,7 +284,7 @@ onKeyStroke('Escape', () => {
             {{ part.title }}
             <ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': part.open }" aria-hidden="true" />
           </button>
-          <ul v-show="part.open" :aria-label="part.title ? `Modules: ${part.title}` : 'Modules'" class="flex flex-col">
+          <ul v-show="part.open" :aria-label="part.about" class="flex flex-col">
             <li v-for="one in part.modules" :key="one.at">
               <button
                 type="button"
@@ -302,7 +302,7 @@ onKeyStroke('Escape', () => {
                 </span>
                 <span class="min-w-0 flex-1 truncate" :class="{ 'font-medium': one.here }">
                   <span class="text-muted-foreground tabular-nums">{{ one.number }}</span> {{ one.title }}
-                  <span class="sr-only">{{ one.done ? ', Done' : '' }}</span>
+                  <span class="sr-only">{{ one.done ? `, ${shown.words.done}` : '' }}</span>
                 </span>
                 <span v-if="one.here" class="text-muted-foreground shrink-0 text-xs">{{ one.here }}</span>
               </button>
@@ -330,7 +330,7 @@ onKeyStroke('Escape', () => {
         </p>
         <template v-if="shown.end.open">
           <p class="leading-relaxed">{{ shown.end.open.says }}</p>
-          <ul aria-label="Steps still open" class="flex w-full flex-col gap-1">
+          <ul :aria-label="shown.words.open" class="flex w-full flex-col gap-1">
             <li v-for="open in shown.end.open.steps" :key="`${open.place.module} ${open.place.index}`">
               <Button variant="outline" size="sm" class="w-full justify-start" :aria-label="open.about" @click="lesson.press({ step: open.place })">
                 <span class="truncate">{{ open.title }}</span>
@@ -364,7 +364,7 @@ onKeyStroke('Escape', () => {
         <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
         <div v-copy-code class="lesson-text leading-relaxed" :class="{ 'line-clamp-2': textCut }" @click="onText" v-html="text" />
 
-        <ul v-if="now.checks.length > 0" aria-label="Checks" class="flex flex-col gap-2">
+        <ul v-if="now.checks.length > 0" :aria-label="shown.words.checks" class="flex flex-col gap-2">
           <li v-for="status in now.checks" :key="status.id" class="flex items-start gap-2.5">
             <span class="relative mt-0.5 size-4 shrink-0" aria-hidden="true">
               <Transition name="tick">
@@ -397,7 +397,7 @@ onKeyStroke('Escape', () => {
 
         <!-- A clue of the lesson, not a hint: the canvas's hints are notation rules (J159). At rest too
              on a phone (J167): the sheet stays down, and the bar a clue names in sight. -->
-        <ol v-if="now.clues.length > 0" ref="clues" aria-label="Clues for this step" class="flex flex-col gap-1.5">
+        <ol v-if="now.clues.length > 0" ref="clues" :aria-label="shown.words.clues" class="flex flex-col gap-1.5">
           <li v-for="(hint, at) in now.clues" :key="at" class="bg-muted flex items-start gap-2 rounded-xl px-2.5 py-2 text-xs leading-snug">
             <MessageCircleQuestionMarkIcon class="text-muted-foreground mt-px size-3.5 shrink-0" aria-hidden="true" />
             <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->

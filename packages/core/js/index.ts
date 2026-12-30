@@ -958,6 +958,11 @@ export interface CoreCourses {
   /** The catalogue (J159, J166; apps/web session/courseCards.ts): what the card of each course says and offers. */
   cards(ask: CoursesAsk): CoursesShown | { unported: string } | { wants: ToolWant[] }
   /**
+   * What the workspaces a course made say (J159, J161; `courseOfWorkspace`, apps/web tutorials/bookmark.ts), in the order
+   * they are given: `says` on their row on Home, `goes` in the question before one is deleted.
+   */
+  places(ask: CoursesAsk): { id: string; says: string; goes: string }[] | { unported: string } | { wants: ToolWant[] }
+  /**
    * What a press on a course does: it `opens` a workspace, its `bookmark` to be kept first, whole; or one is to be made
    * under a `name` with the `event` its one change, and the same asked again with that one as `made`. `review`: of the
    * button of that key. `paired`: an agent is paired with the workspace that is left. `null` for a course being written.
@@ -1221,10 +1226,10 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
   modelViews(handle: number, asked?: { tags?: boolean; decisions?: boolean }): ModelViewsMenu | { unported: string }
   /**
    * The lesson of the course this workspace is for, as its panel shows it (`lessonShown`, apps/web session/lessonShown.ts), its
-   * checks run now: ask again after every change and every press. `null`: no lesson is open here. `quiz`: the draft of its
-   * quiz, without which it is as the bookmark keeps it. The session and the bookmark stay as they are.
+   * checks run now: ask again after every change and every press. `closed`: the button that presses `reopen` (J168), said
+   * while its lesson is closed. `null`: this workspace has none. `quiz`: the draft of its quiz, without which it is as the bookmark keeps it. The session and the bookmark stay as they are.
    */
-  lesson(handle: number, asked: LessonAsk, measure?: ClientMeasure): LessonShown | null | { refused: string } | { unported: string } | { wants: ToolWant[] }
+  lesson(handle: number, asked: LessonAsk, measure?: ClientMeasure): LessonShown | { closed: { key: 'reopen'; says: string; about: string } } | null | { refused: string } | { unported: string } | { wants: ToolWant[] }
   /**
    * What a press in the lesson does (`press`, apps/web composables/useLesson.ts), at the time `at`; the workspace is changed
    * where it says so. `null`: no lesson is open here. `begin` is asked as a workspace is opened and after a course pressed
@@ -1815,10 +1820,12 @@ export interface LessonShown {
   where: { module: string; title: string; step: string }
   brief: string
   passed: boolean
+  /** The column is folded to its rail. */
+  folded?: true
   progress: number
   /** The notation's hints are not explained yet: they are kept quiet. */
   hintsQuiet?: true
-  outline?: { parts: { title: string; open: boolean; modules: { at: number; number: string; title: string; about: string; done: boolean; here?: string }[] }[]; asks?: LessonQuestion }
+  outline?: { parts: { title: string; about: string; open: boolean; modules: { at: number; number: string; title: string; about: string; done: boolean; here?: string }[] }[]; asks?: LessonQuestion }
   end?: {
     done: boolean
     title: string
@@ -1842,6 +1849,25 @@ export interface LessonShown {
     remember?: { title: string; text: string }
   }
   foot?: { asks: LessonQuestion } | { buttons: LessonButton[] }
+  /** What the panel says at every step (`LESSON_WORDS`, apps/web session/lessonShown.ts). */
+  words: LessonWords
+}
+export interface LessonWords {
+  lesson: string
+  close: { says: string; about: string }
+  unfold: string
+  fold: { says: string; about: string }
+  outline: string
+  done: string
+  progress: string
+  checks: string
+  clues: string
+  open: string
+  cards: string
+  order: string
+  feedback: string
+  more: string
+  less: string
 }
 /** A quiz as it is shown (`QuizShown`, apps/web session/quizShown.ts). */
 export interface QuizShown {
@@ -2287,6 +2313,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     courses: {
       step: (request) => answered(ask(core.tutorial_step, request)),
       cards: (request) => answered(ask(core.tutorial_step, { ...request, do: 'cards' })),
+      places: (request) => answered(ask(core.tutorial_step, { ...request, do: 'places' })),
       press: (request) => answered(ask(core.tutorial_step, { ...request, do: 'press' })),
     },
     layout: {

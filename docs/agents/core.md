@@ -1949,6 +1949,9 @@ Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials
     about}, buttons: [{key, says, about, look}], none?, card?}]}`: `mark` said first with a tick, `says` how long it takes or
     how far the learner is, `progress.at` 0 to 100, `about` of a button its name to a screen reader, `none` in place of
     buttons while a course is being written, `card` its About in Markdown.
+  - `{"do":"places"}` (`core.courses.places`; `courseOfWorkspace` of apps/web `tutorials/bookmark.ts`) → `[{id, says, goes}]`
+    of those `workspaces` a course made, in their order: `says` on the row on Home ("Course · 2 of 7 steps done", J159),
+    `goes` in the question before it is deleted ("Your place in "…" goes with it.", J161).
   - `{"do":"press","course","review","paired","made"}` (`core.courses.press`) → `{opens, bookmark}`: keep the bookmark, whole,
     in the place of the course's one, then open that workspace; `{makes: {name, event}}`: make a workspace of that name with
     the event its one change and ask the same with its id as `made`; `null` for a course being written. `review` is the
@@ -2583,16 +2586,21 @@ the core is compared with.
   `js/__tests__/boxPlaced.spec.ts` compares them.
 - `lesson` `{tutorials, workspaces, open?, quiz?, touch?, courses?, widths}` (`lessonShown` of apps/web `session/lessonShown.ts`;
   `session/lesson_panel.rs`): the lesson of the course this workspace is for, as its panel shows it (J118, J119, J159, J166),
-  its checks run now; `null` where there is none or it is closed. `tutorials` as a tool gets them, `workspaces`
+  its checks run now; `null` where there is none. Of a lesson that is closed it says `{closed: {key, says, about}}`, the
+  button "Resume lesson" (J168; `lessonClosed` of `tutorials/bookmark.ts`), for as long as it is.
+  Who may only read has no lesson on the web, open or closed: the client does not ask. `tutorials` as a tool gets them, `workspaces`
   `[{id, name, role?}]`; `{wants: [{want: "courses"}]}` and `{needs}` as elsewhere. It only looks: a lesson nobody opened yet
   is shown as it would open, and a step its checks finish is kept by `lessonPressed` (`check`) and the tools.
-  - `where`, `brief` (the folded rail), `passed` (its tick), `progress` 0 to 100, `hintsQuiet` (the notation's hints are not
+  - `where`, `brief` (the folded rail), `passed` (its tick), `folded` (a column is folded to its rail; a sheet under the
+    canvas never is), `progress` 0 to 100, `hintsQuiet` (the notation's hints are not
     explained yet: no count of them is shown); with `open.outline` the `outline` in its
     parts, `open` or folded, with what a jump asks first; `step` with its `text` in Markdown (`#show:<name>` lights a control),
     `checks` with their `sign` and `why`, `quiz`, `clues`, `help` and `remember`; `foot`, a question or Back and Next or
     Finish; at the end of the course `end` in the place of `step` and `foot`. Every button has its `key`, and `look`:
     `strong` is the one to press. `short`: on a phone at rest its text may be cut, and `pairAgain` and `remember` wait until
-    the sheet is pulled up. A button of the help that is `off` stays there, dimmed; `lights` names the control of "Show me".
+    the sheet is pulled up. `words` is what the
+    panel says at every step (`LESSON_WORDS` of `session/lessonShown.ts`): the header's buttons, a phone's handle, the names
+    of its parts to a screen reader, a quiz's too. A button of the help that is `off` stays there, dimmed; `lights` names the control of "Show me".
   - `open` is what is open in the panel, which the client keeps while the step is open: `hints` asked for, `gate` (Next or
     Finish pressed with the step not done), `back` (Back at the start of a part), `outline`, `jump` a module, `unfolded` by the
     parts' titles, `ended`, `picking`, `solving`, `lit`, `going`.
@@ -2789,7 +2797,8 @@ containers added, 484 updated, the panel compared again after each and after an 
 `js/__tests__/courseCards.spec.ts` holds the catalogue of courses to apps/web's `session/courseCards.ts` as JSON text, on
 4,000 seeded sets of bookmarks and workspaces (two courses more, being written, beside the catalogue's), and presses every
 course: 5,354 opened where they were left, 869 begun in a workspace that is there, 4,449 made, on 2026-12-30.
-`COURSE_CARDS_COUNTS=<file>` writes the counts.
+It compares `places` on 4,000 sets more, one of a course
+that is no more among them (3,243 workspaces of a course, 6,700 of none). `COURSE_CARDS_COUNTS=<file>` writes the counts.
 
 `js/__tests__/tutorials.spec.ts` holds `lesson` to apps/web's `session/lessonShown.ts` and `session/quizShown.ts` as JSON text,
 after the calls of its plays and at every step of every course, with this and that open in the panel by seed (5,934 panels on

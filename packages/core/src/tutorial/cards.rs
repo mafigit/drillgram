@@ -1,5 +1,6 @@
 //! The courses as they are offered (J159, J166), for a native app (#105), as apps/web
-//! `session/courseCards.ts` has them: what the card of each says, and what its press opens or makes.
+//! `session/courseCards.ts` has them: what the card of each says, and what its press opens or makes; and what a
+//! workspace of a course says on Home and before it is deleted (`tutorials/bookmark.ts`, `courseOfWorkspace`).
 //! Asked without a session, through `tutorial_step` with `do` (`ask.rs`): the client hands in the
 //! bookmarks it keeps, by course, and the workspaces it has, and keeps the bookmark it is given.
 
@@ -90,16 +91,14 @@ fn complete(kept: &Value) -> bool {
     kept["done"] == true && kept["complete"] != false
 }
 
-/// `progressOf` and `placeSaid` of a bookmark; none before the lesson said where it is.
-fn place(kept: &Value) -> Applied<Option<(f64, String)>> {
+/// `progressOf` and `placeSaid` of a bookmark; none before the lesson said where it is. The first is none, too, of a
+/// course without modules.
+fn place(kept: &Value) -> Applied<Option<(Option<f64>, String)>> {
     let Some(at) = kept.get("at").filter(|at| !at.is_null()) else {
         return Ok(None);
     };
     let at = At::deserialize(at)
         .map_err(|why| unported(&format!("the place of a bookmark of a course: {why}")))?;
-    if at.modules <= 0.0 {
-        return Ok(None);
-    }
     let finished = kept["finished"].as_array().into_iter().flatten();
     let finished: HashSet<&str> = finished.filter_map(Value::as_str).collect();
     #[expect(
@@ -107,7 +106,7 @@ fn place(kept: &Value) -> Applied<Option<(f64, String)>> {
         reason = "a course has some hundred steps"
     )]
     let finished = finished.len() as f64;
-    Ok(Some(match at.total.filter(|total| *total != 0.0) {
+    let (progress, said) = match at.total.filter(|total| *total != 0.0) {
         Some(total) => {
             let done = js::number_string(finished.min(total));
             (
@@ -128,7 +127,8 @@ fn place(kept: &Value) -> Applied<Option<(f64, String)>> {
                 ),
             )
         }
-    }))
+    };
+    Ok(Some(((at.modules > 0.0).then_some(progress), said)))
 }
 
 /// `courseLength`.
@@ -149,6 +149,7 @@ fn card(course: &Entry, asked: &Asked) -> Applied<Value> {
     let finished = kept.is_some_and(|kept| kept["done"] == true);
     let whole = kept.is_some_and(complete);
     let place = kept.map_or(Ok(None), place)?;
+    let place = place.and_then(|(progress, said)| progress.map(|at| (at, said)));
     let mut said = Map::new();
     let mut say = |key: &str, value: Value| said.insert(key.to_string(), value);
     say("id", json!(course.id));
@@ -224,6 +225,36 @@ pub(super) fn cards(courses: &Courses, asked: &Asked) -> Applied<Value> {
         "about": "Learn by doing, in the editor itself. A course opens in a workspace of its own: your diagrams stay as they are.",
         "courses": cards,
     }))
+}
+
+/// `courseOfWorkspace`: `{do: "places", bookmarks, workspaces}` → of each workspace a course made its `id`, what its row
+/// on Home `says`, and what `goes` with it when it is deleted.
+pub(super) fn places(courses: &Courses, asked: &Asked) -> Applied<Value> {
+    let all = read_all(&asked.bookmarks);
+    let mut said = Vec::new();
+    for There { id, .. } in &asked.workspaces {
+        // The first that names it counts, its course there or not.
+        let in_parts = |kept: &Value| match &kept["parts"] {
+            Value::Object(parts) => parts.values().any(|one| one == id),
+            _ => false,
+        };
+        let kept = all
+            .iter()
+            .find(|(_, kept)| kept["workspace"] == *id || in_parts(kept));
+        let Some((course, kept)) = kept.and_then(|(of, kept)| Some((courses.named(of)?, *kept)))
+        else {
+            continue;
+        };
+        let here = kept["workspace"] == *id;
+        let place = if here { place(kept)? } else { None };
+        let says = place.map_or_else(
+            || "Course".to_string(),
+            |(_, place)| format!("Course · {place}"),
+        );
+        let goes = format!("Your place in \"{}\" goes with it.", course.name);
+        said.push(json!({ "id": id, "says": says, "goes": goes }));
+    }
+    Ok(json!(said))
 }
 
 /// `coursePressed`: `{do: "press", course, review?, paired?, made?, bookmarks, workspaces}` →

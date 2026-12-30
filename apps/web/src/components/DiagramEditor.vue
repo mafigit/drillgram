@@ -329,7 +329,7 @@ import { keepPreview, previewOfWorkspace } from '../lib/previews'
 import { sameData } from '../lib/sameData'
 import TutorialCatalogue from './tutorial/TutorialCatalogue.vue'
 import { LESSON_CLOSED, useLesson } from '../composables/useLesson'
-import { bookmarkInWorkspace } from '../tutorials/bookmark'
+import { bookmarkInWorkspace, lessonClosed } from '../tutorials/bookmark'
 import type { CourseEntry } from '../tutorials/catalogue'
 
 /** The view to show, from the address; the Overview when absent or unknown. */
@@ -3886,7 +3886,7 @@ const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNa
 const lessonShown = computed(() => !guest && !readOnly && !viewer && lesson.shown.value)
 watchEffect(() => (hintsQuiet.value = lessonShown.value && lesson.hintsQuiet.value))
 /** The course of this workspace, its lesson closed: the top bar resumes it for as long as it is (J168). */
-const lessonResumable = computed(() => !guest && !readOnly && !viewer && !lesson.shown.value && lesson.bookmark.value !== undefined)
+const lessonResumable = computed(() => (!guest && !readOnly && !viewer && !lesson.shown.value ? lessonClosed(lesson.bookmark.value) : undefined))
 // Home shows a workspace's Overview as this browser last saw it (J160): kept as it changes, and as the editor is left.
 if (route.params.workspace !== undefined && !readOnly) {
   const writePreview = () => keepPreview(workspaceKey, previewOfWorkspace(store.workspace.value))
@@ -4040,12 +4040,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           variant="ghost"
           size="icon"
           class="xl:w-auto xl:gap-1.5 xl:px-2.5"
-          aria-label="Resume lesson"
-          title="Resume lesson: the course of this workspace, where you left it"
+          :aria-label="lessonResumable.says"
+          :title="lessonResumable.about"
           @click="lesson.reopen()"
         >
           <GraduationCapIcon aria-hidden="true" />
-          <span class="max-xl:hidden">Resume lesson</span>
+          <span class="max-xl:hidden">{{ lessonResumable.says }}</span>
         </Button>
         <ObjectSearch v-model:open="searching" :objects="searchedThrough" @pick="goTo" />
         <template v-if="!readOnly">

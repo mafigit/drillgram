@@ -25,7 +25,7 @@ import { useOpenWorkspaceStore } from '../composables/useWorkspaceStore'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 import { save } from '../export/download'
-import { courseGoesWith } from '../tutorials/bookmark'
+import { courseOfWorkspace } from '../tutorials/bookmark'
 import { browserOnly, failureText } from '../lib/api'
 import MoveToSpaceDialog from './spaces/MoveToSpaceDialog.vue'
 
@@ -272,7 +272,7 @@ function importFile() {
         <DialogDescription>
           "{{ open?.name }}" goes with every diagram, object and connection in it, and its change log, for everybody it is shared
           with. This cannot be undone. Export first what you want to keep.
-          <template v-if="open && courseGoesWith(open.id)">{{ courseGoesWith(open.id) }}</template>
+          <template v-if="open">{{ courseOfWorkspace(open.id)?.goes }}</template>
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>

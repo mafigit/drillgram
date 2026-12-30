@@ -46,7 +46,7 @@ struct Asked {
 /// `{checks, solve?, seed?, nav?}` of a step of work, `{right?, why?, graded?}` of a quiz,
 /// `{unported}`, `{wants: [{want: "courses"}]}` or `{error}`.
 ///
-/// `{do: "cards" | "press", …, courses?}` → what `cards.rs` says.
+/// `{do: "cards" | "places" | "press", …, courses?}` → what `cards.rs` says.
 pub fn step_json(input: &str) -> String {
     let error = |why: String| json!({ "error": why }).to_string();
     match from_text::<Doing>(input) {
@@ -110,6 +110,7 @@ fn offered(what: &str, input: &str, file: Option<Value>) -> String {
     };
     let said = match what {
         "cards" => cards::cards(&courses, &asked),
+        "places" => cards::places(&courses, &asked),
         "press" => match courses.named(asked.course()) {
             Some(course) => cards::pressed(course, &asked),
             None => return error(format!("no course {}", asked.course())),

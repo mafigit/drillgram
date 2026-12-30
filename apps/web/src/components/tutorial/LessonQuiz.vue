@@ -5,6 +5,7 @@ import type { Quiz, QuizAnswer, QuizResult } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { quizAnswer, quizDraft, quizPressed, quizShown } from '../../session/quizShown'
 import type { QuizPress } from '../../session/quizShown'
+import { LESSON_WORDS } from '../../session/lessonShown'
 
 // A lesson's quiz (Tutorial 2/11): choose, sort cards into groups (dragged, or a tap on the card
 // and one on its group), put things in order, or pick boxes on the canvas (the editor's pick
@@ -109,7 +110,7 @@ const name = `quiz-${Math.random().toString(36).slice(2)}`
 
     <!-- Sort: the cards still to place, then the groups. -->
     <template v-else-if="shown.groups">
-      <div v-if="shown.cards?.length" class="flex flex-wrap gap-1.5" aria-label="Cards to sort" role="group">
+      <div v-if="shown.cards?.length" class="flex flex-wrap gap-1.5" :aria-label="LESSON_WORDS.cards" role="group">
         <button
           v-for="card in shown.cards"
           :key="card.id"
@@ -157,7 +158,7 @@ const name = `quiz-${Math.random().toString(36).slice(2)}`
     </template>
 
     <!-- Order. -->
-    <ol v-else-if="shown.items" class="flex flex-col gap-1.5" aria-label="Order">
+    <ol v-else-if="shown.items" class="flex flex-col gap-1.5" :aria-label="LESSON_WORDS.order">
       <li v-for="item in shown.items" :key="item.id" class="bg-background flex items-center gap-1 rounded-lg border py-1 pr-1 pl-2.5 text-sm shadow-xs">
         <span class="min-w-0 flex-1 leading-snug">{{ item.text }}</span>
         <Button variant="ghost" size="icon-xs" :aria-label="item.up.about" :disabled="item.up.off" @click="press({ move: item.id, by: -1 })">
@@ -182,7 +183,7 @@ const name = `quiz-${Math.random().toString(36).slice(2)}`
 
     <Button v-if="shown.check" variant="outline" class="self-start" :disabled="shown.check.off" @click="submit">{{ shown.check.says }}</Button>
 
-    <ul v-if="shown.feedback" aria-label="Feedback" class="flex flex-col gap-1.5">
+    <ul v-if="shown.feedback" :aria-label="LESSON_WORDS.feedback" class="flex flex-col gap-1.5">
       <li v-for="part in shown.feedback.parts" :key="part.id" class="flex items-start gap-2 text-sm leading-snug" :class="{ 'text-muted-foreground': !part.right }">
         <span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full" :class="part.right ? 'bg-foreground text-background' : 'border-foreground/50 border'" aria-hidden="true">
           <CheckIcon v-if="part.right" class="size-3" stroke-width="3" />

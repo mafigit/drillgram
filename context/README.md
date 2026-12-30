@@ -1984,13 +1984,13 @@ Project started 2026-11-03.
   is "How courses work" (it was "Try the tutorials"), and "Learn" is "Courses" everywhere, the
   agent's tool texts too. The bookmark keeps where the learner is (`at`: module and step of all),
   which Home's courses and the rows of course workspaces say (`session/courseCards.ts`,
-  `bookmarkOfWorkspace`, `progressOf`); `openCourse` resumes when the course's workspace is known,
+  `courseOfWorkspace`, `progressOf`); `openCourse` resumes when the course's workspace is known,
   else starts it. Pictures of diagrams (`lib/previews.ts`, `components/home/DiagramPreview.vue`) are
   kept in the browser (`drillgram.previews`, the last 60 workspaces, at most 60 boxes each),
   written by the editor as the diagram changes (debounced) and as it closes; the examples' pictures
   are made from the examples themselves. A row of Home has a "More" menu (Rename, Duplicate,
   Delete; `duplicate` in `useWorkspaces.ts`, "Name (copy)"); deleting a course's workspace says
-  the learner's place goes with it (`courseGoesWith`). A browser that never saw the tour is
+  the learner's place goes with it (`courseOfWorkspace`). A browser that never saw the tour is
   welcomed on Home (`HomeWelcome.vue`; `drillgram.home.welcome` = `away` after "Not now"). The
   lesson: header "Module X of Y · title · Step n of m" with a progress bar, "Clue" (not "Hint"),
   "What to remember" after the work, "Stay" the primary button of the gate, a note with "Reopen"

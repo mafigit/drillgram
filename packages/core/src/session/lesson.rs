@@ -60,6 +60,20 @@ pub(crate) struct Tutorials {
     preview: Option<String>,
 }
 
+impl Tutorials {
+    /// The bookmark of the course the lesson has open, else of the first that opened in this workspace.
+    pub(super) fn bookmark(&self, session: &Session) -> Applied<Option<Bookmark>> {
+        let all = read_all(&self.bookmarks);
+        let mut here = all
+            .iter()
+            .filter(|(_, one)| one["workspace"] == *self.workspace);
+        let open = session.lesson.course.as_deref();
+        let open = here.clone().find(|(course, _)| Some(*course) == open);
+        let bookmark = open.or_else(|| here.next());
+        bookmark.map(|(_, one)| Bookmark::read(one)).transpose()
+    }
+}
+
 /// The lesson as it stands in this session (the refs of `useLesson`).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Lesson {
@@ -446,15 +460,7 @@ impl<'a> Run<'a> {
         courses: Rc<Courses>,
         tutorials: &'a Tutorials,
     ) -> Result<Run<'a>, Fault> {
-        let all = read_all(&tutorials.bookmarks);
-        let mut here = all
-            .iter()
-            .filter(|(_, one)| one["workspace"] == *tutorials.workspace);
-        // The course the lesson has open, else the first that opened in this workspace.
-        let open = session.lesson.course.as_deref();
-        let open = here.clone().find(|(course, _)| Some(*course) == open);
-        let bookmark = open.or_else(|| here.next());
-        let bookmark = bookmark.map(|(_, one)| Bookmark::read(one)).transpose()?;
+        let bookmark = tutorials.bookmark(session)?;
         let preview = tutorials.preview.clone();
         let mut run = Run {
             session,

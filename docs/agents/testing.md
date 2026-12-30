@@ -233,7 +233,9 @@ took its place.
   `DiagramFormatError` on invalid input. A format lacking a level passes `{ levels: [...] }`.
 - The server (`apps/server`) has Go tests that talk to it through HTTP, on a PostgreSQL that
   `bin/with-postgres` starts for the command: `bin/with-postgres go test ./...` from
-  `apps/server`. Each test gets a database of its own. See [server.md](server.md).
+  `apps/server`. Each test gets a database of its own. See [server.md](server.md). The check runs them, with `gofmt` and `go vet`, **as its image
+  is built** (the stage `server` of `apps/web/e2e/Dockerfile`), here and on GitHub: a red one says so in the build's log, before any other test, and an
+  image that is built has them green.
 - `pnpm typecheck` type-checks every package (vue-tsc for `apps/web`, tsc for `packages/*`).
 - Browser end-to-end tests use Playwright (`apps/web/playwright.config.ts`), with three projects:
   `chromium`, `webkit` and `tablet` (iPad, touch; WebKit too, so without J7's tests of an agent's tools), and `phone` (iPhone, touch) for J65 only. Playwright starts `e2e/serve` itself: it

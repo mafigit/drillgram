@@ -14,7 +14,9 @@
 #   bin/ci-check quick     unit tests, typecheck and the Chromium journeys: the loop while
 #                          working
 #   bin/ci-check <part>    one part, as CI runs them side by side (.github/workflows/ci.yml):
-#                            image         builds the check's image, and no more
+#                            image         builds the check's image, and no more: the tests of the crates and
+#                                          of the server in Go run as it is built (apps/web/e2e/Dockerfile),
+#                                          so every other part has them behind it
 #                            image-key     says in one word what the image is compiled and installed
 #                                          from: the same word, the same layers up to the sources
 #                            image-layers  builds the image for the cache it is told (bin/docker-build)

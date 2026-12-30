@@ -15,7 +15,7 @@ import type { Signal } from '../signal'
 // direct way is two ends of which the one who shares can be made to say nothing that arrives.
 
 /** The one room of a test, and who sits in it. A test's own: who still leaves the last one's is nobody in the next. */
-interface Room { name: string; seats: { seat: Seat; signal: Signal; open: boolean }[]; relayed: number }
+interface Room { name: string; seats: { seat: Seat; signal: Signal; open: boolean }[]; relayed: number; /** Once something of the one who shares went through the room. */ answered?: () => void; /** What the room says to a guest from the others, held back where a test wants it late. */ held?: (() => void)[] }
 const site = vi.hoisted(() => ({ room: undefined as unknown as Room }))
 /** The direct ways made so far, the first guest's first. `silent`: how the next ones are. */
 const ways = vi.hoisted(() => ({ silent: false, made: [] as { late: (() => void)[]; cut: () => void; closed: () => boolean }[] }))
@@ -25,8 +25,11 @@ function done(room: Room, effects: Effect[]) {
     const one = room.seats.find(({ seat }) => seat.id === ('to' in effect ? effect.to : effect.id))
     if (!one) continue
     if (effect.do === 'seat') one.seat = { ...one.seat, role: effect.role }
-    else if (effect.do === 'send') one.signal.onMessage?.(JSON.parse(JSON.stringify(effect.message)) as FromRoom)
-    else {
+    else if (effect.do === 'send') {
+      const arrive = () => one.signal.onMessage?.(JSON.parse(JSON.stringify(effect.message)) as FromRoom)
+      if (room.held && effect.message.type === 'relay' && one.seat.role === 'guest') room.held.push(arrive)
+      else arrive()
+    } else {
       one.open = false
       one.signal.onClose?.()
     }
@@ -46,6 +49,7 @@ vi.mock('../signal', () => ({
           if (message.type === 'relay') room.relayed++
           speaking = speaking.then(async () => {
             if (entry.open) done(room, await onMessage(name, room.seats.filter(({ open }) => open).map(({ seat }) => seat), entry.seat, JSON.stringify(message), async () => []))
+            if (message.type === 'relay' && message.to) room.answered?.()
           })
         },
         close() {
@@ -270,6 +274,32 @@ describe('a guest and the way to the one who shares', () => {
     expect(named(ada.people.value)).toEqual(['Ada', 'Ben'])
     expect(ben.ended).toEqual([])
     expect(warned).toEqual(['The direct connection to the one who shares opened, and broke before an answer came over it. Trying the meeting point instead.'])
+  })
+
+  it('is told that the session is over though that comes right behind the welcome', async () => {
+    ways.silent = true
+    // The connection of the one who shares to the room breaks, with the welcome just through.
+    const [host] = site.room.seats
+    site.room.answered = () => host!.signal.close()
+    const ben = joining('Ben')
+    await vi.advanceTimersByTimeAsync(3_100)
+    await comes(() => expect(ben.in).toBeDefined())
+    await comes(() => expect(ben.ended).toEqual(['lost']))
+    expect(ben.in!.state.value).toBe('off')
+  })
+
+  it('is told once that there is no way, whatever still comes: neither a late welcome nor its end', async () => {
+    ways.silent = true
+    const held: (() => void)[] = (site.room.held = [])
+    const ben = joining('Ben')
+    await vi.advanceTimersByTimeAsync(3_100)
+    await comes(() => expect(ben.failed).toMatchObject({ why: 'noWay' }))
+    expect(held.length).toBeGreaterThan(0)
+    held.forEach((arrive) => arrive())
+    site.room.seats[1]!.signal.onClose?.()
+    // Unsealing takes the browser a moment, which no clock moves on.
+    for (let turns = 0; turns < 20; turns++) await new Promise((resolve) => setImmediate(resolve))
+    expect(ben.ended).toEqual([])
   })
 
   it('says that there is no way where the meeting point leads nowhere either, and is gone for the one who shares', async () => {

@@ -36,6 +36,8 @@ const LONGEST = process.env.ROOM_SEEDS ? 3_600_000 : 240_000
 let core: Core
 beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  // What a browser's console is told of a way that was given up is compared as well.
+  vi.spyOn(console, 'warn').mockImplementation((words: unknown) => Net.now.note(`warns: ${String(words)}`))
 })
 afterEach(() => Net.close())
 
@@ -88,7 +90,7 @@ const FILES = ['mesh', 'live', 'session', 'sharing', 'relay', 'frames', 'rooms']
 /** About half of what the seeds reach (`ROOM_COUNTS=1`); one that is missed wants more schedules, never a lower floor. */
 const FLOORS: Record<Place, Counts> = {
   live: { broken: 91, delivered: 3000, entries: 430, leave: 150, lies: 470, 'lines compared': 54400, 'passed on: relay': 1400, 'passed on: signal': 3100, point: 680, select: 330, 'told at the door': 13, 'told entered': 600, 'told entries': 180, 'told kept': 260, 'told role': 400 },
-  link: { broken: 89, delivered: 5200, leave: 30, lies: 1000, 'lines compared': 69200, point: 870, 'room close': 1000, 'room seat': 790, 'room send ended': 100, 'room send full': 26, 'room send hosting': 160, 'room send joined': 620, 'room send joining': 620, 'room send left': 330, 'room send nobody': 810, 'room send refused': 16, 'room send relay': 3600, 'room send signal': 1200, 'started again': 11, 'stop while off': 21, 'stop while on': 36, 'stop while starting': 15, 'told append refused': 240, 'told append': 280, 'told clear refused': 34, 'told ended': 160, 'told failed': 25, 'told joined not': 1000, 'told joined': 450, 'told moved': 930, 'told read refused': 100, 'told read': 190, 'told started': 190, 'told wrote': 74 },
+  link: { 'asked for a seat still held': 5, broken: 89, delivered: 5200, leave: 30, lies: 1000, 'lines compared': 69200, muted: 60, point: 870, 'room close': 1000, 'room seat': 790, 'room send ended': 100, 'room send full': 26, 'room send hosting': 160, 'room send joined': 620, 'room send joining': 620, 'room send left': 330, 'room send nobody': 810, 'room send refused': 16, 'room send relay': 3600, 'room send signal': 1200, 'started again': 11, 'stop while off': 21, 'stop while on': 36, 'stop while starting': 15, 'told append refused': 240, 'told append': 280, 'told clear refused': 34, 'told ended': 160, 'told failed': 25, 'told joined not': 1000, 'told joined': 450, 'told moved': 930, 'told read refused': 100, 'told read': 190, 'told started': 190, 'told wrote': 74 },
 }
 const ROOM_FLOORS: Counts = { close: 3500, full: 22, hosting: 38, joined: 74, joining: 74, nobody: 77, refused: 380, relay: 210, seat: 110, signal: 130 }
 const LAWS: Record<Place, Counts> = {
@@ -126,7 +128,7 @@ describe('working together in the core against the reference, side by side', () 
     const wrong: string[] = []
     const blocks = await blocksOf(FILES, async () => {
       for (const place of ['live', 'link'] as const) {
-        for (let seed = 1; seed <= SEEDS(place === 'live' ? 100 : 240) && wrong.length === 0; seed++) {
+        for (let seed = 1; seed <= SEEDS(place === 'live' ? 100 : 300) && wrong.length === 0; seed++) {
           const steps = scheduleOf(seeded(seed), 120, place)
           const found = await difference(place, seed, steps, counts[place])
           if (!found) continue
@@ -450,7 +452,7 @@ describe('working together in the core, by hand', () => {
       for (let n = 0; n < 2; n++) await net.step({ do: 'settle', r: [] })
       await net.step({ do: 'join', r: [0, 0, 0.1] })
       for (let n = 0; n < 40 && !net.ends.some((end) => end.deps.offers && end.open); n++) await net.step({ do: 'deliver', r: [0, 0, 0] })
-      await seconds(net, 12)
+      await seconds(net, 14)
       Net.close()
       // The server is away for two minutes.
       net = new Net(side, [])
@@ -465,7 +467,9 @@ describe('working together in the core, by hand', () => {
     }
     expect(lines.core).toEqual(lines.reference)
     expect(at('is told failed')).toEqual([10])
-    expect(at('is told joined not')).toEqual([10])
+    // 3 s of the direct way, which opened, and 10 of the one through the room.
+    expect(at('no answer came over it within 3 seconds')).toEqual([3])
+    expect(at('is told joined not')).toEqual([13])
     expect(at('/live')).toEqual([1, 3, 7, 15, 30, 45, 60, 75])
   })
 

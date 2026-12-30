@@ -16,7 +16,7 @@ export interface Act {
   r: readonly number[]
 }
 export type LiveKind = 'enter' | 'leave' | 'deliver' | 'settle' | 'cut' | 'gone' | 'restart' | 'break' | 'point' | 'select' | 'entries' | 'role' | 'kept' | 'lie' | 'clock'
-export type LinkKind = 'join' | 'leave' | 'deliver' | 'settle' | 'cut' | 'restart' | 'break' | 'point' | 'read' | 'append' | 'clear' | 'answer' | 'moved' | 'lie' | 'clock' | 'stop' | 'start'
+export type LinkKind = 'join' | 'mute' | 'leave' | 'deliver' | 'settle' | 'cut' | 'restart' | 'break' | 'point' | 'read' | 'append' | 'clear' | 'answer' | 'moved' | 'lie' | 'clock' | 'stop' | 'start'
 export type Kind = LiveKind | LinkKind
 
 export const pick = <T>(from: readonly T[], r: number): T => from[Math.min(from.length - 1, Math.floor(r * from.length))]!
@@ -110,6 +110,8 @@ class End {
   partner?: End
   open = false
   closed = false
+  /** What this end says arrives nowhere, though the two are connected. */
+  private mute = false
   /** On its way to this end. */
   readonly inbox: ('open' | 'fail' | 'gone' | { text: string })[] = []
   onOpen = () => {}
@@ -152,6 +154,7 @@ class End {
     if (!other || this.partner || this.over || this.closed || !this.able) return
     this.partner = other
     if (said.description!.type === 'offer') {
+      this.mute = this.net.muting
       this.deps.signal({ candidate: { from: this.number } })
       return this.deps.signal({ description: { type: 'answer', sdp: `e${this.number}` } })
     }
@@ -163,7 +166,7 @@ class End {
   send(text: string): void {
     if (!this.open || this.closed) return
     this.net.note(`e${this.number} says ${text}`)
-    this.partner?.inbox.push({ text })
+    if (!this.mute) this.partner?.inbox.push({ text })
   }
   close(): void {
     if (this.closed) return
@@ -270,7 +273,7 @@ export class Net {
     }
     vi.stubGlobal('WebSocket', Socket)
     vi.stubGlobal('location', { protocol: 'https:', host: 'app.example', origin: 'https://app.example' })
-    vi.stubGlobal('crypto', cipher((sealed, opened) => void this.opening.push({ party: this.acting!, opened, came: this.cameAs(this.acting!, sealed) })))
+    vi.stubGlobal('crypto', cipher(() => this.parties.indexOf(this.acting!) + 1, (sealed, opened) => void this.opening.push({ party: this.acting!, opened, came: this.cameAs(this.acting!, sealed) })))
   }
 
   /** Writes down what was done, in order `by` who did it (and to whom): what two did at once has none. */
@@ -425,6 +428,10 @@ export class Net {
     this.tell(to.socket, { type: message.type, from, data: message.data })
   }
 
+  /** Who is asked for a direct way now is not heard over it. */
+  muting = false
+  /** Whose browser is slow to open what came sealed. */
+  private slow?: Party
   /** So many who dial find no server. */
   away = 0
   /** The server takes who dialled, or is not there. */
@@ -452,14 +459,14 @@ export class Net {
         if (party) this.as(party, () => one.onclose?.({ code: next.closed }))
       } else if (one.readyState === 1 && party) {
         const said = next.text.startsWith('{"type":"relay"') ? (JSON.parse(next.text) as { data: unknown }) : undefined
-        if (typeof said?.data === 'string') this.came.push({ party, sealed: withoutNonce(Buffer.from(said.data, 'base64url')), number: ++this.pieces })
+        if (typeof said?.data === 'string') this.came.push({ party, sealed: latin(Buffer.from(said.data, 'base64url')), number: ++this.pieces })
         this.as(party, () => one.onmessage?.({ data: next.text }))
       }
     }
     return [
       ...this.sockets.filter((one) => one.down.length > 0).map(socket),
       ...this.sockets.flatMap((one) => one.lanes().map((next) => () => this.reached(one, next()))),
-      ...this.parties.filter((party) => opened && this.opening.some((one) => one.party === party)).map((party) => async () => {
+      ...this.parties.filter((party) => opened && party !== this.slow && this.opening.some((one) => one.party === party)).map((party) => async () => {
         for (;;) {
           const [first] = this.opening.filter((one) => one.party === party).sort((a, b) => a.came - b.came)
           if (!first) return
@@ -574,6 +581,38 @@ export class Net {
     })
   }
 
+  /** Somebody joins, is directly connected, and the host's welcome does not arrive; then time goes by, the way breaks, or the host says goodbye. */
+  private async muted(b: number, c: number, d: number): Promise<void> {
+    const before = this.ends.length
+    this.muting = true
+    this.join(b * 0.6, c * 0.7)
+    await drained()
+    this.answer()
+    await this.settle()
+    this.muting = false
+    const mine = this.ends.slice(before).find((end) => end.deps.offers && end.open && !end.closed && end.partner?.open)
+    if (!mine) return
+    this.count('muted')
+    if (d >= 0.8) return
+    if (d >= 0.7) return void mine.inbox.push({ text: '.{"t":"bye"}' })
+    if (d >= 0.5) return void mine.inbox.push('gone')
+    await this.goOn(3000)
+    if (d >= 0.2) return
+    // The welcome through the room is there in time, and opened only when the guest has given up.
+    this.slow = this.owners.get(mine)
+    await this.settle()
+    await this.goOn(10_000)
+    this.slow = undefined
+  }
+
+  private async askedAgain(host: Socket): Promise<void> {
+    this.count('asked for a seat still held')
+    await this.settle()
+    await this.goOn(1000)
+    await this.settle()
+    host.up.set('end', [{ closed: 1006 }])
+  }
+
   private entriesBy(party: Party, r: number): LogEntry[] {
     const id = `n${++this.made}`
     this.makers.set(id, party)
@@ -609,6 +648,8 @@ export class Net {
         return
       case 'join':
         return this.join(b, c)
+      case 'mute':
+        return this.muted(b, c, d)
       case 'leave':
         if (party?.kind !== 'guest') return party?.kind === 'live' ? on(({ browser }) => browser!.stop()) : undefined
         // One can leave while it reads what the others said.
@@ -649,6 +690,8 @@ export class Net {
         if (c < 0.6) return this.cut(socket, 1006)
         // The browser notices first; the server has it there still.
         socket.down.push({ closed: 1006 })
+        // The one who shares asks for the seat again while the server still holds it for them.
+        if (socket.role === 'host' && d < 0.5) return this.askedAgain(socket)
         return void socket.up.set('end', [{ closed: 1006 }])
       }
       case 'gone': {
@@ -749,6 +792,8 @@ export class Net {
     if (b < 0.64) return socket.say(pick(['{', '7', 'null', `"${'x'.repeat(32_000)}"`], more(d)))
     // Sealed with the key of the link, or with nothing.
     return (async () => {
+      // Nobody's browser seals it.
+      this.acting = undefined
       for (const data of lie(socket.role === 'host')) said({ type: 'relay', data: b < 0.72 ? 'bm8' : await sealed(this.linkKey, data) })
     })()
   }
@@ -814,17 +859,18 @@ export class Net {
 
 }
 
-const withoutNonce = (sealed: Uint8Array, nonce = 12) => Buffer.from(sealed.slice(nonce)).toString('latin1')
+const latin = (sealed: Uint8Array) => Buffer.from(sealed).toString('latin1')
 
-/** What a browser seals with, without its cost: text behind the key's first bytes. */
-function cipher(later: (sealed: string, opened: () => void) => void) {
+/** What a browser seals with, without its cost: text behind the key's first bytes. `who` seals, by number. */
+function cipher(who: () => number, later: (sealed: string, opened: () => void) => void) {
   let made = 0
   const bytes = (data: ArrayBuffer | Uint8Array) => new Uint8Array(data as ArrayBuffer)
   const name = (key: Uint8Array) => key.slice(0, 4)
   return {
     getRandomValues(into: Uint8Array) {
-      // A nonce is the same always, so that both sides write the same; a key and a secret never.
-      if (into.length === 12) return into.fill(7)
+      // A nonce is the same always, so that both sides write the same, but each browser has its own:
+      // two guests of one name say the same, and what came first is told by it. A key and a secret never are.
+      if (into.length === 12) return into.fill(who())
       made++
       return into.map((_, i) => (into[i] = (made * 31 + i * 17) % 256))
     },
@@ -836,8 +882,8 @@ function cipher(later: (sealed: string, opened: () => void) => void) {
       async encrypt(_: unknown, key: Uint8Array, text: Uint8Array) {
         return new Uint8Array([...key, ...bytes(text)]).buffer
       },
-      async decrypt(_: unknown, key: Uint8Array, sealed: Uint8Array) {
-        await new Promise<void>((opened) => later(withoutNonce(sealed, 0), opened))
+      async decrypt({ iv }: { iv: Uint8Array }, key: Uint8Array, sealed: Uint8Array) {
+        await new Promise<void>((opened) => later(latin(iv) + latin(sealed), opened))
         if (sealed.length < 4 || key.some((byte, i) => byte !== sealed[i])) throw new DOMException('Not this key.', 'OperationError')
         return sealed.slice(4).buffer
       },
@@ -858,7 +904,7 @@ async function sealed(linkKey: string, text: string): Promise<string> {
 export const honest = (steps: readonly Act[]): Act[] => steps.filter((step) => step.do !== 'lie' && step.do !== 'kept' && step.do !== 'role' && step.do !== 'gone' && step.do !== 'stop')
 
 const LIVE: Record<LiveKind, number> = { enter: 12, leave: 3, deliver: 26, settle: 6, cut: 3, gone: 1, restart: 1, break: 4, point: 14, select: 7, entries: 9, role: 4, kept: 3, lie: 9, clock: 9 }
-const LINK: Record<LinkKind, number> = { join: 9, leave: 2, deliver: 32, settle: 9, cut: 1.5, restart: 0.5, break: 5, point: 12, read: 6, append: 11, clear: 1, answer: 10, moved: 5, lie: 10, clock: 8, stop: 0.7, start: 4 }
+const LINK: Record<LinkKind, number> = { join: 9, mute: 2, leave: 2, deliver: 32, settle: 9, cut: 1.5, restart: 0.5, break: 5, point: 12, read: 6, append: 11, clear: 1, answer: 10, moved: 5, lie: 10, clock: 8, stop: 0.7, start: 4 }
 /** Many who come and stay: more than there are seats, and colours. */
 const CROWD: typeof LINK = { ...LINK, join: 30, settle: 20, leave: 1, cut: 0.3, restart: 0, clock: 3, stop: 0 }
 

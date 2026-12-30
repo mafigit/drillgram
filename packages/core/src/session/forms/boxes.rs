@@ -7,10 +7,11 @@ use serde_json::{Map, Value, json};
 
 use super::super::box_menus::box_asked;
 use super::super::edit::{add_box_event, edit_box_event, point_of};
+use super::super::read::Stereotype;
 use super::super::{Fault, Session};
 use super::choices::{
     code_of, code_technology, construct_choices, constructs, languages, shapes, sysml_kinds,
-    sysml_name, uml_kinds, uml_name,
+    sysml_name, uml_kinds,
 };
 use super::sysml::{SysmlForm, fields as sysml_fields, flags, outline};
 use super::uml::{self, UmlForm};
@@ -54,6 +55,8 @@ struct BoxForm {
     features: SysmlForm,
     uml_was: Option<Value>,
     members: UmlForm,
+    /// The stereotypes of the workspace's profiles, for what is in UML.
+    stereotypes: Vec<(Stereotype, bool)>,
     /// The workspaces it is gathered from (J99), by name.
     linked: Option<String>,
     icons: Option<Value>,
@@ -165,6 +168,7 @@ impl BoxForm {
             features: SysmlForm::default(),
             uml_was: None,
             members: UmlForm::default(),
+            stereotypes: Vec::new(),
             linked: None,
             icons: None,
         }
@@ -228,20 +232,15 @@ impl BoxForm {
     }
 
     /// What follows from what it says: code's technology, and a row of a table to type into (`rowsToType`).
-    fn settled(mut self, ws: &Workspace) -> Result<Self, Fault> {
-        // Their fields are not known here yet.
-        let unported = |what: &str| Err(Fault::Unported(what.to_string()));
+    fn settled(mut self, ws: &Workspace, view: &View) -> Self {
         if let Some(kind) = self.sysml.as_deref().filter(|kind| !kind.is_empty()) {
             self.features.made(kind);
         }
         if let Some(kind) = self.uml.as_deref().filter(|kind| !kind.is_empty()) {
-            if !uml::is_known(kind) {
-                return unported(uml_name(kind));
-            }
-            if uml::is_profiled(ws) {
-                return unported("Stereotypes of a profile");
-            }
-            self.members.made(kind);
+            // Of a new box: those applied where the view is.
+            let at = (self.of.as_deref()).or(view.scope.as_deref()).unwrap_or("");
+            self.stereotypes = uml::stereotypes_at(ws, at);
+            self.members.made(kind, &self.stereotypes);
         }
         if self.takes.language {
             self.technology = code_technology(&self.code.0, &self.code.1);
@@ -252,7 +251,7 @@ impl BoxForm {
                 self.columns = vec![json!({ "name": "", "type": "", "key": "" })];
             }
         }
-        Ok(self)
+        self
     }
 
     fn asked(ws: &Workspace, view: &View, asked: &Value) -> Result<Self, Fault> {
@@ -268,7 +267,7 @@ impl BoxForm {
             let kind = form.metaclass().to_string();
             form.members.fill_slots(ws, &kind, form.uml_was.as_ref());
         }
-        form.settled(ws)
+        Ok(form.settled(ws, view))
     }
 
     fn is_table(&self) -> bool {
@@ -278,6 +277,11 @@ impl BoxForm {
     /// A sticky note is its text alone (J69). A class or a part drawn as one is a class or a part.
     fn is_note(&self) -> bool {
         self.shape == "stickyNote" && self.metaclass().is_empty() && self.in_sysml().is_empty()
+    }
+
+    /// An OCL constraint goes by its text too (J113).
+    fn is_constraint(&self) -> bool {
+        self.metaclass() == "Constraint"
     }
 
     /// What each field says, by its id.
@@ -340,12 +344,14 @@ impl BoxForm {
         }
         let in_uml = !self.metaclass().is_empty();
         if in_uml {
-            all.extend(uml::fields(ws, self.metaclass()));
+            let (kind, offered) = (self.metaclass(), &self.stereotypes);
+            all.extend(uml::fields(ws, &self.members, kind, offered));
         }
         if !sysml.is_empty() {
             all.extend(sysml_fields(sysml));
         }
-        if self.linked.is_none() || !self.description.is_empty() {
+        // A constraint is its OCL.
+        if !self.is_constraint() && (self.linked.is_none() || !self.description.is_empty()) {
             let (label, hint) = if note {
                 (
                     "Note",
@@ -523,8 +529,8 @@ pub(in super::super) fn saved(
         }
         edit_box_event(&opened, measure, id, form.name, said)?
     } else {
-        // A note goes by its text.
-        if !form.is_note() && trim(&form.name).is_empty() {
+        // A note goes by its text, and so does a constraint.
+        if !form.is_note() && !form.is_constraint() && trim(&form.name).is_empty() {
             return Ok(json!({ "missing": { "name": "Give it a name." } }));
         }
         let at = asked.get("at").filter(|at| at.is_object()).map(point_of);

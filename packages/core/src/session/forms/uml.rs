@@ -1,14 +1,15 @@
-//! What a box says in UML in its form (J89, J105, J109, J110, J111, J116), as apps/web `canvas/umlForm.ts` and
-//! `session/boxFormMenu.ts` have it: each kind its own parts, a feature or a slot a line of text as UML writes it,
-//! a row each. The rows of what is there keep what they were made from while nobody changes them. An OCL
-//! constraint and what the stereotypes of a profile ask are not known here yet.
+//! What a box says in UML in its form (J89, J105, J109, J110, J111, J113, J116), as apps/web `canvas/umlForm.ts`
+//! and `session/boxFormMenu.ts` have it: each kind its own parts, a feature or a slot a line of text as UML
+//! writes it, a row each. The rows of what is there keep what they were made from while nobody changes them.
+//! The stereotypes of the workspace's profiles are offered, and each asks for the values of its tags.
 
 use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
 
 use super::super::Fault;
-use super::super::read::profiles_of;
+use super::super::diagram::{applied_at, specializes};
+use super::super::read::{Stereotype, profiles_of};
 use super::choices::{choice, pseudostates};
 use super::{STYLE, field, text_in};
 use crate::display::notation::{print_attribute, print_operation, print_slot};
@@ -17,6 +18,7 @@ use crate::imported_interactions::named_interactions;
 use crate::js::trim;
 use crate::model::Workspace;
 use crate::ocl::objects::{generalization_chain, is_classifier, metaclass};
+use crate::ocl::{Unread, parse_document};
 use crate::uml::uml_shape;
 use crate::uml_data::{element_has, tidy_slot, tidy_tagged_values};
 
@@ -31,7 +33,7 @@ enum As {
 use As::{Flag, Names, Rows, Text};
 
 /// The parts a form asks for, in the order it holds them.
-const PARTS: [(&str, As); 14] = [
+const PARTS: [(&str, As); 15] = [
     ("isAbstract", Flag),
     ("kind", Text),
     ("stereotypes", Names),
@@ -46,17 +48,26 @@ const PARTS: [(&str, As); 14] = [
     ("interaction", Text),
     ("provided", Names),
     ("required", Names),
+    ("specification", Text),
 ];
 
-/// The kinds whose form is known here: all but a constraint, whose text is OCL (J113).
-pub(super) fn is_known(kind: &str) -> bool {
-    kind != "Constraint"
+/// What the id of a tag's value starts with; its stereotype and its name follow, as JSON.
+const TAGGED: &str = "uml.taggedValues";
+
+/// The stereotypes of the workspace's profiles (UML 15/15), each with whether its profile is applied at a box
+/// (`stereotypesOffered`).
+pub(super) fn stereotypes_at(ws: &Workspace, at: &str) -> Vec<(Stereotype, bool)> {
+    let of = |profile: super::super::read::Profile| {
+        let applied = applied_at(ws, &profile, at);
+        let all = profile.stereotypes.into_iter();
+        all.map(move |stereotype| (stereotype, applied))
+    };
+    profiles_of(ws).into_iter().flat_map(of).collect()
 }
 
-/// Whether the workspace has stereotypes of a profile: a box in UML is offered them and asked for the
-/// values of their tags (UML 15/15), which the form does not know yet.
-pub(super) fn is_profiled(ws: &Workspace) -> bool {
-    (profiles_of(ws).iter()).any(|profile| !profile.stereotypes.is_empty())
+fn fits(stereotype: &Stereotype, kind: &str) -> bool {
+    let mut extends = stereotype.extends.iter();
+    extends.any(|(general, _)| specializes(kind, general))
 }
 
 /// `hasCompartments`: a use case diagram shows none, and a metaclass is its name alone.
@@ -155,6 +166,9 @@ pub(super) struct UmlForm {
     said: HashMap<&'static str, Value>,
     /// The parts asked for once: they stay in the form while another kind is tried.
     held: Vec<&'static str>,
+    /// The values of its tags as it came, and those asked for once: the stereotype, the tag, what it says.
+    tagged: Map<String, Value>,
+    tags: Vec<(String, String, String)>,
 }
 
 impl UmlForm {
@@ -178,6 +192,10 @@ impl UmlForm {
         Self {
             said: PARTS.into_iter().map(says).collect(),
             held: Vec::new(),
+            tagged: (uml.and_then(|uml| uml["taggedValues"].as_object()))
+                .cloned()
+                .unwrap_or_default(),
+            tags: Vec::new(),
         }
     }
 
@@ -196,11 +214,47 @@ impl UmlForm {
             self.said.insert(part, says);
             self.held.push(part);
         }
+        for (id, now) in form {
+            let of = id.strip_prefix(TAGGED).map(serde_json::from_str);
+            if let Some(Ok((stereotype, tag))) = of {
+                let says = now.as_str().unwrap_or_default().to_string();
+                self.tags.push((stereotype, tag, says));
+            }
+        }
+    }
+
+    /// The tags asked for: of each stereotype it has, by the one that extends its kind, else any of that name.
+    fn tags_of<'s>(
+        &self,
+        kind: &str,
+        stereotypes: &'s [(Stereotype, bool)],
+    ) -> Vec<(&'s str, &'s Value)> {
+        let mut has = names(self.text("stereotypes"));
+        let mut tags: Vec<(&str, &Value)> = Vec::new();
+        while !has.is_empty() {
+            let name = has.remove(0);
+            has.retain(|one| *one != name);
+            let named = || (stereotypes.iter().map(|(one, _)| one)).filter(|one| one.name == name);
+            let of = named()
+                .find(|one| fits(one, kind))
+                .or_else(|| named().next());
+            for tag in of.and_then(|of| of.tags.as_array()).into_iter().flatten() {
+                match tags
+                    .iter_mut()
+                    .find(|(of, one)| *of == name && one["name"] == tag["name"])
+                {
+                    // One named twice is one field, as the later one says it.
+                    Some(one) => one.1 = tag,
+                    None => tags.push((&of.expect("its tags").name, tag)),
+                }
+            }
+        }
+        tags
     }
 
     /// The box is of this kind: its fields are in the form, its compartments with a row to type into, a
     /// pseudostate is an initial one, and a new profile is applied to the workspace (`umlMade`).
-    pub fn made(&mut self, kind: &str) {
+    pub fn made(&mut self, kind: &str, stereotypes: &[(Stereotype, bool)]) {
         let asked = PARTS.iter().map(|(part, _)| *part);
         self.held.extend(asked.filter(|part| asks(kind, part)));
         for part in ["literals", "attributes", "operations"] {
@@ -213,6 +267,15 @@ impl UmlForm {
         }
         if asks(kind, "applied") && self.said["applied"].is_null() {
             self.said.insert("applied", json!(true));
+        }
+        for (stereotype, tag) in self.tags_of(kind, stereotypes) {
+            let name = tag["name"].as_str().unwrap_or_default();
+            if (self.tags.iter()).any(|(of, one, _)| of == stereotype && one == name) {
+                continue;
+            }
+            let had = self.tagged.get(stereotype).and_then(|of| of.get(name));
+            let says = had.and_then(Value::as_str).unwrap_or_default().to_string();
+            (self.tags).push((stereotype.to_string(), name.to_string(), says));
         }
     }
 
@@ -266,7 +329,19 @@ impl UmlForm {
     /// What its fields say, by their ids.
     pub fn held(&self) -> impl Iterator<Item = (String, Value)> + '_ {
         let held = PARTS.iter().filter(|(part, _)| self.held.contains(part));
-        held.map(|(part, _)| (format!("uml.{part}"), self.said[part].clone()))
+        let parts = held.map(|(part, _)| (format!("uml.{part}"), self.said[part].clone()));
+        let tags = self.tags.iter();
+        parts.chain(tags.map(|(of, tag, says)| (tag_id(of, tag), json!(says))))
+    }
+
+    /// The values of its tags: those it came with, and over them what the form says.
+    fn tags_said(&self) -> Value {
+        let mut all = self.tagged.clone();
+        for (stereotype, tag, says) in &self.tags {
+            let of = all.entry(stereotype.as_str()).or_insert_with(|| json!({}));
+            of[tag] = json!(says);
+        }
+        Value::Object(all)
     }
 
     fn text(&self, part: &str) -> &str {
@@ -292,7 +367,7 @@ impl UmlForm {
         let stereotypes: Vec<Value> = (names(self.text("stereotypes")).into_iter())
             .map(Value::from)
             .collect();
-        let tagged = tidy_tagged_values(had("taggedValues"), &stereotypes);
+        let tagged = tidy_tagged_values(Some(&self.tags_said()), &stereotypes);
 
         let is_class = is_classifier(Some(kind));
         if is_class {
@@ -327,6 +402,8 @@ impl UmlForm {
         // What is typed stays with the box only where its kind has it (`tidy_uml_element`).
         let own: &[&str] = if asks(kind, "slots") {
             &["classifier", "slots"]
+        } else if asks(kind, "specification") {
+            &["specification"]
         } else {
             &[
                 "type",
@@ -346,6 +423,10 @@ impl UmlForm {
             if said != "" && said != json!([]) {
                 put(part, said);
             }
+        }
+        // A constraint keeps the connection it constrains (#42).
+        if let Some(connection) = had("connection").filter(|_| asks(kind, "specification")) {
+            put("connection", connection.clone());
         }
         if let Some(visibility) = had("visibility").filter(|_| is_class) {
             put("visibility", visibility.clone());
@@ -391,19 +472,101 @@ impl UmlForm {
     }
 }
 
+/// The id of a tag's value (`tagField`): any text can be in the names of both.
+fn tag_id(stereotype: &str, tag: &str) -> String {
+    format!("{TAGGED}{}", json!([stereotype, tag]))
+}
+
+/// `constraintProblem`: where OCL does not parse, in a sentence; nothing while it parses or says nothing.
+fn problem_in(specification: &str) -> Option<String> {
+    if trim(specification).is_empty() {
+        return None;
+    }
+    match parse_document(specification) {
+        Err(Unread::Problem(at)) => Some(format!(
+            "Does not parse at line {}, column {}: {}",
+            at.line, at.column, at.message
+        )),
+        // What the core does not read it says once it is saved.
+        Ok(_) | Err(Unread::Stop(_)) => None,
+    }
+}
+
+/// `stereotypesIn`: the field of its stereotypes with those a press gives it, and the tags of those it has.
+fn stereotypes_in(form: &UmlForm, kind: &str, stereotypes: &[(Stereotype, bool)]) -> Vec<Value> {
+    let has = names(form.text("stereotypes"));
+    let mut more = json!({ "hint": "Stereotypes, e.g. entity, remote" });
+    let mut offered: Vec<&str> = Vec::new();
+    for (stereotype, applied) in stereotypes {
+        let name = stereotype.name.as_str();
+        if *applied && fits(stereotype, kind) && !has.contains(&name) && !offered.contains(&name) {
+            offered.push(name);
+        }
+    }
+    if !offered.is_empty() {
+        let offer = |name: &&str| {
+            let all = [&has[..], &[*name]].concat();
+            json!({
+                "value": all.join(", "),
+                "label": format!("«{name}»"),
+                "title": format!("Give it the stereotype «{name}»"),
+                "says": format!("Apply «{name}»"),
+            })
+        };
+        more["offers"] = offered.iter().map(offer).collect();
+    }
+    // Another stereotype has other tags.
+    if !stereotypes.is_empty() {
+        more["asks"] = json!("form");
+    }
+    let mut all = vec![field("uml.stereotypes", "text", "Stereotypes", more)];
+    for (stereotype, tag) in form.tags_of(kind, stereotypes) {
+        let (of_type, default) = (tag["type"].as_str(), tag["defaultValue"].as_str());
+        let mut more = Map::new();
+        if let Some(hint) = default.or(of_type).filter(|hint| !hint.is_empty()) {
+            more.insert("hint".into(), json!(hint));
+        }
+        let default = default.map(|default| format!("default {default}"));
+        let title: Vec<&str> = (of_type.into_iter().chain(default.as_deref()))
+            .filter(|said| !said.is_empty())
+            .collect();
+        if !title.is_empty() {
+            more.insert("title".into(), json!(title.join(", ")));
+        }
+        let group = json!({ "label": format!("«{stereotype}»"), "says": format!("Tagged values of «{stereotype}»") });
+        more.insert("group".into(), group);
+        let name = tag["name"].as_str().unwrap_or_default();
+        let id = tag_id(stereotype, name);
+        all.push(field(&id, "text", name, Value::Object(more)));
+    }
+    all
+}
+
 /// `saysInUml`: what a kind asks beside its name, before what it is for.
-pub(super) fn fields(ws: &Workspace, kind: &str) -> Vec<Value> {
+pub(super) fn fields(
+    ws: &Workspace,
+    form: &UmlForm,
+    kind: &str,
+    stereotypes: &[(Stereotype, bool)],
+) -> Vec<Value> {
     let hinted = |hint: &str| json!({ "hint": hint });
     let rows = |row: &str, hint: &str| json!({ "row": row, "hint": hint });
     let mut all = Vec::new();
+    // A constraint is its OCL (J113); where that does not parse is a hint, not a refusal.
+    if asks(kind, "specification") {
+        let mut more = hinted("inv: self.age >= 0");
+        if let Some(problem) = problem_in(form.text("specification")) {
+            more["problem"] = json!(problem);
+        }
+        more["asks"] = json!("form");
+        all.push(field("uml.specification", "lines", "Constraint", more));
+    }
+    all.extend(stereotypes_in(form, kind, stereotypes));
     let mut ask = |part: &str, shown, label, more: &dyn Fn() -> Value| {
         if asks(kind, part) {
             all.push(field(&format!("uml.{part}"), shown, label, more()));
         }
     };
-    ask("stereotypes", "text", "Stereotypes", &|| {
-        hinted("Stereotypes, e.g. entity, remote")
-    });
     ask(
         "applied",
         "check",

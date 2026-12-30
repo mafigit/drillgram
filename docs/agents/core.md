@@ -2496,26 +2496,28 @@ the core is compared with.
   and where it has them a `hint` for the empty field, a `title`, the most characters it takes (`max`), its `choices`
   (`{value, label, group?}`), what it `suggests` while a text is typed, the part of the form it waits folded `under`
   ("Style"); `linked` for a box of another workspace (J99): what it `says` and the fields that are `fixed`; `open`, the
-  parts that are open at the start, or once a pick makes them appear. The client keeps `form`, writes into it what is typed, and where a field `asks: "form"` asks again
-  with the whole `form` and the id that was `changed`: another language has other things, a table has columns (its rows are
-  `columns`' and `columnsPasted`'s). `form` can hold what no field shows now: a table's rows while another shape is
-  tried. A box in UML (`forms/uml.rs`) has the parts of its kind: a classifier (J89) its compartments as `rows`, a
-  line of text each as UML writes a feature, with what one `row` is called; one that is empty is there to type into,
-  and is not saved. A row nobody changed keeps what it was made from. A pseudostate says which one it is (`uml.kind`,
-  J105), an initial one until another is picked, a port and a part their type and multiplicity (J109), a profile whether it is applied (J111), a node of an
-  interaction overview the interaction it stands for, by its id (J116). An object (J110) says its class, a text that
-  `suggests` the workspace's classes and takes any other, and its slots: it `asks` again once the class is another,
-  and each attribute without a slot has a row to fill in then, as when the form opens; the empty ones another class
-  gave are gone. A box in SysML (J140, J176;
-  `forms/sysml.rs`) has the parts its kind keeps (`element_has`) and no other, `sysml.type`, `sysml.attributes` and so
-  on, its features, constraints and stakeholders `rows` as SysML writes them (`sysml_rows.rs` reads a typed one as the
-  model's `parseSysmlFeature` and `parseSysmlConstraint` do). A kind picked in either gives the box that kind's
-  outline, a state's vertex keeps its own. `inherited` stands on what a part has from its definition (J152, J172):
-  what it `says`, the words of the button that `opens` the `definition`, whose id it is. The client shows its fields
-  and takes nothing into them, with that button for "Save"; `boxSaved` refuses it. **An OCL constraint (J113), or what
-  is made one, is `{unported}` by the name of its kind** ("Constraint"), here and in `boxSaved`: its field is not here
-  yet; so is every box in UML where the workspace has stereotypes of a profile ("Stereotypes of a profile"). The
-  client shows such a box with what it has for it, and says so.
+  parts that are open at the start, or once a pick makes them appear. The client keeps `form`, writes into it what is
+  typed, and where a field `asks: "form"` asks again with the whole `form` and the id that was `changed`: another
+  language has other things, a table has columns (its rows are `columns`' and `columnsPasted`'s). `form` can hold what
+  no field shows now: a table's rows while another shape is tried. A box in UML (`forms/uml.rs`) has the parts of its
+  kind: a classifier (J89) its compartments as `rows`, a line of text each as UML writes a feature, with what one `row`
+  is called; one that is empty is there to type into, and is not saved. A row nobody changed keeps what it was made
+  from. A pseudostate says which one it is (`uml.kind`, J105), an initial one until another is picked, a port and a part
+  their type and multiplicity (J109), a profile whether it is applied (J111), a node of an interaction overview the
+  interaction it stands for, by its id (J116). An object (J110) says its class, a text that `suggests` the workspace's
+  classes and takes any other, and its slots: it `asks` again once the class is another, and each attribute without a
+  slot has a row to fill in then, as when the form opens; the empty ones another class gave are gone. A box in SysML
+  (J140, J176; `forms/sysml.rs`) has the parts its kind keeps (`element_has`) and no other, `sysml.type`,
+  `sysml.attributes` and so on, its features, constraints and stakeholders `rows` as SysML writes them (`sysml_rows.rs`
+  reads a typed one as the model's `parseSysmlFeature` and `parseSysmlConstraint` do). A kind picked in either gives the
+  box that kind's outline, a state's vertex keeps its own. `inherited` stands on what a part has from its definition
+  (J152, J172): what it `says`, the words of the button that `opens` the `definition`, whose id it is. The client shows
+  its fields and takes nothing into them, with that button for "Save"; `boxSaved` refuses it. The stereotypes of the
+  workspace's profiles (J111) are `offers` of the field of stereotypes, where their profile is applied and they extend
+  the kind: a press puts the offer's `value` into the field, all it says then. Each stereotype the box has asks for the
+  values of its tags, a text each under the heading of its `group`; its id is an opaque one, as any text can be in both
+  names. An OCL constraint (J113) has its text and no description; while that does not parse the field says the
+  `problem`, to stand under it, and is saved all the same.
 - `rowsPasted` `{text, at, rows}` → `{rows, focus}` or `null` (`rowsPasted` of `boxFormMenu.ts`): what lines pasted into the
   row `at` of a compartment make of its `rows`, and the one that gets the cursor: a line each, in place of the row while it
   is empty, else after it. `null` for a single line, which the field takes itself.
@@ -2682,12 +2684,13 @@ reads them among them; `take` to the columns the model keeps. `COLUMN_COUNTS=<fi
 
 `js/__tests__/boxFields.spec.ts` holds `boxForm`, and `boxSaved` with a `form`, to apps/web's `session/boxFormMenu.ts` as
 JSON text (`webBoxForm.ts` is the web's form without its page): every shape of "Add shape"; a box of every kind of UML and
-of SysML that says all its kind can, saved 40 to 240 times with other texts and rows in it and made other kinds of UML
-(5,445 and 3,009 times), 60 times with other rows of SysML (8,190 on 2026-12-30, whole and broken ones); and 900 forms of
-boxes of the corpus, some made UML or SysML first, and new ones by seed, typed into and picked in (1,562 and 389 times, 70
-of the forms a table's, 89 a class's, 174 of another kind of UML, 205 of a SysML box), each saved on both sides, and
-`rowsPasted` by seed; one opened and saved with nothing typed changes nothing. `BOX_FIELDS_COUNTS=<file>` writes the
-counts, `<file>.uml` and `<file>.rows` those of the kinds of UML and of the SysML rows.
+of SysML that says all its kind can, saved 40 to 240 times with other texts and rows in it and made other kinds of UML,
+beside two profiles with stereotypes of one name (5,952 and 4,170 times), 60 times with other rows of SysML (8,190 on
+2026-12-30, whole and broken ones); and 900 forms of boxes of the corpus, some made UML or SysML first, and new ones by
+seed, typed into and picked in (1,557 and 418 times, 58 of the forms a table's, 114 a class's, 176 of another kind of UML,
+30 with tags, 247 of a SysML box), each saved on both sides, and `rowsPasted` by seed; one opened and saved with nothing
+typed changes nothing. `BOX_FIELDS_COUNTS=<file>` writes the counts, `<file>.uml` and `<file>.rows` those of the kinds of
+UML and of the SysML rows.
 `js/__tests__/lineFields.spec.ts` holds `lineForm` and `lineSaved` to `session/lineFormMenu.ts` so (`webLineForm.ts`), on
 lines of the corpus by seed, half of them made an association first (335 forms on 2026-12-30, 127 with ends, typed into 679
 times and a kind picked 185 times), each change on both sides; one opened and saved with nothing typed changes nothing.

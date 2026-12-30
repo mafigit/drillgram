@@ -373,7 +373,10 @@ Opening a workspace is being in it with everybody else who has it open (`collab/
   heard at once, though nobody points or selects; the `here` through the room takes the other browser along. The
   direct connection is listened to until the other side closes it, or 3 seconds more after it went over
   (`LISTENED_FOR`): what it said there before is not lost. A page still open with an app of before this says no
-  `here`: it is understood, and comes along at the first word through the room.
+  `here`: it is understood, and comes along at the first word through the room. Two limits are known and left.
+  Beside such a page that says nothing for 3 seconds the two go through the room though their direct way works, so a
+  pointer moves at most 5 times a second until that page is loaded anew. And where only what this app says is lost
+  while the old one is heard, neither can tell: the old one never says what it hears, as before.
 - **Who says what** is the seat a connection is with, as the room named it: a message never
   says who sent it. What goes between browsers: a pointer, the selection (`selection`: a diagram
   and the ids of its cards, or nothing; said again to each seat as the way to it opens, and on

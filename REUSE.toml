@@ -172,7 +172,9 @@ path = "packages/paint/fonts/signs.ttf"
 SPDX-FileCopyrightText = "2022 The Noto Project Authors (https://github.com/notofonts)"
 SPDX-License-Identifier = "OFL-1.1"
 
+# One of the licence texts names itself in a tag, which would stand for the whole file: what is said here counts.
 [[annotations]]
 path = "packages/paint/crates.txt"
+precedence = "override"
 SPDX-FileCopyrightText = "The authors of the crates, named in the file"
 SPDX-License-Identifier = "MIT AND BSD-2-Clause AND BSD-3-Clause AND Unicode-3.0 AND Zlib"

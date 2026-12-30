@@ -4060,8 +4060,8 @@ Test: `apps/web/e2e/j113-uml-ocl-constraints.spec.ts`
 Expected: while `inv: self.age >=` is typed, the field is marked wrong and says under it "Does not
 parse at line 1, column 17:" and that the text ended too soon; that goes when the text parses. The
 constraint is a sticky note with the UML metaclass `Constraint`, its OCL in `uml.specification`,
-named by its text: it says `{inv: self.age >= 0}` and is stuck on "Person", its context. The key
-says "Constraint: {OCL} in a note". "p1" breaks it: the hint "Object 'p1' breaks an invariant of
+called by its text as no title was typed: it says `{inv: self.age >= 0}` and is stuck on "Person",
+its context. The key says "Constraint: {OCL} in a note". "p1" breaks it: the hint "Object 'p1' breaks an invariant of
 Class 'Person': self.age >= 0" is on its card and in the hints, of the rule set "OCL", which is on;
 nothing is refused and no error card shows. With `age = 30` there are no hints. All is kept over a
 reload. The XMI is valid (J108's check): "Person" has an `ownedRule`, a `uml:Constraint` whose
@@ -4074,7 +4074,23 @@ hint, on its note, says "Constraint 'inv: self.age >=' does not parse at line 1,
 was expected. An agent does it all through MCP (J7): `add_constraint`, `edit_constraint`,
 `delete_constraint` and `check_constraints`.
 
-**A constraint on an association** (#42), the second test:
+**The title of a constraint**, the second test:
+
+1. Add the class "Person" with `+age: Integer`, and on it the constraint `inv: self.age >= 0`, its
+   title left empty.
+2. Open the form of the constraint, change it to `inv: self.age >= 16` and save.
+3. Open its form again, type the title "Of age" and save. Open it and save with nothing typed. Open
+   it, change the constraint to `inv: self.age >= 18` and save. Reload.
+4. Open its form, empty the title and save.
+5. Add on "Person" the constraint `inv: self.age < 150` with the title "Not too old".
+
+Expected: without a title of its own the constraint is called by its OCL, and by the new one after
+step 2. "Of age" stays its title whatever is saved after it, over a reload too, while the note says
+the OCL in braces, `{inv: self.age >= 18}`. Emptied, the title is the OCL again, `inv: self.age >=
+18`. The second constraint is called "Not too old" from the start. An agent's `edit_constraint`
+keeps to the same: a new `specification` leaves a title of its own alone.
+
+**A constraint on an association** (#42), the third test:
 
 1. Add the classes "Person" and "Order", connect them as an association `places`, `1` to `1`.
 2. Double-click the label `places`, press "Add constraint", type `inv:
@@ -4092,7 +4108,7 @@ dashed line; in the XMI the association has an `ownedRule` that constrains it, i
 `# UML constrained by <note>` (#43). Imported, from XMI and from D2, the note is on the line again. An agent does it with
 `add_constraint` and `relationship_id` (J7); the constraint goes with its relationship.
 
-**Pre- and postconditions at the calls of a sequence diagram, in order** (#42, #43), the third test:
+**Pre- and postconditions at the calls of a sequence diagram, in order** (#42, #43), the fourth test:
 
 1. Add the class "Account" with `+balance: Integer` and `+withdraw(amount: Integer): Integer`, and
    on it the constraint `context Account::withdraw(amount : Integer) : Integer`, `pre enough:
@@ -4117,7 +4133,7 @@ the call withdraw(500), balance = balance@pre - amount: balance after withdraw(5
 its precondition enough does not hold, and a postcondition holds only where the preconditions held
 (UML 2.5.1, 9.6.3)", all on savings; nothing is refused.
 
-**Definitions and initial values** (#43), the fourth test:
+**Definitions and initial values** (#43), the fifth test:
 
 1. Add the class "Account" with `+balance: Integer`, on it the constraint `def: overdrawn : Boolean
    = balance < 0` and `inv solvent: not overdrawn` (two lines), and the object "fresh" of
@@ -4139,7 +4155,7 @@ gives "fresh": "Object 'fresh' has balance = -5 where new creates it, but Class 
 balance the initial value 0: 0". With `balance = 0` only the hint on the definition of balance is
 left. Nothing is refused, no error card shows.
 
-**Invariants after each call, and a ref walked into** (#44), the fifth test:
+**Invariants after each call, and a ref walked into** (#44), the sixth test:
 
 1. Add the class "Account" with `+balance: Integer` and `+withdraw(amount: Integer): Integer`, and
    on it the constraints `context Account::withdraw(amount : Integer) : Integer`, `pre enough: amount
@@ -4155,7 +4171,7 @@ call of "Fee" runs on the 70 "Month" left and leaves 40: one hint, on "savings",
 breaks the invariant covered of Class 'Account' after the call withdraw(30) in ref Fee: balance >=
 50". Nothing is refused, no error card shows.
 
-**A ref read from a file names the interaction of its name** (#45), the sixth test:
+**A ref read from a file names the interaction of its name** (#45), the seventh test:
 
 1. Build the fifth test's steps 1 and 2: "Account", its constraints, "savings" and the sequence
    diagram "Fee".

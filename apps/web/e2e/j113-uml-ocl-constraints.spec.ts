@@ -99,6 +99,51 @@ test('J113 An invariant on a class: an object that breaks it gets a hint, fixing
   expect(consoleErrors).toEqual([])
 })
 
+test('J113 The title of a constraint: its OCL while none is typed, the typed one after that whatever its OCL is, and its OCL again once it is emptied', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addClass('Person', { attributes: ['+age: Integer'] })
+  const added = page.getByRole('form', { name: 'New box' })
+  const edited = page.getByRole('form', { name: 'Edit box' })
+  const said = (name: string) => editor.element(name).getByTestId('constraint-text')
+  /** The form of the constraint `name` opened, its title and its OCL typed where they are given, and saved. */
+  const save = async (name: string, { title, ocl }: { title?: string; ocl?: string } = {}) => {
+    await editor.openEditForm(name)
+    await expect(edited.getByRole('textbox', { name: 'Title' })).toHaveValue(name)
+    if (title !== undefined) await edited.getByRole('textbox', { name: 'Title' }).fill(title)
+    if (ocl !== undefined) await edited.getByRole('textbox', { name: 'Constraint' }).fill(ocl)
+    await edited.getByRole('button', { name: 'Save' }).click()
+    await expect(edited).toHaveCount(0)
+  }
+
+  // Without a title it is called by its OCL, and by the next one once that is changed.
+  await editor.cardAction('Person', 'Add constraint')
+  await added.getByRole('textbox', { name: 'Constraint' }).fill('inv: self.age >= 0')
+  await added.getByRole('button', { name: 'Add', exact: true }).click()
+  await save('inv: self.age >= 0', { ocl: 'inv: self.age >= 16' })
+  await expect(said('inv: self.age >= 16')).toHaveText('{inv: self.age >= 16}')
+
+  // A title that is typed is kept: with nothing typed, with another OCL, and over a reload.
+  await save('inv: self.age >= 16', { title: 'Of age' })
+  await expect(said('Of age')).toHaveText('{inv: self.age >= 16}')
+  await save('Of age')
+  await save('Of age', { ocl: 'inv: self.age >= 18' })
+  await expect(said('Of age')).toHaveText('{inv: self.age >= 18}')
+  await page.reload()
+  await expect(said('Of age')).toHaveText('{inv: self.age >= 18}')
+
+  // Emptied, it is the OCL again.
+  await save('Of age', { title: '' })
+  await expect(said('inv: self.age >= 18')).toHaveText('{inv: self.age >= 18}')
+
+  // One typed as the constraint is added is its title from the start.
+  await editor.cardAction('Person', 'Add constraint')
+  await added.getByRole('textbox', { name: 'Title' }).fill('Not too old')
+  await added.getByRole('textbox', { name: 'Constraint' }).fill('inv: self.age < 150')
+  await added.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(said('Not too old')).toHaveText('{inv: self.age < 150}')
+  expect(consoleErrors).toEqual([])
+})
+
 const MANY = 'inv: self.memberEnd->exists(upper > 1)'
 const ONE_TO_ONE = "Association 'places' breaks an invariant of Association 'places': self.memberEnd->exists(upper > 1)"
 

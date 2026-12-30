@@ -195,15 +195,16 @@ describe('each tool of slice 3d by hand, with its refusals (#119)', () => {
     expect(said[17]).toEqual({ refused: `Box ${s} is not on this view.` })
   })
 
-  it('changes a constraint\'s OCL, its name or both, named by its text where no name is given, and refuses a box that is none', async () => {
+  it('changes a constraint\'s OCL, its name or both, named by its text until it has a name of its own, and refuses a box that is none', async () => {
     const base = applyEvent(start(), { type: 'constraintAdded', view: ROOT_VIEW_ID, object: s, specification: 'inv: self.age >= 0' } as WorkspaceEvent)
     const note = base.model.objects.find((o) => o.uml?.metaclass === 'Constraint')!.id
     const said = await inBoth(base, [], [
+      { name: 'edit_constraint', args: { constraint_id: note, specification: `inv: ${'1 + '.repeat(40)}1 > 0` } },
       { name: 'edit_constraint', args: { constraint_id: note, specification: ' inv adult: self.age >= 18 ' } },
       { name: 'edit_constraint', args: { constraint_id: note, name: ' Grown up ' } },
       { name: 'edit_constraint', args: { constraint_id: note, name: 'Grown up' } },
       { name: 'edit_constraint', args: { constraint_id: note, specification: 'inv: )', name: 'Broken' } },
-      { name: 'edit_constraint', args: { constraint_id: note, specification: `inv: ${'1 + '.repeat(40)}1 > 0` } },
+      { name: 'edit_constraint', args: { constraint_id: note, specification: 'inv whole: true' } },
       { name: 'edit_constraint', args: { constraint_id: s, name: 'x' } },
       { name: 'edit_constraint', args: { constraint_id: 'nobody', name: 'x' } },
       { name: 'edit_constraint', args: { constraint_id: note } },
@@ -212,15 +213,16 @@ describe('each tool of slice 3d by hand, with its refusals (#119)', () => {
       { name: 'edit_constraint', args: { constraint_id: note, name: 'x'.repeat(201) } },
       { name: 'read_history', args: {} },
     ])
-    expect(answerOf(said[0])).toEqual({ changed: true, id: note, name: 'adult', box_id: s, specification: 'inv adult: self.age >= 18', parses: true })
-    expect(answerOf(said[1])).toMatchObject({ changed: true, name: 'Grown up', specification: 'inv adult: self.age >= 18' })
-    expect(answerOf(said[2]), 'nothing changed: said all the same').toMatchObject({ changed: false, name: 'Grown up', parses: true })
-    expect(answerOf(said[3])).toMatchObject({ changed: true, name: 'Broken', parses: false, problem: { line: 1, column: 6 } })
-    expect((answerOf(said[4])['name'] as string).length).toBe(80)
-    expect(said[5]).toEqual(NOT_A_CONSTRAINT(s))
-    expect(said[6]).toEqual({ refused: 'Unknown box: nobody.' })
-    expect(said[7]).toEqual(invalid('edit_constraint', 'Supply a specification or a name.'))
-    for (const at of [8, 9, 10]) expect(said[at]).toHaveProperty('refused')
+    expect((answerOf(said[0])['name'] as string).length).toBe(80)
+    expect(answerOf(said[1])).toEqual({ changed: true, id: note, name: 'adult', box_id: s, specification: 'inv adult: self.age >= 18', parses: true })
+    expect(answerOf(said[2])).toMatchObject({ changed: true, name: 'Grown up', specification: 'inv adult: self.age >= 18' })
+    expect(answerOf(said[3]), 'nothing changed: said all the same').toMatchObject({ changed: false, name: 'Grown up', parses: true })
+    expect(answerOf(said[4])).toMatchObject({ changed: true, name: 'Broken', parses: false, problem: { line: 1, column: 6 } })
+    expect(answerOf(said[5])).toMatchObject({ changed: true, name: 'Broken', specification: 'inv whole: true', parses: true })
+    expect(said[6]).toEqual(NOT_A_CONSTRAINT(s))
+    expect(said[7]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[8]).toEqual(invalid('edit_constraint', 'Supply a specification or a name.'))
+    for (const at of [9, 10, 11]) expect(said[at]).toHaveProperty('refused')
   })
 
   it('writes a constraint whose box has no OCL or no place of its own yet', async () => {

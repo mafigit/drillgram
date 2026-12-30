@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CARD, ROOT_VIEW_ID, applyEvent, constraintName, emptyWorkspace } from '@drillgram/model'
+import { CARD, ROOT_VIEW_ID, applyEvent, emptyWorkspace } from '@drillgram/model'
 import type { ObjectDetails, Workspace } from '@drillgram/model'
 import { sysmlBoxes, umlBoxes } from '../../components/canvas/__tests__/everyPart'
 import { runAgentTool } from '../../lib/agentEditor'
@@ -14,8 +14,7 @@ import type { Platform } from '../session'
 
 const platform: Platform = { cardRoom: () => CARD, labelSize: (text) => ({ width: text.length * 7 + 12, height: 22 }), engine: () => undefined }
 
-/** A constraint is named by its text, whatever a tool calls it. */
-const boxOf = (details: ObjectDetails) => applyEvent(emptyWorkspace(), { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: details.uml?.metaclass === 'Constraint' ? constraintName(details.uml.specification!) : 'Box', details: { ...details, shape: 'cylinder' } })
+const boxOf = (details: ObjectDetails) => applyEvent(emptyWorkspace(), { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Box', details: { ...details, shape: 'cylinder' } })
 
 /** The box after the tool ran on it. */
 async function after(ws: Workspace, name: string, args: Record<string, unknown>) {

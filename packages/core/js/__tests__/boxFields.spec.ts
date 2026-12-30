@@ -4,7 +4,7 @@
 // the corpus, their fields typed into and picked in by seed, an OCL constraint's and those a profile's stereotypes
 // ask for among them (#119, #105).
 import { writeFileSync } from 'node:fs'
-import { ROOT_VIEW_ID, SYSML_METACLASSES, UML_METACLASSES, constraintName, emptyWorkspace, inheritedChangeProblem, isInherited, noteTitle, startHistory } from '@drillgram/model'
+import { ROOT_VIEW_ID, SYSML_METACLASSES, UML_METACLASSES, emptyWorkspace, inheritedChangeProblem, isInherited, noteTitle, startHistory } from '@drillgram/model'
 import type { ModelObject, SysmlMetaclass, UmlElement, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { describe, expect, it } from 'vitest'
 import { sysmlBoxes, umlBoxes } from '../../../../apps/web/src/components/canvas/__tests__/everyPart'
@@ -313,10 +313,43 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
       expect(rule.fields.map((field) => field.id)).not.toContain('description')
       const broken = shownBy(core.sessions.boxForm(handle, { box: 'b1', form: { ...rule.form, 'uml.specification': 'inv: self.age >=' }, changed: 'uml.specification' }))
       expect(broken.fields.find((field) => field.id === 'uml.specification')!.problem).toMatch(/^Does not parse at line 1, column 17: /)
-      // It is saved all the same, and a new one needs no title.
-      expect(core.sessions.boxSaved(handle, { new: { kind: 'box', uml: { metaclass: 'Constraint' } }, form: { 'uml.metaclass': 'Constraint', 'uml.specification': 'inv: self.age >=' } }, client.measure)).toMatchObject({ event: { details: { uml: { specification: 'inv: self.age >=' } } } })
+      // It is saved all the same, and a new one needs no title: its OCL gives it one, unless one is typed.
+      expect(core.sessions.boxSaved(handle, { new: { kind: 'box', uml: { metaclass: 'Constraint' } }, form: { 'uml.metaclass': 'Constraint', 'uml.specification': 'inv: self.age >=' } }, client.measure)).toMatchObject({ event: { name: 'inv: self.age >=', details: { uml: { specification: 'inv: self.age >=' } } } })
     } finally {
       core.sessions.free(handle)
+    }
+  })
+
+  it('keeps the title of a constraint that is its own or typed, and takes it from its OCL while it has none (J113)', () => {
+    const long = `inv: ${'1 + '.repeat(40)}1 > 0`
+    const cases: [was: string, before: string | undefined, title: string, after: string, expected: string][] = [
+      ['inv: self.age >= 0', 'inv: self.age >= 0', 'inv: self.age >= 0', 'inv: self.age >= 18', 'inv: self.age >= 18'],
+      ['adult', 'inv adult: self.age >= 18', 'adult', 'inv grown: self.age >= 18', 'grown'],
+      [long.slice(0, 80).trim(), long, long.slice(0, 80).trim(), 'inv: true', 'inv: true'],
+      ['Of age', 'inv: self.age >= 0', 'Of age', 'inv: self.age >= 18', 'Of age'],
+      ['Of age', 'inv: self.age >= 0', 'Of age', 'inv: self.age >= 0', 'Of age'],
+      // Its first 80 end within a character: no name the core can say, and none that is asked for.
+      ['Of age', `inv: ${'𝒳'.repeat(50)}`, 'Of age', 'inv: true', 'Of age'],
+      ['inv: self.age >= 0', 'inv: self.age >= 0', ' Of age ', 'inv: self.age >= 18', 'Of age'],
+      ['Of age', 'inv: self.age >= 0', ' ', 'inv: self.age >= 18', 'inv: self.age >= 18'],
+      ['Constraint', undefined, 'Constraint', 'inv: true', 'inv: true'],
+      ['inv: true', 'inv: true', 'inv: true', '', 'Constraint'],
+    ]
+    for (const [was, before, title, after, expected] of cases) {
+      const box: ModelObject = { id: 'a', kind: 'box', name: was, shape: 'stickyNote', uml: { metaclass: 'Constraint', ...(before !== undefined && { specification: before }) } }
+      const { reference, handle, client } = begun(holding(box))
+      try {
+        const { form } = shownBy(core.sessions.boxForm(handle, { box: 'a' }))
+        const theirs = new WebBoxForm(reference.state().workspace, ROOT_VIEW_ID, box)
+        theirs.put('uml.specification', after)
+        const event = reference.editor.editBox('a', title, theirs.said())
+        const saved = core.sessions.boxSaved(handle, { box: 'a', form: { ...form, name: title, 'uml.specification': after } }, client.measure)
+        same(saved, { event }, `${was}, ${title}`)
+        reference.store.dispatch(event)
+        expect(reference.state().workspace.model.objects[0]!.name, `${was}, ${title}`).toBe(expected)
+      } finally {
+        core.sessions.free(handle)
+      }
     }
   })
 
@@ -532,8 +565,8 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
         const now = (core.sessions.shown(handle).workspace as Workspace).model
         if (canonical(now) !== canonical(after.model)) expect.fail(`${where}, applied: ${firstDifference(now, JSON.parse(JSON.stringify(after.model)))}`)
         if (box && touches === 0) {
-          // A plain note is named by its text, whatever a file or an agent called it, and so is a constraint.
-          const name = box.uml?.metaclass === 'Constraint' ? constraintName(box.uml.specification ?? '') : box.shape === 'stickyNote' && !box.uml && !box.sysml ? noteTitle(box.description ?? '') : box.name
+          // A plain note is named by its text, whatever a file or an agent called it.
+          const name = box.shape === 'stickyNote' && !box.uml && !box.sysml ? noteTitle(box.description ?? '') : box.name
           expect(after.model.objects.find((object) => object.id === box.id), `${where}, nothing typed`).toEqual({ ...box, name })
           counts.untouched++
         }

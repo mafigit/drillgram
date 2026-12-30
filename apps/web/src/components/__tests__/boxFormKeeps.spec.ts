@@ -12,7 +12,6 @@ import {
   UML_CONNECTION_METACLASSES,
   applyEvent,
   canHaveShape,
-  constraintName,
   emptyWorkspace,
   isSysmlBehaviourLine,
   tidySysmlConnection,
@@ -40,10 +39,9 @@ beforeAll(async () => void (await loadOcl()))
 
 const platform: Platform = { cardRoom: () => CARD, labelSize: (text) => ({ width: text.length * 7 + 12, height: 22 }), engine: () => undefined }
 
-/** A workspace of one box with these details; a constraint is named by its text. */
+/** A workspace of one box with these details. */
 function boxOf(kind: ModelObject['kind'], details: ObjectDetails): Workspace {
-  const name = details.uml?.metaclass === 'Constraint' ? constraintName(details.uml.specification!) : 'Box'
-  return applyEvent(emptyWorkspace(), { type: 'objectAdded', view: ROOT_VIEW_ID, kind, name, details })
+  return applyEvent(emptyWorkspace(), { type: 'objectAdded', view: ROOT_VIEW_ID, kind, name: 'Box', details })
 }
 
 /** The box after its form was opened, `typed` into and saved, as the editor does it (DiagramEditor.vue). */
@@ -184,7 +182,7 @@ describe('the form of a box drawn as a sticky note', () => {
     expect(note.fields.length).toBeGreaterThan(1)
   })
 
-  it.each([...umlBoxes.filter(({ metaclass }) => metaclass !== 'Constraint').map((uml): [string, ObjectDetails] => [`UML ${uml.metaclass}`, { uml }]), ...sysmlBoxes.map((sysml): [string, ObjectDetails] => [`SysML ${sysml.metaclass}`, { sysml }])])('leaves a %s its name when it is saved', async (_, details) => {
+  it.each([...umlBoxes.map((uml): [string, ObjectDetails] => [`UML ${uml.metaclass}`, { uml }]), ...sysmlBoxes.map((sysml): [string, ObjectDetails] => [`SysML ${sysml.metaclass}`, { sysml }])])('leaves a %s its name when it is saved', async (_, details) => {
     const ws = boxOf('box', { ...details, shape: 'stickyNote', description: 'What it does' })
     expect(await saved(ws)).toEqual(ws.model.objects[0])
   })

@@ -522,6 +522,7 @@ pub(crate) fn read_diagram(session: &mut Session, measure: &Measure) -> Answered
         .collect();
     said.insert("boxes".into(), json!(boxes));
     said.insert("positions".into(), value(&view.positions));
+    said.insert("usual_size".into(), value(&crate::boxes::CARD));
     said.insert(
         "sizes".into(),
         view.sizes.as_ref().map_or_else(|| json!({}), value),

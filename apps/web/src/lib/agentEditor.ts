@@ -1,4 +1,5 @@
 import {
+  CARD,
   ROOT_VIEW_ID,
   INTERACTION_DIAGRAM,
   exampleNamed,
@@ -481,6 +482,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         view: viewSummary(view),
         boxes: model.objects.filter(({ id }) => placed.has(id)).map((object) => withDecisions(deployedIn(object))),
         positions: view.positions,
+        usual_size: CARD,
         sizes: view.sizes ?? {},
         groups: view.groups ?? [],
         attached: view.attached ?? {},

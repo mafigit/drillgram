@@ -301,6 +301,7 @@ export const agentTools = {
     + 'left_off lists the boxes the view leaves off, which its note names ("Left off this view"); each box lists its tag IDs (tags). '
     + 'A box with architecture decisions names their numbers (decisions). attached names the box each sticky note and port is stuck on; on the view '
     + 'inside a box, on_frame lists the IDs of that box\'s ports, which stand on its frame. '
+    + 'positions are the top left corners of the boxes, in canvas pixels; a box that sizes does not name is as large as usual_size says. '
     + 'A box an import kept as drawn (J181: figures a drawing has no shape of ours for) carries its figures as svg, its card marked red; change_box_kind makes it a shape of ours. '
     + 'title is the title: in the notation c4 its C4 type and scope ("Container View: Shop"), else its name; view.diagram_type '
     + 'the C4 diagram type read off what the view shows, only in the notation c4 (none inside a plain box). key lists the entries of its key (every kind, '

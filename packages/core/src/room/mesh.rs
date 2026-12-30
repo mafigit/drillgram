@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::said::{PEOPLE_COLOURS, Person, entries_of, place, pointer_of, selection_of, shown};
 use super::way::{Heard, Way};
-use super::{Desk, Ice};
+use super::{Desk, HEARD_WITHIN, Ice, LISTENED_FOR, Wait};
 
 /// Direct connections a client keeps at most: every change of a diagram goes to every one.
 const MAX_DIRECT: usize = 7;
@@ -37,9 +37,19 @@ enum To {
     Relay(Way),
 }
 
+/// A direct way nothing is said over any more. `over`: the other side went over to the room too, and
+/// it is closed when this wait is.
+struct Left {
+    way: Way,
+    over: Option<u64>,
+}
+
 struct Other {
     role: String,
     to: To,
+    /// The wait for the first word over the direct way.
+    silence: Option<u64>,
+    left: Option<Left>,
 }
 
 impl Other {
@@ -208,7 +218,7 @@ impl Mesh {
                 self.say_people(desk);
             }
             FromLive::Left { seat } => {
-                self.drop(desk, &seat);
+                self.forget(desk, &seat);
                 self.others.shift_remove(&seat);
                 self.seats.retain(|known| known.id != seat);
                 desk.put(shown("pointer", &seat, None));
@@ -234,6 +244,12 @@ impl Mesh {
                 };
                 // The other side takes this way: so does this one.
                 self.relay(desk, &from);
+                let other = self.others.get_mut(&from);
+                if let Some(left) = other.and_then(|other| other.left.as_mut())
+                    && left.over.is_none()
+                {
+                    left.over = Some(desk.wait(LISTENED_FOR, Wait::LetGo { seat: from.clone() }));
+                }
                 if let Some(way) = self.others.get_mut(&from).and_then(Other::open) {
                     way.received(desk, data);
                 }
@@ -274,7 +290,7 @@ impl Mesh {
         self.over = true;
         let ids: Vec<String> = self.others.keys().cloned().collect();
         for id in ids {
-            self.drop(desk, &id);
+            self.forget(desk, &id);
         }
         self.others.clear();
     }
@@ -288,10 +304,12 @@ impl Mesh {
     }
 
     fn add(&mut self, desk: &mut Desk, seat: &Seat) {
-        self.drop(desk, &seat.id);
+        self.forget(desk, &seat.id);
         let other = Other {
             role: seat.role.clone(),
             to: To::Waiting,
+            silence: None,
+            left: None,
         };
         self.others.insert(seat.id.clone(), other);
     }
@@ -336,8 +354,18 @@ impl Mesh {
     /// A direct connection is open.
     pub fn connected(&mut self, desk: &mut Desk, way: u64) {
         let Some(id) = self.whose(way) else { return };
-        self.others[&id].to = To::Direct(Way::direct(way));
+        let silence = desk.wait(HEARD_WITHIN, Wait::Silence { seat: id.clone() });
+        let other = &mut self.others[&id];
+        other.to = To::Direct(Way::direct(way));
+        other.silence = Some(silence);
         self.greet(desk, &id);
+    }
+
+    /// Nothing came over the direct way to a seat since it opened: on through the room, which also
+    /// tells the other side.
+    pub fn silent(&mut self, desk: &mut Desk, id: &str) {
+        desk.put(json!({ "do": "gaveUp", "why": "silent" }));
+        self.relay(desk, id);
     }
 
     /// No direct way was found. The other side is told: it may still wait for an offer that was
@@ -359,7 +387,47 @@ impl Mesh {
     pub fn disconnected(&mut self, desk: &mut Desk, way: u64) {
         if let Some(id) = self.whose(way) {
             self.relay(desk, &id);
+        } else if let Some(id) = self.whose_left(way) {
+            self.let_go(desk, &id);
         }
+    }
+
+    /// Whom the direct connection of this number was to, which is only listened to by now.
+    fn whose_left(&self, way: u64) -> Option<String> {
+        let left = |other: &Other| other.left.as_ref().map(|left| left.way.number);
+        let found = self
+            .others
+            .iter()
+            .find(|(_, other)| left(other) == Some(way));
+        found.map(|(id, _)| id.clone())
+    }
+
+    /// Says nothing more over the direct way to a seat, if there is one, and goes on listening to it.
+    fn leave(&mut self, desk: &mut Desk, id: &str) {
+        let Some(other) = self.others.get_mut(id) else {
+            return;
+        };
+        if !matches!(&other.to, To::Direct(way) if desk.peers.contains_key(&way.number)) {
+            return;
+        }
+        if let To::Direct(way) = std::mem::replace(&mut other.to, To::Waiting) {
+            other.left = Some(Left { way, over: None });
+        }
+    }
+
+    /// Closes the direct way that was still listened to.
+    pub fn let_go(&mut self, desk: &mut Desk, id: &str) {
+        let other = self.others.get_mut(id);
+        if let Some(mut left) = other.and_then(|other| other.left.take()) {
+            left.over.map(|wait| desk.waits.remove(&wait));
+            left.way.close(desk);
+        }
+    }
+
+    /// Somebody is gone, or this client is: nothing of the ways to them stays.
+    fn forget(&mut self, desk: &mut Desk, id: &str) {
+        self.let_go(desk, id);
+        self.drop(desk, id);
     }
 
     fn relay(&mut self, desk: &mut Desk, id: &str) {
@@ -367,18 +435,21 @@ impl Mesh {
         if known.is_none_or(|other| matches!(other.to, To::Relay(_))) {
             return;
         }
+        self.leave(desk, id);
         self.drop(desk, id);
         let way = Way::relay(desk.number(), self.socket, Some(id.to_string()), false);
         self.others[id].to = To::Relay(way);
         self.greet(desk, id);
     }
 
-    /// A way to a seat is open: it learns what this client has selected.
+    /// A way to a seat is open: it hears of it, and learns what this client has selected. Through the
+    /// room that is also how it learns that this client gave the direct way up.
     fn greet(&mut self, desk: &mut Desk, id: &str) {
-        let Some(selection) = self.selection.clone() else {
+        let Some(way) = self.others.get_mut(id).and_then(Other::open) else {
             return;
         };
-        if let Some(way) = self.others.get_mut(id).and_then(Other::open) {
+        way.send(desk, json!({ "t": "here" }));
+        if let Some(selection) = self.selection.clone() {
             way.send(desk, said_at("selection", Some(selection)));
         }
     }
@@ -388,6 +459,7 @@ impl Mesh {
         let Some(other) = self.others.get_mut(id) else {
             return;
         };
+        other.silence.take().map(|wait| desk.waits.remove(&wait));
         match std::mem::replace(&mut other.to, To::Waiting) {
             To::Waiting => {}
             To::Connecting(way) => desk.disconnect(way),
@@ -397,10 +469,21 @@ impl Mesh {
 
     /// A frame came over a direct connection.
     pub fn arrived(&mut self, desk: &mut Desk, way: u64, frame: &str) {
-        let Some(id) = self.whose(way) else { return };
-        let open = self.others.get_mut(&id).and_then(Other::open);
-        if let Some(message) = open.and_then(|way| way.arrived(desk, frame)) {
+        if let Some(id) = self.whose(way) {
+            let other = &mut self.others[&id];
+            let Some(message) = other.open().and_then(|way| way.arrived(desk, frame)) else {
+                return;
+            };
+            other.silence.take().map(|wait| desk.waits.remove(&wait));
             self.said(desk, &id, &message);
+        } else if let Some(id) = self.whose_left(way)
+            && let Some(left) = &mut self.others[&id].left
+            && let Some(message) = left.way.arrived(desk, frame)
+        {
+            // What it said through the room since is newer, but a change is one wherever it comes.
+            if left.over.is_none() || message["t"] == "entries" {
+                self.said(desk, &id, &message);
+            }
         }
     }
 

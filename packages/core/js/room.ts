@@ -242,6 +242,7 @@ export function liveSharing(core: Core, deps: LiveDeps) {
       entries: ({ after, entries }) => deps.onEntries(after, entries as LogEntry[]),
       kept: ({ head, entries }) => deps.onKept(head, entries as { seq: number; entry: LogEntry }[]),
       role: ({ role }) => deps.onRole(role as Role | undefined),
+      gaveUp: () => console.warn('The direct connection to somebody in this workspace opened, and nothing came over it within 3 seconds. Going through the server instead.'),
     },
   })
   return {

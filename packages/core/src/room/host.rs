@@ -176,7 +176,7 @@ impl Host {
                     self.sit(desk, attempt);
                 }
             }
-            Wait::Again => {}
+            Wait::Again | Wait::Silence { .. } | Wait::LetGo { .. } => {}
         }
     }
 

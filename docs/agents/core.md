@@ -1403,7 +1403,7 @@ of, not stopped.
 | `entries`, `kept`, `role` `{role?}` | A room by account: changes of another, what the log kept, this user's role, changed in the room or while this client was out of it (none: no member any more) |
 | `read`, `append`; each `{request, …}`, `wrote` | A host: ask the log; a guest wrote to it |
 | `joined`, `moved`, `answered`, `refused`, `ended` `{why}` | A guest |
-| `gaveUp` `{why}` | A guest: its direct way opened and brought no welcome (`silent`), or broke before one (`broke`); the client's console is told, and the core goes on through the room by itself |
+| `gaveUp` `{why}` | A guest: its direct way opened and brought no welcome (`silent`), or broke before one (`broke`). A room by account: a direct way to somebody opened and brought nothing (`silent`). The client's console is told, and the core goes on through the room by itself |
 | `failed` `{why}`; `odd`, `unported` | It did not begin; the reference throws here; it reads this and the core does not |
 
 **What stays the client's**, and why: sockets, WebRTC (`peer.ts` but its frames) and timers are the
@@ -1422,6 +1422,15 @@ knows the guest by its seat: it keeps the person and the colour, and the others 
 comes or goes. The session begins with the welcome: an end that comes right behind it is `ended`, one
 before it is only `failed`, and a welcome opened after `failed` is none. In the schedules `mute` is such a
 way, with what may follow: the time, a break, a goodbye, or a welcome through the room that is unsealed too late.
+
+In a room by account each says `here` over a way as it opens, direct or through the room. Where nothing comes over a
+direct one within 3 seconds (`HEARD_WITHIN`), this side goes on through the room, and its `here` there takes the
+other along. A direct way that was left for the room is still listened to, until the other side closes it, or for
+3 seconds after it went over too (`LISTENED_FOR`): a change that was on its way there is taken, and a pointer or a
+selection only as long as nothing newer came through the room. An app of before says no `here` and goes over at the
+first word through the room; where it says nothing at all for 3 seconds, the two go through the room though their
+direct way works. What it does not hear over a direct way it cannot say, and nobody learns of it: that is so as
+before. In the schedules of a room by account `mute` is a way over which those there are not heard.
 
 A pointer that is heard costs 13 µs, one said to nine others 53 µs, and the largest batch (500
 entries, 150 kB) said to nine others through the room 20 ms, where the reference needs 2: frames go

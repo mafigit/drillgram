@@ -46,8 +46,20 @@ export type ToLive = { type: 'signal'; to: string; data: unknown } | { type: 're
  */
 export const MAX_DIRECT = 7
 
+/**
+ * A direct connection can open and pass nothing on. Over one that works the other browser says that it is
+ * `here`, at once: nothing in this time, and the two go on through the room.
+ */
+const HEARD_WITHIN = 3_000
+
+/**
+ * A direct connection that was left for the way through the room is listened to this long after the other browser
+ * went over too: what it said there before is still on its way.
+ */
+const LISTENED_FOR = 3_000
+
 /** What browsers say to each other. Who says it is the seat the connection is with, never what a message claims. */
-type Said = { t: 'pointer'; at?: Pointer } | { t: 'selection'; at?: Selection } | { t: 'entries'; after: number; entries: LogEntry[] }
+type Said = { t: 'here' } | { t: 'pointer'; at?: Pointer } | { t: 'selection'; at?: Selection } | { t: 'entries'; after: number; entries: LogEntry[] }
 
 export interface MeshDeps {
   send(message: ToLive): void
@@ -65,7 +77,9 @@ export interface MeshDeps {
 }
 
 /** Another seat, and the way to it: waiting for its offer, finding a direct way, directly, or through the room. */
-type Other = { seat: LiveSeat; way: 'waiting' | 'connecting' | 'direct' | 'relay'; peer?: Peer; link?: Link; relay?: Relay }
+type Other = { seat: LiveSeat; way: 'waiting' | 'connecting' | 'direct' | 'relay'; peer?: Peer; link?: Link; relay?: Relay; silence?: ReturnType<typeof setTimeout>; left?: Left }
+/** A direct connection nothing is said over any more. `over`: the other browser went over too, and it is closed soon. */
+type Left = { peer: Peer | undefined; link: Link; over?: ReturnType<typeof setTimeout> }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isOffer = (data: unknown) => isObject(data) && isObject(data.description) && data.description.type === 'offer'
@@ -126,7 +140,7 @@ export class Mesh {
       this.deps.onPeople(this.people)
     } else if (message.type === 'left') {
       const other = this.others.get(message.seat)
-      if (other) this.drop(other)
+      if (other) this.forget(other)
       this.others.delete(message.seat)
       this.seats = this.seats.filter((seat) => seat.id !== message.seat)
       this.deps.onPointer(message.seat, undefined)
@@ -145,6 +159,7 @@ export class Mesh {
       if (!other || typeof message.data !== 'string') return
       // The other side takes this way: so does this one.
       this.relay(other)
+      if (other.left) other.left.over ??= setTimeout(() => this.letGo(other), LISTENED_FOR)
       other.relay?.received(message.data)
     } else if (message.type === 'kept') {
       if (typeof message.head === 'number' && Array.isArray(message.entries)) this.deps.onKept(message.head, message.entries)
@@ -173,7 +188,7 @@ export class Mesh {
   /** This browser leaves: every connection is closed. */
   close(): void {
     this.over = true
-    for (const other of this.others.values()) this.drop(other)
+    for (const other of this.others.values()) this.forget(other)
     this.others.clear()
   }
 
@@ -184,7 +199,7 @@ export class Mesh {
 
   private add(seat: LiveSeat): Other {
     const known = this.others.get(seat.id)
-    if (known) this.drop(known)
+    if (known) this.forget(known)
     const other: Other = { seat, way: 'waiting' }
     this.others.set(seat.id, other)
     return other
@@ -226,11 +241,19 @@ export class Mesh {
         if (this.others.get(other.seat.id) !== other || other.peer !== peer) return link.close()
         other.way = 'direct'
         other.link = link
-        link.onMessage = (message) => this.said(other, message)
+        other.silence = setTimeout(() => {
+          console.warn(`The direct connection to somebody in this workspace opened, and nothing came over it within ${HEARD_WITHIN / 1000} seconds. Going through the server instead.`)
+          this.relay(other)
+        }, HEARD_WITHIN)
+        link.onMessage = (message) => {
+          clearTimeout(other.silence)
+          this.said(other, message)
+        }
         this.greet(other)
         // A direct connection that breaks: on through the room.
         link.onClose = () => {
-          if (this.others.get(other.seat.id) === other && other.link === link) this.relay(other)
+          other.link = undefined
+          this.relay(other)
         }
       },
       () => {
@@ -245,6 +268,7 @@ export class Mesh {
 
   private relay(other: Other): void {
     if (other.way === 'relay' || this.over) return
+    this.leave(other)
     this.drop(other)
     other.way = 'relay'
     const relay = relayLink({ send: (data) => this.deps.send({ type: 'relay', to: other.seat.id, data }) })
@@ -256,14 +280,47 @@ export class Mesh {
     this.greet(other)
   }
 
-  /** A way to a seat is open: it learns what this browser has selected. */
+  /**
+   * A way to a seat is open: it hears of it, and learns what this browser has selected. Through the room
+   * that is also how it learns that this browser gave the direct way up.
+   */
   private greet(other: Other): void {
+    other.link?.send({ t: 'here' } satisfies Said)
     if (this.selection) other.link?.send({ t: 'selection', at: this.selection } satisfies Said)
+  }
+
+  /** Says nothing more over the direct connection to a seat, if there is one, and goes on listening to it. */
+  private leave(other: Other): void {
+    const { peer, link } = other
+    if (other.way !== 'direct' || !link) return
+    clearTimeout(other.silence)
+    this.letGo(other)
+    const left: Left = { peer, link }
+    other.left = left
+    other.peer = undefined
+    other.link = undefined
+    link.onMessage = (message) => {
+      // What it said through the room since is newer, but a change is one wherever it comes.
+      if (left.over === undefined || (isObject(message) && message.t === 'entries')) this.said(other, message)
+    }
+    link.onClose = () => other.left === left && this.letGo(other)
+  }
+
+  /** Closes the direct connection that was still listened to. */
+  private letGo(other: Other): void {
+    const { left } = other
+    if (!left) return
+    clearTimeout(left.over)
+    other.left = undefined
+    left.link.onClose = undefined
+    left.link.close()
+    left.peer?.close()
   }
 
   /** Lets go of the ways to a seat. */
   private drop(other: Other): void {
     const { peer, link } = other
+    clearTimeout(other.silence)
     other.peer = undefined
     other.link = undefined
     other.relay = undefined
@@ -272,6 +329,12 @@ export class Mesh {
       link.close()
     }
     peer?.close()
+  }
+
+  /** Somebody is gone, or this browser is: nothing of the ways to them stays. */
+  private forget(other: Other): void {
+    this.letGo(other)
+    this.drop(other)
   }
 
   private said(other: Other, message: unknown): void {

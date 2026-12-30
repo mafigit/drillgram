@@ -368,6 +368,12 @@ Opening a workspace is being in it with everybody else who has it open (`collab/
   one of which has no WebRTC (`unable` in the handshake), or has 7 already. Who gives
   up says so (`unable`), as the other may still wait for an offer that was never made. Both ends of
   a pair agree, as both count the same room. A direct connection that breaks goes on through the room.
+- **A direct way that opened and brings nothing** within 3 seconds (`HEARD_WITHIN` in `mesh.ts`) is given up for the
+  one through the room, and the console warns of it. Each says `here` as a way to a seat opens, so one that works is
+  heard at once, though nobody points or selects; the `here` through the room takes the other browser along. The
+  direct connection is listened to until the other side closes it, or 3 seconds more after it went over
+  (`LISTENED_FOR`): what it said there before is not lost. A page still open with an app of before this says no
+  `here`: it is understood, and comes along at the first word through the room.
 - **Who says what** is the seat a connection is with, as the room named it: a message never
   says who sent it. What goes between browsers: a pointer, the selection (`selection`: a diagram
   and the ids of its cards, or nothing; said again to each seat as the way to it opens, and on

@@ -73,6 +73,8 @@ impl Live {
     pub fn waited(&mut self, desk: &mut Desk, wait: Wait) {
         match wait {
             Wait::Pointer { way, who } => self.mesh.waited(desk, way, &who),
+            Wait::Silence { seat } => self.mesh.silent(desk, &seat),
+            Wait::LetGo { seat } => self.mesh.let_go(desk, &seat),
             Wait::Again if !self.stopped => self.enter(desk),
             _ => {}
         }

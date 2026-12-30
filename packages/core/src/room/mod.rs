@@ -27,6 +27,11 @@ const ANSWER_WITHIN: f64 = 10_000.0;
 /// A direct way that opened and brings no welcome in this time is given up for the one through the
 /// room: it opened a moment ago, so the welcome is one message there and one back.
 const WELCOME_WITHIN: f64 = 3_000.0;
+/// A direct way between two of a workspace that opened and brings nothing in this time is given up for
+/// the one through the room: who is on it says so as it opens.
+const HEARD_WITHIN: f64 = 3_000.0;
+/// A direct way that was left for the room is listened to this long after the other side went over too.
+const LISTENED_FOR: f64 = 3_000.0;
 /// A server that does not take a connection in this time is not there.
 const OPEN_WITHIN: u32 = 10_000;
 /// A connection with nothing to say is closed on its way sooner or later: this often, a word.
@@ -58,6 +63,10 @@ impl Ice {
 enum Wait {
     /// A pointer that is said through the room has its turn again.
     Pointer { way: u64, who: String },
+    /// Something of this seat is to have come over the direct way to it.
+    Silence { seat: String },
+    /// The direct way to this seat that was left is closed.
+    LetGo { seat: String },
     /// The room or the host is to have answered.
     Answer,
     /// The room is entered again.

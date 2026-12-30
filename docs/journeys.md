@@ -1024,7 +1024,8 @@ Also: Ben presses "Leave" under File, "Share", opens the link again and joins; C
 adds "Customer"; Ada goes to another workspace. Also: open a link nobody shares. Also: Ben's
 browser connects to no other one directly (WebRTC is switched off in it); he joins, changes,
 points, opens a box and reloads; Dana, whose browser is the same, opens the link without what
-is after its "#". Also: the connection between Ben and Ada breaks; Ada adds "Billing", and Ben presses
+is after its "#". Also: Ben's browser and Ada's connect directly, and the first thing hers says never arrives;
+he joins and adds "Customer", and she renames "Online Shop". Also: the connection between Ben and Ada breaks; Ada adds "Billing", and Ben presses
 "Try again". Also: Ben adds cards while nothing reaches Ada any more, before his browser notices. Then
 he presses "Try again": at once; after Ada added a card; under another name; after she stopped sharing.
 
@@ -1059,7 +1060,9 @@ Two browsers that find no direct way to each other work together all the same, t
 site: everything is as with a direct way, and of what passes the site nothing can be read
 there (no name of a card, no kind of a shape). Every address inside the session keeps the
 key after its "#", so a reload joins again. Without the key such a browser is told that
-there is no way to the other one.
+there is no way to the other one. So do two whose direct way opened and then says nothing for 3 seconds: Ben
+is in the workspace, and is one person there, in the colour he came with; the console of his browser says
+which way was given up.
 
 Not yet: two changes made in the same moment (the later one is not kept, and its maker is
 told), undo of one's own changes only, and a session that outlives the tab of who shares.

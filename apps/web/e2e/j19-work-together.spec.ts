@@ -250,6 +250,47 @@ test('J19 Two browsers that find no direct way work together through the site, w
   expect(consoleErrors).toEqual([])
 })
 
+test('J19 A guest who is not answered on the direct way comes in through the site, as one person', async ({ page, editor, browserOf, account, server, consoleErrors }) => {
+  test.skip(server, BY_ACCOUNT)
+  // The first thing Ada's browser says to Ben's never arrives, though their connection is open. It was seen
+  // twice that one heard nothing back, and why is not known (docs/agents/testing.md): here it is made.
+  await page.addInitScript(() => {
+    const send = RTCDataChannel.prototype.send
+    let lost = false
+    RTCDataChannel.prototype.send = function (this: RTCDataChannel, words: never) {
+      if (lost) return send.call(this, words)
+      lost = true
+    }
+  })
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  const link = await editor.share('Ada')
+  const ben = await browserOf(account)
+  const [relayed, warned]: [string[], string[]] = [[], []]
+  ben.page.on('websocket', (socket) => socket.on('framesent', ({ payload }) => String(payload).includes('"relay"') && relayed.push(String(payload))))
+  ben.page.on('console', (message) => message.type() === 'warning' && warned.push(message.text()))
+  await ben.page.goto(link)
+  await ben.editor.join('Ben')
+  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+  await expect(ben.editor.people).toHaveCount(2)
+
+  // Each sees what the other does.
+  await ben.editor.addElement('Person', 'Customer')
+  await expect(editor.element('Customer')).toBeVisible()
+  await editor.rename('Online Shop', 'Web Shop')
+  await expect(ben.editor.element('Web Shop')).toBeVisible()
+  await expect(editor.errors).toHaveCount(0)
+  await expect(ben.editor.errors).toHaveCount(0)
+  expect(relayed.length).toBeGreaterThan(0)
+  expect(warned).toContain('The direct connection to the one who shares opened, and no answer came over it within 3 seconds. Trying the meeting point instead.')
+
+  // He leaves, and is gone for Ada once.
+  await ben.page.close()
+  await expect(editor.people).toHaveCount(1)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J19 When the connection breaks both are told, what was done stays, and the guest comes back by the same link', async ({ page, editor, browserOf, account, newAccount, server }) => {
   test.skip(server, BY_ACCOUNT)
   await editor.open()

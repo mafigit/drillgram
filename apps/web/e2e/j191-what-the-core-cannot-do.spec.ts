@@ -185,9 +185,8 @@ test('J191 A guest whose core breaks leaves the session, and joins it again', as
   const ben = await browserOf(account)
   await coreFailsOver(ben.context)
   await ben.page.goto(link)
-  const form = ben.page.getByRole('form', { name: 'Join' })
-  await form.getByRole('textbox', { name: 'Your name' }).fill('Ben')
-  await form.getByRole('button', { name: 'Join' }).click()
+  // As every journey joins: the way to Ada can take longer than the 5 s of an `expect` (docs/agents/testing.md).
+  await ben.editor.join('Ben')
   await expect(ben.editor.element('Online Shop')).toBeVisible()
   await expect(editor.people).toHaveCount(2)
   // It breaks at a press of Enter, and that press joins nobody.

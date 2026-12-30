@@ -7,6 +7,7 @@ import type { Arrowhead } from '../../scene/display'
 import { UNLIT } from '../../scene/farPlaces'
 import type { Lit, Sight } from '../../scene/farPlaces'
 import type { Box, Piece } from '../../scene/picture'
+import { atNextPress, noClickOfDrag } from '@/lib/dragsClick'
 import { CardMotion, MOST, cardsElsewhere, isCard } from './cardMotion'
 import type { Motion } from './cardMotion'
 import CanvasThings from './CanvasThings.vue'
@@ -402,13 +403,19 @@ watch(
 )
 /** What the pointer went down on, where that was on its way. */
 let pressedOn: Element | undefined
+/** Until its click, or the next press where it has none (a right-click): that may be beside the canvas. */
+function pressedMoving(on: Element) {
+  pressedOn = on
+  // Not of this press itself, which the window heard before the canvas.
+  atNextPress(() => (pressedOn = undefined))
+}
 useEventListener(
   pane,
   'pointerdown',
   ({ target }: PointerEvent) => {
     pressedOn = undefined
     if (moving.value?.how !== 'gliding') return
-    if (motion.any) pressedOn = target as Element
+    if (motion.any) pressedMoving(target as Element)
     landed.value = true
     motion.end()
   },
@@ -721,21 +728,10 @@ function taken(event: Event, at: { x: number; y: number }): Grip | undefined {
   const pick = pickOn(on)
   return props.take({ at, shift: (event as MouseEvent).shiftKey, adds: adds(event as MouseEvent), card: on.closest<HTMLElement>('.canvas-card')?.dataset.id, ...(pick && { piece: { id: pick.id, of: pick.of, thing: pick.thing, box: pick.box } }), line: on.closest('.canvas-connect') !== null, size: on.closest<HTMLElement>('[data-size-grip]')?.dataset.sizeGrip as ResizeGrip | undefined })
 }
-/** The click that ends a pan or a drag presses nothing, a link neither: kept from it alone, the browser would follow it and load the page. */
+/** The click that ends a pan or a drag presses nothing. */
 function noClick() {
   pressedOn = undefined
-  const nothing = (click: MouseEvent) => {
-    click.stopPropagation()
-    click.preventDefault()
-  }
-  window.addEventListener('click', nothing, { capture: true })
-  const over = () => {
-    window.removeEventListener('click', nothing, { capture: true })
-    for (const press of ['pointerdown', 'keydown']) window.removeEventListener(press, over, { capture: true })
-  }
-  // The next press is one of its own, also where a busy page is late with its timers: a key's too, as Enter in a form is a click on its button.
-  for (const press of ['pointerdown', 'keydown']) window.addEventListener(press, over, { capture: true })
-  setTimeout(over)
+  noClickOfDrag()
 }
 function letGoOfGrip(how: 'cancel' | { x: number; y: number }) {
   const before = grip

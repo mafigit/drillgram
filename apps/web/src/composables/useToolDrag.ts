@@ -1,5 +1,6 @@
 import { shallowRef } from 'vue'
 import type { Point } from '@drillgram/model'
+import { noClickOfDrag } from '@/lib/dragsClick'
 
 // Dragging a button of the toolbar ("Add shape", "Sticky note") onto the canvas: the new card
 // lands where it is let go. A press without a move is still a press.
@@ -39,9 +40,7 @@ export function startToolDrag(tool: DragTool, down: PointerEvent): void {
     stop()
     if (!dragged) return
     // A drag let go on the button itself is followed by a click, which would open its form.
-    const swallow = (click: MouseEvent) => (click.stopPropagation(), click.preventDefault())
-    window.addEventListener('click', swallow, { capture: true, once: true })
-    setTimeout(() => window.removeEventListener('click', swallow, { capture: true }))
+    noClickOfDrag()
     onDrop?.(tool, { x: event.clientX, y: event.clientY })
   }
   const key = (event: KeyboardEvent) => {

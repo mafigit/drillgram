@@ -56,6 +56,8 @@ var (
 	ErrNoModule = errors.New("this server was built without the core (packages/core/bin/build server)")
 	// ErrUnread: the log holds what this version of the core does not know.
 	ErrUnread = errors.New("the log cannot be read")
+	// ErrNoRoom: it needs more memory than a call may take, which is memoryPages.
+	ErrNoRoom = errors.New("the core has no room for it")
 )
 
 // Runner runs tools. One call has a memory of its own, which goes with it: nothing of one workspace is

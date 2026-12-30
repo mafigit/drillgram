@@ -5,8 +5,10 @@
 
 mod boxes;
 mod choices;
+mod classes;
 
 pub(super) use boxes::{form, saved};
+pub(super) use classes::rows_pasted;
 
 use serde_json::{Map, Value, json};
 

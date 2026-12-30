@@ -372,6 +372,9 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     if asked["do"] == "columnsPasted" {
         return column_menu::pasted(asked);
     }
+    if asked["do"] == "rowsPasted" {
+        return forms::rows_pasted(asked);
+    }
     // A form's card is as large as its text needs: where a width is lacking it is asked for.
     if asked["do"] == "boxSaved" {
         return measuring(asked, |measure| {
@@ -447,7 +450,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "quickMenu" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "boxForm" | "boxSaved" | "decisions" |
+/// "gatherSaid" | "moveInto" | "shapes" | "quickMenu" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "rowsPasted" | "boxForm" | "boxSaved" | "decisions" |
 /// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
 /// "modelGraph" | "graphFile" | "linesAsked" | "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,

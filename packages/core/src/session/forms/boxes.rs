@@ -1,6 +1,7 @@
 //! The form of a box (J127, J46, J56, J69, J84, J99): what it asks and what it saves, as apps/web's
-//! `session/boxFormMenu.ts` and `canvas/boxForm.ts` have it. A box that is something in UML or SysML, or
-//! is made it, has fields that are not known here yet: it is `unported`, by the name of its kind.
+//! `session/boxFormMenu.ts` and `canvas/boxForm.ts` have it. A class (J89) has the fields of `classes.rs`; a
+//! box that is another kind of UML or one of SysML, or is made it, has fields that are not known here yet:
+//! it is `unported`, by the name of its kind.
 
 use serde_json::{Map, Value, json};
 
@@ -11,6 +12,7 @@ use super::choices::{
     code_of, code_technology, construct_choices, constructs, languages, shapes, sysml_kinds,
     sysml_name, uml_kinds, uml_name,
 };
+use super::classes::{ClassForm, abstract_field, fields as class_fields, is_known, is_profiled};
 use super::{STYLE, field, text_in};
 use crate::deleting::{KindDetails, kind_details};
 use crate::js::trim;
@@ -45,6 +47,9 @@ struct BoxForm {
     uml: Option<String>,
     sysml: Option<String>,
     sysml_was: String,
+    /// What it says in UML, as the box has it and as its fields hold it.
+    uml_was: Option<Value>,
+    class: ClassForm,
     /// The workspaces it is gathered from (J99), by name.
     linked: Option<String>,
     icons: Option<Value>,
@@ -93,6 +98,8 @@ impl BoxForm {
             uml: Some(metaclass_of(object.uml.as_ref())),
             sysml_was: sysml.clone(),
             sysml: Some(sysml),
+            uml_was: object.uml.clone(),
+            class: ClassForm::of(object.uml.as_ref()),
             linked: linked_from(object),
             ..Self::plain(
                 &object.kind,
@@ -115,12 +122,19 @@ impl BoxForm {
             given => given,
         };
         let sysml = metaclass_of(new.get("sysml"));
+        let uml = metaclass_of(new.get("uml"));
+        // A class starts without an outline of its own.
+        let shape = if uml.is_empty() {
+            new["shape"].as_str().unwrap_or("")
+        } else {
+            ""
+        };
         Ok(Self {
-            uml: Some(metaclass_of(new.get("uml"))),
+            uml: Some(uml),
             sysml_was: sysml.clone(),
             sysml: Some(sysml),
             icons: new.get("icons").cloned(),
-            ..Self::plain(kind, technology, new["shape"].as_str().unwrap_or(""))
+            ..Self::plain(kind, technology, shape)
         })
     }
 
@@ -141,6 +155,8 @@ impl BoxForm {
             uml: None,
             sysml: None,
             sysml_was: String::new(),
+            uml_was: None,
+            class: ClassForm::default(),
             linked: None,
             icons: None,
         }
@@ -167,7 +183,12 @@ impl BoxForm {
                 *said = now;
             }
         }
+        self.class.typed(form);
         self.uml = text("uml.metaclass").or(self.uml.take());
+        // Made a class it is drawn as UML draws one, with no outline of its own (`umlMade`).
+        if changed == Some("uml.metaclass") && !self.metaclass().is_empty() {
+            self.shape = String::new();
+        }
         self.sysml = text("sysml.metaclass").or(self.sysml.take());
         if let Some(columns) = form.get("columns").and_then(Value::as_array) {
             self.columns.clone_from(columns);
@@ -183,16 +204,25 @@ impl BoxForm {
         }
     }
 
+    fn metaclass(&self) -> &str {
+        self.uml.as_deref().unwrap_or_default()
+    }
+
     /// What follows from what it says: code's technology, and a row of a table to type into (`rowsToType`).
-    fn settled(mut self) -> Result<Self, Fault> {
+    fn settled(mut self, ws: &Workspace) -> Result<Self, Fault> {
         // Their fields are not known here yet.
-        for (kind, name) in [
-            (&self.sysml, sysml_name as fn(&str) -> &str),
-            (&self.uml, uml_name),
-        ] {
-            if let Some(kind) = kind.as_deref().filter(|kind| !kind.is_empty()) {
-                return Err(Fault::Unported(name(kind).to_string()));
+        let unported = |what: &str| Err(Fault::Unported(what.to_string()));
+        if let Some(kind) = self.sysml.as_deref().filter(|kind| !kind.is_empty()) {
+            return unported(sysml_name(kind));
+        }
+        if let Some(kind) = self.uml.as_deref().filter(|kind| !kind.is_empty()) {
+            if !is_known(kind) {
+                return unported(uml_name(kind));
             }
+            if is_profiled(ws) {
+                return unported("Stereotypes of a profile");
+            }
+            self.class.made(kind);
         }
         if self.takes.language {
             self.technology = code_technology(&self.code.0, &self.code.1);
@@ -211,16 +241,16 @@ impl BoxForm {
         if let Some(given) = asked["form"].as_object() {
             form.typed(given, asked["changed"].as_str());
         }
-        form.settled()
+        form.settled(ws)
     }
 
     fn is_table(&self) -> bool {
         self.takes.shape && self.shape == "table"
     }
 
-    /// A sticky note is its text alone (J69).
+    /// A sticky note is its text alone (J69). A class drawn as one is a class.
     fn is_note(&self) -> bool {
-        self.shape == "stickyNote"
+        self.shape == "stickyNote" && self.metaclass().is_empty()
     }
 
     /// What each field says, by its id.
@@ -251,6 +281,9 @@ impl BoxForm {
         if let Some(uml) = &self.uml {
             put("uml.metaclass", json!(uml));
         }
+        for (id, said) in self.class.held() {
+            put(id, said);
+        }
         if let Some(sysml) = &self.sysml {
             put("sysml.metaclass", json!(sysml));
         }
@@ -271,6 +304,10 @@ impl BoxForm {
                 "SysML kind",
                 json!({ "title": "What it is in SysML v2", "choices": sysml_kinds(&self.sysml_was), "asks": "form" }),
             ));
+        }
+        let class = !self.metaclass().is_empty();
+        if class {
+            all.extend(class_fields(self.metaclass()));
         }
         if self.linked.is_none() || !self.description.is_empty() {
             let (label, hint) = if note {
@@ -318,13 +355,16 @@ impl BoxForm {
         if self.takes.external {
             all.push(field("external", "check", "External: not ours", json!({})));
         }
-        if self.takes.shape && !note {
+        if self.takes.shape && !note && !class {
             let more = json!({ "choices": shapes(), "under": STYLE, "asks": "form" });
             all.push(field("shape", "choice", "Shape", more));
         }
         if self.uml.is_some() && !note {
             let more = json!({ "title": "What it is in UML", "choices": uml_kinds(), "under": STYLE, "asks": "form" });
             all.push(field("uml.metaclass", "choice", "UML", more));
+        }
+        if class {
+            all.push(abstract_field());
         }
         all
     }
@@ -349,7 +389,7 @@ impl BoxForm {
             });
         }
         // Open where a look was picked.
-        let open = !self.shape.is_empty();
+        let open = !self.shape.is_empty() || !self.metaclass().is_empty();
         told["open"] = if open { json!([STYLE]) } else { json!([]) };
         told
     }
@@ -364,7 +404,10 @@ impl BoxForm {
         put("external", json!(self.external));
         put("shape", json!(self.shape));
         put("columns", json!(self.columns));
-        if self.of.is_some() {
+        if !self.metaclass().is_empty() {
+            let uml = (self.class).said(self.metaclass(), self.uml_was.as_ref());
+            put("uml", uml);
+        } else if self.of.is_some() {
             put("uml", Value::Null);
         }
         if let Some(icons) = self.icons.as_ref().filter(|_| self.of.is_none()) {

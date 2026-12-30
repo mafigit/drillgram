@@ -2470,15 +2470,21 @@ the core is compared with.
 - `boxForm` `{box}` or `{new}` (`boxFormMenu` of apps/web `session/boxFormMenu.ts`; `session/forms/`): what the form of a
   box asks (J127). `new` is what `add` in `shapes` says of the shape picked: `{kind, shape?, technology?, icons?}`. Answered:
   `title`; `form`, what each field says by its id; `fields` in their order, each with its `id`, what it is shown `as` (`text`,
-  `markdown`, `check`, `choice`, `columns`), its `label`, and where it has them a `hint` for the empty field, a `title`, the
+  `markdown`, `check`, `choice`, `columns`, `rows`), its `label`, and where it has them a `hint` for the empty field, a `title`, the
   most characters it takes (`max`), its `choices` (`{value, label, group?}`), the part of the form it waits folded `under`
   ("Style"); `linked` for a box of another workspace (J99): what it `says` and the fields that are `fixed`; `open`, the parts
   that are open at the start, or once a pick makes them appear. The client keeps `form`, writes into it what is typed, and
   where a field `asks: "form"` asks again with the whole `form` and the id that was `changed`: another language has other
   things, a table has columns (its rows are `columns`' and `columnsPasted`'s). `form` can hold what no field shows now: a
-  table's rows while another shape is tried. **What is something in UML or SysML, or is made it, is `{unported}` by the name
-  of its kind** ("State"), here and in `boxSaved`: their fields are not here yet. The client shows such a box with what
-  it has for it, and says so.
+  table's rows while another shape is tried. A class, an interface, an enumeration and a data type (J89) have their
+  compartments as `rows`, a line of text each as UML writes a feature, with what one `row` is called; one that is empty is
+  there to type into, and is not saved. A row nobody changed keeps what it was made from. **What is anything else in UML or
+  SysML, or is made it, is `{unported}` by the name of its kind** ("State"), here and in `boxSaved`: their fields are not
+  here yet; so is a class where the workspace has stereotypes of a profile ("Stereotypes of a profile"). The client shows
+  such a box with what it has for it, and says so.
+- `rowsPasted` `{text, at, rows}` → `{rows, focus}` or `null` (`rowsPasted` of `boxFormMenu.ts`): what lines pasted into the
+  row `at` of a compartment make of its `rows`, and the one that gets the cursor: a line each, in place of the row while it
+  is empty, else after it. `null` for a single line, which the field takes itself.
 - `boxSaved` `{box, form}` or `{new, form, at?}`, the `form` of `boxForm`: `{event}`, as with `details` below, or `{missing}`:
   what is to be said first, by the field (`{name: "Give it a name."}`, of a new box alone). What the form does not hold stays as
   the box has it, and so does what is another workspace's, whatever the form says.
@@ -2612,8 +2618,8 @@ reads them among them; `take` to the columns the model keeps. `COLUMN_COUNTS=<fi
 
 `js/__tests__/boxFields.spec.ts` holds `boxForm`, and `boxSaved` with a `form`, to apps/web's `session/boxFormMenu.ts` as JSON
 text (`webBoxForm.ts` is the web's form without its page): every shape of "Add shape", and 900 forms of boxes of the corpus and
-new ones by seed, typed into and picked in (1,273 and 432 times on 2026-12-30, 135 of the forms a table's), each saved on both
-sides; one opened and saved with nothing typed changes nothing. `BOX_FIELDS_COUNTS=<file>` writes the counts.
+new ones by seed, typed into and picked in (1,333 and 454 times on 2026-12-30, 132 of the forms a table's, 58 a class's), each
+saved on both sides, and `rowsPasted` by seed; one opened and saved with nothing typed changes nothing. `BOX_FIELDS_COUNTS=<file>` writes the counts.
 `js/__tests__/boxForm.spec.ts` holds `boxSaved` to apps/web's `session/boxes.ts` as JSON text, on views of the corpus with
 forms by seed (406 added and 494 edited on 2026-12-29, 552 of them tables, 132 with an icon), and by hand that the form keeps what the
 tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.

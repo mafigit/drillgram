@@ -19,7 +19,7 @@ mod d2;
 mod drawio;
 mod drawn;
 mod excalidraw;
-mod members;
+pub(crate) mod members;
 pub mod menu;
 mod mermaid;
 mod outline;

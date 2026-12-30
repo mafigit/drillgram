@@ -321,7 +321,8 @@ Project started 2026-11-03.
   (`hintIgnored`, `hintsSwitched`) kept in `Workspace.hints`: undone, kept, shared; what the panel says and
   changes is `session/hintMenu.ts`, which the core answers alike for the iPad and iPhone app. Worked out in
   a worker a moment after an edit. A new hint waits until its card's or line's form has closed
-  and 2 s have passed (`lib/holdHints.ts`, J128); one shown stays. An agent asks `check_diagram`. UML's rules (`UML_RULES`),
+  and 2 s have passed (`lib/holdHints.ts`, J128); one shown stays. An agent asks `check_diagram`, and has `ignore_hint` and
+  `switch_hints` for the panel's two events; each answers with what is left. UML's rules (`UML_RULES`),
   OCL's and SysML's (`SYSML_RULES`, docs/agents/sysml.md) register into the same engine; the hints of each UML diagram are in `docs/agents/uml.md`.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,

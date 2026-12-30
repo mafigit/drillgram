@@ -1,4 +1,5 @@
-//! The rules of the notations (J87, `diagram/hints.ts`), as the agent's `check_diagram` says them:
+//! The rules of the notations (J87, `diagram/hints.ts`), as the agent's `check_diagram` says them, and
+//! `ignore_hint` and `switch_hints`, which leave out of them what does not count here:
 //! a rule set belongs to a shape library (C4, UML, OCL, SysML) and checks only the boxes of that
 //! library and the lines between two of them. It is on while the workspace uses its shapes, and the
 //! workspace can switch it off. A hint never refuses an edit, and can be ignored where it is.
@@ -25,23 +26,29 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
-use super::schema::{id, object, parse_args};
+use super::schema::{Schema, id, object, parse_args};
 use super::{Answered, Fault, Session, refused};
 use crate::boxes::find_view;
 use crate::model::Workspace;
-use parts::{About, Hint};
+use parts::{About, Hint, hint_key};
 
 /// The tools `run` runs.
 #[cfg(test)]
-pub(crate) const TOOLS: [&str; 1] = ["check_diagram"];
+pub(crate) const TOOLS: [&str; 3] = ["check_diagram", "ignore_hint", "switch_hints"];
 
-/// Runs a tool of slice 4b; `None` for one that is not of it.
+/// Runs a tool about hints; `None` for one that is not.
 pub(crate) fn run(
     session: &mut Session,
     tool: &'static str,
     args: Option<&Value>,
+    at: &str,
 ) -> Option<Answered> {
-    (tool == "check_diagram").then(|| check_diagram(session, args))
+    match tool {
+        "check_diagram" => Some(check_diagram(session, args)),
+        "ignore_hint" => Some(ignore_hint(session, args, at)),
+        "switch_hints" => Some(switch_hints(session, args, at)),
+        _ => None,
+    }
 }
 
 fn check_diagram(session: &mut Session, args: Option<&Value>) -> Answered {
@@ -55,15 +62,78 @@ fn check_diagram(session: &mut Session, args: Option<&Value>) -> Answered {
             return refused("That view is not in this workspace.");
         }
     }
-    let sets: Vec<Value> = RuleSet::in_use(&ws)
-        .map(|set| json!({ "id": set.id(), "name": set.name(), "on": !set.off(&ws) }))
+    checked(&ws, view)
+}
+
+/// The rule sets a workspace uses and its hints, or those of one view (`checkedSaid`).
+fn checked(ws: &Workspace, view: Option<&str>) -> Answered {
+    let sets: Vec<Value> = RuleSet::in_use(ws)
+        .map(|set| json!({ "id": set.id(), "name": set.name(), "on": !set.off(ws) }))
         .collect();
-    let mut found = check_workspace(&ws)?;
+    let mut found = check_workspace(ws)?;
     if let Some(view) = view {
-        found = on_view(&ws, found, view);
+        found = on_view(ws, found, view);
     }
     let hints: Vec<Value> = found.iter().map(|(set, hint)| said(*set, hint)).collect();
     Ok(json!({ "rule_sets": sets, "hints": hints }))
+}
+
+/// "Ignore here" of the panel: a hint there is, by its rule, its element and its view.
+fn ignore_hint(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
+    let schema = Schema::Object {
+        fields: vec![
+            ("rule", id()),
+            ("box_id", id().optional()),
+            ("relationship_id", id().optional()),
+            ("view_id", id().optional()),
+        ],
+        refines: vec![(
+            |args| args.get("box_id").is_some() != args.get("relationship_id").is_some(),
+            "Supply a box_id or a relationship_id, not both.",
+        )],
+    };
+    let args = parse_args("ignore_hint", &schema, args)?;
+    let text = |key: &str| args.get(key).and_then(Value::as_str);
+    let mut ws = session.opened()?.workspace;
+    let view = text("view_id");
+    if let Some(view) = view {
+        ws = crate::boxes::open_view(&ws, view)?.into_owned();
+    }
+    let (about, element) = match text("box_id") {
+        Some(id) => (About::Object, id),
+        None => (
+            About::Connection,
+            text("relationship_id").unwrap_or_default(),
+        ),
+    };
+    let key = hint_key(text("rule").unwrap_or_default(), about, element, view);
+    if !check_workspace(&ws)?
+        .iter()
+        .any(|(_, hint)| hint.key() == key)
+    {
+        return refused(
+            "There is no such hint now: check_diagram lists them, each with the view_id to give where it has one.",
+        );
+    }
+    let ignored = json!({ "type": "hintIgnored", "hint": key });
+    session.commit(&ignored, at)?;
+    checked(&session.opened()?.workspace, None)
+}
+
+/// The switch of a rule set the workspace uses.
+fn switch_hints(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
+    let schema = object(vec![("rule_set", id()), ("on", Schema::Bool)]);
+    let args = parse_args("switch_hints", &schema, args)?;
+    let set = args.get("rule_set").and_then(Value::as_str).unwrap_or("");
+    let ws = session.opened()?.workspace;
+    if !RuleSet::in_use(&ws).any(|one| one.id() == set) {
+        return refused(format!(
+            "This workspace uses no rule set {set}: check_diagram lists those it uses."
+        ));
+    }
+    let switched = json!({ "type": "hintsSwitched", "ruleSet": set, "on": args["on"] });
+    session.commit(&switched, at)?;
+    checked(&session.opened()?.workspace, None)
 }
 
 /// A hint as the agent's tool says it.

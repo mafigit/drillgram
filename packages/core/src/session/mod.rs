@@ -86,7 +86,7 @@ pub(crate) const ROOT_VIEW_ID: &str = "landscape";
 
 /// Every tool of the reference (apps/web lib/agentTools.ts `agentTools`), in its order: the core
 /// runs them all, and js/__tests__/session.spec.ts holds the list to the reference's.
-pub const TOOLS: [&str; 108] = [
+pub const TOOLS: [&str; 110] = [
     "read_diagram",
     "read_workspace",
     "read_model_graph",
@@ -178,6 +178,8 @@ pub const TOOLS: [&str; 108] = [
     "supersede_decision",
     "delete_decision",
     "check_diagram",
+    "ignore_hint",
+    "switch_hints",
     "read_history",
     "move_history",
     "add_region",
@@ -480,7 +482,7 @@ pub(crate) fn run_tool(
     if let Some(ran) = bring::run(session, tool, args, given) {
         return ran;
     }
-    if let Some(ran) = checks::run(session, tool, args) {
+    if let Some(ran) = checks::run(session, tool, args, at) {
         return ran;
     }
     if let Some(ran) = compose_tool::run(session, tool, args) {

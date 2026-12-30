@@ -418,7 +418,9 @@ box, answers them, comments on a box itself, resolves, reopens and deletes a thr
 (`check_diagram`, J87): with plain boxes alone no rule set is in use and nothing is said; then
 C4's rule set, on, and the hint that "API" has no technology, with its rule, its severity and the
 box it is about, for the workspace and for the view it stands on, none for the Overview; a view
-that is not there is an error. With the technology the hint is gone, in its answer and on the
+that is not there is an error. `ignore_hint` takes the hint away as "Ignore here" does, its mark on the
+canvas with it, a second time is an error, and an undo brings it back; `switch_hints` switches "C4 rules" off
+("Hints off") and on again, and is an error for a rule set the workspace does not use. Both say what is left. With the technology the hint is gone, in its answer and on the
 canvas. UML's rules answer too: a composite end of `1..*` on an association between two classes
 is UML's hint about that relationship, gone when the end is shared. It finds where a box is used (J88) as the panel says it: the views it stands on, its
 relationships in and out with the box at each end, the flows with the numbers of their steps,

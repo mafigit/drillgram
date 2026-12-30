@@ -1,6 +1,7 @@
 //! The panel of the hints (J87), for a native editor (#105), as apps/web `session/hintMenu.ts` has it:
 //! what `check_diagram` finds with the words of its lines, and the events "Ignore here" and a rule set's
-//! switch give `session_event`. No tool of an agent makes either.
+//! switch give `session_event`. An agent has `ignore_hint` and
+//! `switch_hints` (`checks/mod.rs`) for them.
 
 use serde_json::{Value, json};
 

@@ -1846,7 +1846,9 @@ and SysML v2 and those of a profile, which `apply_stereotype` answers with too. 
 `stereotype_hints` of a stereotype's on the boxes that have it, all of them checked at once; past
 OCL's limits the whole check is `{unported}` with OCL's reason. They are checked on the workspaces
 the model's tests check, as they are and with other texts written into them, every rule and every
-way to say it. No rule needs the SysML text's parser. Also `{unported}`: a metaclass or a tag's type named like a
+way to say it. `ignore_hint` and `switch_hints` came on 2026-12-30 (J87): a hint `check_diagram` has, by its rule,
+element and view, and a rule set the workspace uses, else refused in words; each answers with what is left, as
+`check_diagram` says the whole workspace. No rule needs the SysML text's parser. Also `{unported}`: a metaclass or a tag's type named like a
 member of `Object.prototype`.
 
 Ported in slice 4c (`icon_tools.rs`, `src/svg_icon.rs`, `src/locale.rs`): `search_icons`,
@@ -2443,7 +2445,8 @@ the core is compared with.
   `session_event` itself refuses neither. Without a rule set in use the web shows no button at all.
   **Ignored is for good, as on the web**: nothing lists or counts what was ignored, and only an undo brings a hint back; a box
   or line that is deleted takes its ignored hints along. The web holds a new hint back until its element's form has
-  closed and 2 s have passed (`lib/holdHints.ts`, J128): that is the client's. No tool of an agent makes either event yet.
+  closed and 2 s have passed (`lib/holdHints.ts`, J128): that is the client's. An agent has both as the tools
+  `ignore_hint` and `switch_hints` (`session/checks/mod.rs`).
 - **Decisions** (J101; `session/decision_menu.rs`, apps/web `session/decisionMenu.ts`), six questions. What
   changes something is there only while the session is not locked; while a past version is shown the client
   leaves it out itself, as with "Import".

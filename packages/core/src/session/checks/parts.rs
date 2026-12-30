@@ -62,20 +62,20 @@ impl Hint {
         }
     }
 
-    /// `hintKey`: how it is named when it is ignored.
+    /// How it is named when it is ignored.
     pub(crate) fn key(&self) -> String {
-        let kind = match self.about {
-            About::Object => "object",
-            About::Connection => "connection",
-        };
-        let view = self.view.as_ref().map(|view| format!("@{view}"));
-        format!(
-            "{}:{kind}:{}{}",
-            self.rule,
-            self.id,
-            view.unwrap_or_default()
-        )
+        hint_key(self.rule, self.about, &self.id, self.view.as_deref())
     }
+}
+
+/// `hintKey`: a rule, the element it speaks of and, of a hint about a place, the view.
+pub(crate) fn hint_key(rule: &str, about: About, id: &str, view: Option<&str>) -> String {
+    let kind = match about {
+        About::Object => "object",
+        About::Connection => "connection",
+    };
+    let view = view.map(|view| format!("@{view}")).unwrap_or_default();
+    format!("{rule}:{kind}:{id}{view}")
 }
 
 /// A box with a notation's data (`UmlObject`, `SysmlObject`).

@@ -41,6 +41,7 @@ import {
   framesWithin,
   stepEnds,
   groupable,
+  hintKey,
   hintsOnView,
   placeableObjects,
   ruleSetsOf,
@@ -75,7 +76,7 @@ import {
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
-import type { Decision, Diagram, IconSetDetails, DiagramFile, Interaction, DiagramLayout, ElementKind, ModelObject, ObjectDetails, Point, SysmlConnection, SysmlElement, SysmlView, SysmlViewChange, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, HintElement, IconSetDetails, DiagramFile, Interaction, DiagramLayout, ElementKind, ModelObject, ObjectDetails, Point, SysmlConnection, SysmlElement, SysmlView, SysmlViewChange, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
@@ -150,6 +151,22 @@ export interface AgentEditor {
   tutorials?: Pick<TutorialTab, 'lesson' | 'workspace'>
   /** The custom icon sets of the workspace and its libraries (#104): what search_icons finds and set_box_icons brings in. */
   icons?: Pick<IconCatalogue, 'sets' | 'refresh' | 'picture' | 'details'>
+}
+
+/** The rule sets a workspace uses and its hints (J87), or those of one view. */
+function checkedSaid(workspace: Workspace, view?: string) {
+  const found = checkWorkspace(workspace)
+  return {
+    rule_sets: ruleSetsOf(workspace),
+    hints: (view === undefined ? found : hintsOnView(workspace, found, view)).map(({ rule, ruleSet, severity, element, view: about, message }) => ({
+      rule,
+      rule_set: ruleSet,
+      severity,
+      ...(element.kind === 'object' ? { box_id: element.id } : { relationship_id: element.id }),
+      ...(about !== undefined && { view_id: about }),
+      message,
+    })),
+  }
 }
 
 export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal: AbortSignal): Promise<Record<string, unknown>> {
@@ -1327,18 +1344,25 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const id = tool.args.view_id
       const checked = id === undefined ? workspace : store.opened(viewId, id)
       if (id !== undefined && !checked.views.some((item) => item.id === id)) throw new Error('That view is not in this workspace.')
-      const found = checkWorkspace(checked)
-      return {
-        rule_sets: ruleSetsOf(checked),
-        hints: (id === undefined ? found : hintsOnView(checked, found, id)).map(({ rule, ruleSet, severity, element, view: about, message }) => ({
-          rule,
-          rule_set: ruleSet,
-          severity,
-          ...(element.kind === 'object' ? { box_id: element.id } : { relationship_id: element.id }),
-          ...(about !== undefined && { view_id: about }),
-          message,
-        })),
+      return checkedSaid(checked, id)
+    }
+    case 'ignore_hint': {
+      const { rule, box_id: object, relationship_id: connection, view_id: view } = tool.args
+      const element: HintElement = object === undefined ? { kind: 'connection', id: connection! } : { kind: 'object', id: object }
+      const hint = hintKey({ rule, element, view })
+      if (!checkWorkspace(view === undefined ? workspace : store.opened(viewId, view)).some((one) => hintKey(one) === hint)) {
+        throw new Error('There is no such hint now: check_diagram lists them, each with the view_id to give where it has one.')
       }
+      await commit({ type: 'hintIgnored', hint })
+      return checkedSaid(editor.workspace())
+    }
+    case 'switch_hints': {
+      const { rule_set: ruleSet, on } = tool.args
+      if (!ruleSetsOf(workspace).some((set) => set.id === ruleSet)) {
+        throw new Error(`This workspace uses no rule set ${ruleSet}: check_diagram lists those it uses.`)
+      }
+      await commit({ type: 'hintsSwitched', ruleSet, on })
+      return checkedSaid(editor.workspace())
     }
     case 'read_history': {
       const { log, cursor } = store.history.value

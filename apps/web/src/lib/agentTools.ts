@@ -727,8 +727,18 @@ export const agentTools = {
     + 'no association or to what is no object, «device» on what is no node, interaction overview nodes that name no interaction, flows into an initial or out of a final '
     + 'node, more than one flow into a fork or out of a join or merge, decisions with unguarded flows, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have; SysML, for boxes and relationships with sysml data: types that name nothing in the workspace (a name of the standard library, ISQ::MassValue or Real, only said to be not checked), usages typed by a usage or by a definition of the wrong kind, multiplicities that do not parse or make no sense, redefinitions of a feature the owner does not inherit, cycles of specializations, a satisfy or verify that ends at no requirement, a derivation between boxes that are no requirements, ends of a connection or a flow that are no feature of its context, the item or flow def of a flow that names nothing in the workspace, or an item that fits no item its ports declare, an include that joins no two use cases, an actor that stands in no case or requirement). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
     + 'relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say '
-    + 'with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.',
+    + 'with the editing tools, or say that one does not count here (ignore_hint). Rule sets switched off (switch_hints) and hints ignored in the workspace are left out.',
     z.object({ view_id: id.optional() }), 'read'),
+  ignore_hint: tool('Ignore a hint where it is, for good: its rule and its box_id or relationship_id as check_diagram says them, and its '
+    + 'view_id where it has one (a hint about a place is ignored on that view alone). Every hint of that rule about that element goes, '
+    + 'also a later one. Nothing lists what is ignored: only an undo (move_history) brings it back, so fix what a hint says where you '
+    + 'can. Returns what is left, as check_diagram does for the workspace.',
+    z.object({ rule: id, box_id: id.optional(), relationship_id: id.optional(), view_id: id.optional() })
+      .refine((args) => (args.box_id === undefined) !== (args.relationship_id === undefined), 'Supply a box_id or a relationship_id, not both.')),
+  switch_hints: tool('Switch the rules of a notation on or off for the whole workspace, for everyone who opens it: rule_set is the id of '
+    + 'one the workspace uses (rule_sets of check_diagram: c4, uml, ocl, sysml). Returns the rule sets and the hints there are then, as '
+    + 'check_diagram does for the workspace.',
+    z.object({ rule_set: id, on: z.boolean() })),
   read_history: tool('Read positions and descriptions from this workspace change history, and with a server who made each change (by).',
     z.object({ after: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(50) }), 'read'),
   move_history: tool('Undo, redo, or move to a history position. Position 0 is the initial workspace.',

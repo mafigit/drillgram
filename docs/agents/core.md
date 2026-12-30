@@ -2505,7 +2505,8 @@ the core is compared with.
   J105), a port and a part their type and multiplicity (J109), a profile whether it is applied (J111), a node of an
   interaction overview the interaction it stands for, by its id (J116). An object (J110) says its class, a text that
   `suggests` the workspace's classes and takes any other, and its slots: it `asks` again once the class is another,
-  and each attribute without a slot has a row to fill in then, as when the form opens. A box in SysML (J140, J176;
+  and each attribute without a slot has a row to fill in then, as when the form opens; the empty ones another class
+  gave are gone. A box in SysML (J140, J176;
   `forms/sysml.rs`) has the parts its kind keeps (`element_has`) and no other, `sysml.type`, `sysml.attributes` and so
   on, its features, constraints and stakeholders `rows` as SysML writes them (`sysml_rows.rs` reads a typed one as the
   model's `parseSysmlFeature` and `parseSysmlConstraint` do). A kind picked in either gives the box that kind's

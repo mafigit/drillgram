@@ -214,21 +214,44 @@ impl UmlForm {
     }
 
     /// `slotsToFill`: once the class of an object is one of the workspace's, each attribute that has no slot
-    /// yet gets a row to fill in, `total = `.
-    pub fn fill_slots(&mut self, ws: &Workspace, kind: &str) {
-        let of = trim(self.text("classifier"));
-        let class = (element_has(kind, "slots"))
-            .then(|| classes(ws).find(|(name, _)| *name == of))
-            .flatten();
-        let Some((_, attributes)) = class else { return };
-        let filled: Vec<Value> = self.rows("slots").filter_map(parse_slot).collect();
-        let is_filled = |name: &&str| filled.iter().any(|slot| slot["feature"] == *name);
-        let missing: Vec<String> = (attributes.iter())
+    /// yet gets a row to fill in, `total = `. Those another class gave and nobody filled go again: of one whose
+    /// name was typed on the way, and of the one it was of as its form opened, whose empty slot is `total`.
+    pub fn fill_slots(&mut self, ws: &Workspace, kind: &str, before: Option<&Value>) {
+        if !element_has(kind, "slots") {
+            return;
+        }
+        let classes: Vec<(&str, Vec<&str>)> = classes(ws).collect();
+        let attributes_of = |of: &str| {
+            let class = classes.iter().find(|(name, _)| *name == trim(of));
+            class.map_or(&[][..], |(_, attributes)| attributes)
+        };
+        let own = attributes_of(self.text("classifier"));
+        let was = attributes_of(
+            before
+                .and_then(|uml| uml["classifier"].as_str())
+                .unwrap_or(""),
+        );
+        let is_left = |row: &str| {
+            let Some(slot) = parse_slot(row).filter(|slot| slot.get("value").is_none()) else {
+                return false;
+            };
+            let gave = |of: &[&str]| of.iter().any(|name| slot["feature"] == *name);
+            let gave_it = match row.contains('=') {
+                true => classes.iter().any(|(_, attributes)| gave(attributes)),
+                false => gave(was),
+            };
+            gave_it && !gave(own)
+        };
+        let had = self.rows("slots").count();
+        let said: Vec<&str> = self.rows("slots").filter(|row| !is_left(row)).collect();
+        let filled: Vec<Value> = said.iter().copied().filter_map(parse_slot).collect();
+        let is_filled = |name: &&&str| filled.iter().any(|slot| slot["feature"] == **name);
+        let missing: Vec<String> = (own.iter())
             .filter(|name| !is_filled(name))
             .map(|name| format!("{name} = "))
             .collect();
-        if !missing.is_empty() {
-            let said = self.rows("slots").filter(|row| !trim(row).is_empty());
+        if said.len() < had || !missing.is_empty() {
+            let said = said.into_iter().filter(|row| !trim(row).is_empty());
             let rows: Value = said.chain(missing.iter().map(String::as_str)).collect();
             self.said.insert("slots", rows);
         }

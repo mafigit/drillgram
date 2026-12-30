@@ -68,7 +68,7 @@ export class WebBoxForm {
 
   /** An object's class was picked just now, or it was made an object, or its form opened (J110). */
   private fillSlots() {
-    this.details.uml.slots = slotsToFill(this.details.uml, this.shown.classes)
+    this.details.uml.slots = slotsToFill(this.details.uml, this.shown.classes, this.before?.uml?.classifier)
   }
 
   private asked(): BoxFormAsked {

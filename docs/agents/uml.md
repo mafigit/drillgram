@@ -1194,7 +1194,8 @@ layer: metaclasses in the tables, nothing new in the box model.
   type the text; absent when it is no literal of the type); and its `links` (`id`,
   `association`, the `associationId` of the association of that name, `to`, the `role` at the
   other end). The card says `name : Class`, underlined, and its slots under a line; its form gives
-  a slot for each attribute of a class of the workspace once its class is typed.
+  a slot for each attribute of a class of the workspace once its class is typed, and takes the empty ones another class
+  gave away again (`slotsToFill`).
 - **PlantUML**: a deployment diagram (`node`, `artifact`, `component`, the opened node around what
   stands in it), a class diagram with packages (a package with braces: PlantUML takes a bare
   `package` for a component diagram, and then no class), an object diagram (`object "order1 :

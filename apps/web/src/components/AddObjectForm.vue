@@ -135,11 +135,12 @@ watch(
 )
 // An object (J110): the class it is an instance of, typed or picked from the workspace's; its
 // slots, a row each. Once its class is one of the workspace's, each of the class's attributes that
-// has no slot yet gets a row to fill in: `total = `.
+// has no slot yet gets a row to fill in: `total = `; the empty ones of another class go again.
+const classWas = uml.value.classifier
 watch(
   () => [uml.value.classifier, uml.value.metaclass],
   () => {
-    uml.value.slots = slotsToFill(uml.value, props.classes)
+    uml.value.slots = slotsToFill(uml.value, props.classes, classWas)
   },
   { immediate: true },
 )

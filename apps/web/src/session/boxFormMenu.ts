@@ -311,13 +311,23 @@ export function umlMade(kind: ElementKind, { shape, uml }: BoxFormDetails, picke
 
 /**
  * The slots of an object (J110) once its class is one of the workspace's, `classes`: each attribute of the class that
- * has none yet gets a row to fill in, `total = `. The same rows where there is nothing to add.
+ * has none yet gets a row to fill in, `total = `. Those another class gave and nobody filled go again: of a class whose
+ * name was typed on the way ("Order" of "OrderLine"), and of the one it `was` of as its form opened, whose empty slot is
+ * written `total`. One with a value stays, and one no class gave. The same rows where there is nothing to change.
  */
-export function slotsToFill({ metaclass, classifier, slots }: BoxFormDetails['uml'], classes: readonly ClassOffered[] = []): string[] {
-  const known = elementHas(metaclass, 'slots') ? classes.find(({ name }) => name === classifier.trim()) : undefined
-  const filled = new Set(known && slots.flatMap((line) => parseSlot(line)?.feature ?? []))
-  const missing = (known?.attributes ?? []).filter((attribute) => !filled.has(attribute))
-  return missing.length === 0 ? slots : [...slots.filter((line) => line.trim() !== ''), ...missing.map((attribute) => `${attribute} = `)]
+export function slotsToFill({ metaclass, classifier, slots }: BoxFormDetails['uml'], classes: readonly ClassOffered[] = [], was = ''): string[] {
+  if (!elementHas(metaclass, 'slots')) return slots
+  const attributesOf = (of: string) => classes.find(({ name }) => name === of.trim())?.attributes ?? []
+  const own = attributesOf(classifier)
+  const said = slots.filter((line) => {
+    const slot = parseSlot(line)
+    if (!slot || slot.value !== undefined || own.includes(slot.feature)) return true
+    return !(line.includes('=') ? classes.some(({ attributes }) => attributes.includes(slot.feature)) : attributesOf(was).includes(slot.feature))
+  })
+  const filled = new Set(said.flatMap((line) => parseSlot(line)?.feature ?? []))
+  const missing = own.filter((attribute) => !filled.has(attribute))
+  if (said.length === slots.length && missing.length === 0) return slots
+  return [...said.filter((line) => line.trim() !== ''), ...missing.map((attribute) => `${attribute} = `)]
 }
 
 /** The classes of a workspace an object can be of (J110): each classifier but an actor and a use case, with its attributes and those it inherits. */

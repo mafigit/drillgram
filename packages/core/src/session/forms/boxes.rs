@@ -266,7 +266,7 @@ impl BoxForm {
         // taken away since stays away.
         if typed.is_none() || matches!(changed, Some("uml.metaclass" | "uml.classifier")) {
             let kind = form.metaclass().to_string();
-            form.members.fill_slots(ws, &kind);
+            form.members.fill_slots(ws, &kind, form.uml_was.as_ref());
         }
         form.settled(ws)
     }

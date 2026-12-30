@@ -422,12 +422,16 @@ your own does not end your tokens; one that an admin sets you does. What it cann
 font for, such as → or 注, gathering from other workspaces, a course, a very large workspace or arranging a very large diagram), it says, and a shared tab can.
 A card it writes with such signs may be one step (20 px; in Burmese two) too tall or too short for its text until it is resized or its description is changed.
 Arranging in the app places the cards anew, but does not fit them to their text. An SVG it makes by itself has the diagram's icons, as the app's
-export has, but its lines run straight, so one may cross a card that stands in between, and it carries no fonts: export it in the app where that matters.
+export has, and its lines run round the cards as there. It carries no fonts, and on a very large diagram (about 90 lines between 40 cards, or 120 between a few)
+the lines are drawn with one bend at most and may cross a card: the agent is told so. Export it in the app where that matters.
 
 A proxy that signs people in must let `/mcp` through to the server with its `Authorization` header as it came.
 
 The first call after a start takes some 3 seconds longer, and the server needs about 0.15 GB of memory more from then on. A
 call may take 256 MB on top, two at a time.
+Two at a time also keep up to two processor cores busy. An SVG with very many lines takes some 4 to 5 seconds of a core on a desktop machine, and a
+call is stopped after 20 seconds. So on a machine with a single slow core, or a container held to less than half a core, such an SVG may be refused as too long, and others who
+ask meanwhile are told after 10 seconds that the server is busy. Smaller diagrams are not affected. Give the server a whole core, better two, if agents make many pictures.
 
 ##### Behind a proxy that signs people in (an MCP portal)
 

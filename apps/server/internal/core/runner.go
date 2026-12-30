@@ -245,7 +245,7 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 		Odd      string `json:"odd"`
 		Error    string `json:"error"`
 	}
-	if err := i.ask("session_open", map[string]any{"entries": entries, "notes": true, "guess": true}, &opened); err != nil {
+	if err := i.ask("session_open", map[string]any{"entries": entries, "notes": true, "guess": true, "lines": true}, &opened); err != nil {
 		return Answer{}, err
 	}
 	if opened.Handle == nil {

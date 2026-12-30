@@ -157,8 +157,8 @@ names). Everything else is a tab's agent (J7), as before.
   workspace has its own. A server without the web app, or with a build from before that list, starts and says so once in its log: its SVGs
   leave the app's icons out, and a tool that is to find one is refused in words. A name that is none is refused with the nearest ones (`nearest` in the core's
   `icon_tools.rs`, for a server's session alone). Past 16 MB of them the SVG is refused in words.
-- **An SVG of the server is the app's own** but for two things: it carries no fonts, and its lines run straight, as nothing here lays them (in a tab
-  the page's layout engine does), with each label on the middle of its line.
+- **An SVG of the server is the app's own** but for its fonts, which it does not carry. The core lays its lines (`"lines": true` at `session_open`,
+  [core.md](core.md)) up to a size of the diagram; beyond that they have one bend at most, and the answer's `note` says so. J201 compares the two files.
 - **No call knows of another.** `open_workspace` finds a workspace by its name, its id or a pasted link, and answers `diagram`
   (`/w/<id>/view/<view>`), which every other tool is given. Several that fit are named and asked back, never guessed.
 - **A tool offered here** is every one of `tools.json` that is not in `NeedsATab` (`server_tools.go`): a new one is offered by itself. `diagram`
@@ -168,7 +168,9 @@ names). Everything else is a tab's agent (J7), as before.
 - **A call is held to its size and time** (`config.AgentWork`, no settings): 32 MiB of log, 16 MB of changes, 20 seconds, 256 MiB of memory; one call at a
   time for a person and two for everybody, and who waits 10 seconds for a turn is told to try again. Each has a fresh
   instance of the module, which goes with it. A change takes what reading takes (500 boxes 0.2 s, 2,000 boxes 1.6 s); `arrange_diagram` grows much
-  faster (60 boxes without connections 3.5 s, 100 more than the 20), and is then stopped with nothing changed. The module is compiled once, at the first call: about 3 seconds.
+  faster (60 boxes without connections 3.5 s, 100 more than the 20), and is then stopped with nothing changed. The lines of an SVG took 3.9 s at most
+  just below their limit (2026-12-30, 111 lines among three of 12 boxes, on a desktop machine; 90 lines spread over 40 boxes 0.4 s), two such calls
+  at once as long with a core each and 7.8 s on one core. The module is compiled once, at the first call: about 3 seconds.
 - **What the core passes over, the server does**: a kind of change it does not know. A change it knows and cannot take
   refuses the whole log, in words.
 

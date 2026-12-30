@@ -141,4 +141,52 @@ import XCTest
     XCTAssertTrue(Journey.until { self.columns.count == 1 }, "its one column: \(self.columns.count)")
     XCTAssertTrue(name(0).waitForValue(["sku"]))
   }
+
+  var said: XCUIElement { app.descendants(matching: .any)["said report"] }
+  var undo: XCUIElement { app.buttons.matching(identifier: "Undo").firstMatch }
+
+  /// A column typed and taken back, then another card: nothing is sent.
+  func testAColumnTypedAndTakenBackChangesNothing() {
+    addTable()
+    XCTAssertTrue(name(0).waitForExistence(timeout: Journey.patience))
+    let before = said.label
+    name(0).tap()
+    name(0).typeText("x" + XCUIKeyboardKey.delete.rawValue)
+    card("Customer").tap()
+    XCTAssertTrue(app.textFields["Name"].waitForValue(["Customer"]))
+    card("orders").tap()
+    XCTAssertTrue(app.textFields["Name"].waitForValue(["orders"]))
+    XCTAssertEqual(said.label, before, "nothing changed")
+  }
+
+  /// A column typed without Return, then Lock: the column is there.
+  func testAColumnTypedThenLockedIsKept() {
+    addTable()
+    XCTAssertTrue(name(0).waitForExistence(timeout: Journey.patience))
+    name(0).tap()
+    name(0).typeText("id")
+    app.buttons["Lock"].tap()
+    XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: Journey.patience))
+    app.buttons["Edit"].tap()
+    card("orders").tap()
+    XCTAssertTrue(name(0).waitForValue(["id"]), "saved before the lock: \(String(describing: name(0).value))")
+  }
+
+  /// A column saved, the next one typed, Undo while it has the keys, then the field left: the undo
+  /// stands, and what was typed goes with it.
+  func testAnUndoWhileAColumnIsTypedStands() {
+    addTable()
+    XCTAssertTrue(name(0).waitForExistence(timeout: Journey.patience))
+    name(0).tap()
+    name(0).typeText("id\n")
+    XCTAssertTrue(Journey.until { self.columns.count == 2 }, "saved, the next row")
+    name(1).typeText("total")
+    undo.tap()
+    card("Customer").tap()
+    XCTAssertTrue(app.textFields["Name"].waitForValue(["Customer"]))
+    card("orders").tap()
+    XCTAssertTrue(app.textFields["Name"].waitForValue(["orders"]))
+    XCTAssertTrue(Journey.until { self.columns.count == 1 }, "one row: \(self.columns.count)")
+    XCTAssertFalse(name(0).value as? String == "id", "the undo stands")
+  }
 }

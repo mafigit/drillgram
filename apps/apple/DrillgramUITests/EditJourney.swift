@@ -157,6 +157,43 @@ import XCTest
     XCTAssertTrue(card("Ad Network Hub").waitForExistence(timeout: Journey.patience), "saved")
   }
 
+  /// Typed and taken back, then another card: nothing is sent, nothing to undo.
+  func testANameTypedAndTakenBackChangesNothing() {
+    typeIntoAdNetworksName()
+    nameField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+    XCTAssertTrue(nameField.waitForValue(["Ad Network"]))
+    card("Inventory").tap()
+    XCTAssertTrue(nameField.waitForValue(["Inventory"]))
+    XCTAssertFalse(undo.isEnabled, "nothing changed, nothing to undo")
+  }
+
+  /// Typed, then another workspace asked for: what was typed is sent to its own workspace first, a
+  /// change not saved yet, so the question "Save the changes…?" comes; no error card.
+  func testANameTypedThenAnotherWorkspaceIsSavedToItsOwnFirst() {
+    typeIntoAdNetworksName()
+    app.buttons["More"].tap()
+    let found = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", ["New workspace", "More"])).firstMatch
+    XCTAssertTrue(found.waitForExistence(timeout: Journey.patience))
+    if found.label == "More" { found.tap() }
+    app.collectionViews.buttons["New workspace"].tap()
+    let question = app.alerts.matching(NSPredicate(format: "label BEGINSWITH 'Save the changes'")).firstMatch
+    XCTAssertTrue(question.waitForExistence(timeout: Journey.patience), "a change not saved yet")
+    question.buttons["Cancel"].tap()
+    XCTAssertTrue(card("Ad Network Hub").waitForExistence(timeout: Journey.patience), "sent to its own workspace")
+    XCTAssertFalse(app.buttons["Close"].exists, "no error card")
+  }
+
+  /// The last letters and Return in one go: saved.
+  func testANameTypedWithReturnInOneGoIsSaved() {
+    edit()
+    inspect("Ad Network")
+    XCTAssertTrue(nameField.waitForValue(["Ad Network"]))
+    nameField.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+    XCTAssertTrue(nameField.waitForKeys(), "the name takes the keys")
+    nameField.typeText(" Hub\n")
+    XCTAssertTrue(card("Ad Network Hub").waitForExistence(timeout: Journey.patience), "saved")
+  }
+
   func testTheWorkspaceOpensForReadingAndEditUnlocksIt() {
     XCTAssertTrue(app.buttons["Edit"].exists, "the example opens for reading")
     // Disabled while reading, as the web's lock has it; on the phone not in the bar at all.

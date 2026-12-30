@@ -1,9 +1,36 @@
 //! What the full build answers through the boundary beside what the canvas build does (`wasm.rs`):
 //! workspaces kept without a server, working together, scenes and display lists on their own, an
-//! agent's tools, courses, OCL, SysML's text, imports and the layout engine.
+//! agent's tools, courses, OCL, SysML's text, imports, the layout engine, and of a canvas what no page
+//! asks: text laid out, what is shown around a view, what lies at a point.
 
 use super::*;
 use crate::crossing::answer;
+
+/// `{handle, at, zoom?, finger?}` → what of a kept picture lies at a point (src/display/hit.rs).
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn picture_hit(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::display::kept::hit_json) }
+}
+
+/// `{asks, widths?, forget?}` → `{answers}` or `{needs}`: text measured, broken, cut and the room
+/// of cards (src/text/ask.rs says the rounds).
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn text_layout(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::text::ask::layout_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_shown(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::shown_json) }
+}
 
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.

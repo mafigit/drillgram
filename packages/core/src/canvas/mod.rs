@@ -226,9 +226,17 @@ pub fn rule_json(input: &str) -> String {
 
 fn ruled(input: &str) -> Result<String, String> {
     let mut asked = Said::read(input)?;
+    let op: String = asked.of("op")?;
+    // The one a page asks; the others are of a client without the web's code, and with them came the
+    // reader of all they are asked with.
+    if op == "edgePan" {
+        return Ok(said(camera::edge_pan(asked.of("at")?, asked.of("canvas")?)));
+    }
+    if cfg!(not(feature = "full")) {
+        return Err(format!("no rule is called \"{op}\" in this build"));
+    }
     let widths = asked.list("widths")?;
     let forget = asked.maybe("forget")?.unwrap_or(false);
-    let op: String = asked.of("op")?;
     let (answer, needs) =
         crate::text::ask::measured(&widths, forget, |measure| rule(&op, &mut asked, measure))?;
     if needs.is_empty() {
@@ -432,7 +440,6 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
                 o.of("map")?,
             ))
         }
-        "edgePan" => said(camera::edge_pan(o.of("at")?, o.of("canvas")?)),
         "minimapDragged" => {
             let (camera, canvas) = (o.of("camera")?, o.of("canvas")?);
             let scale = camera::minimap_scale(&o.list("cards")?, camera, canvas, o.of("map")?);

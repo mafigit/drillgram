@@ -1623,7 +1623,8 @@ Flow's `XYDrag` for where the hand has the cards):
 - A step costs the same however many messages there are: where they stand is worked out at the first one and kept as
   what a line can make is (`Asked` of `connect.rs`).
 
-**The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
+**The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`; but for `edgePan`
+the full build's alone, [Four builds](#four-builds)): a
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,
 `farLabels.ts` (with `labelPlaces.ts` and `byPlace.ts`), `barPlace.ts`, `formPlace.ts`,
 `cardPlace.ts`, `clearOfForm.ts`, `floating.ts`, `cameraMarks.ts`, `keys.ts`, `doubleTap.ts` (`isDoubleTap`), `alignment.ts` (by a session), `cardResize.ts`, `deletion.ts` (by a session) and of what the web left to Vue Flow (rubber
@@ -2146,7 +2147,7 @@ has `canvas` in it, is on unless left out:
 | | `cargo build …` | In it | whole, about | gzip, about |
 |---|---|---|---|---|
 | `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features --features wasm-exports` | events applied, histories, a workspace's log, its files, what a change did in words, what it gives a landscape, drilling and the breadcrumb | 1.65 MB | 540 kB |
-| `pkg/drillgram_canvas.wasm` (`loadCanvasCore`, `@drillgram/core/canvas.wasm`) | `--no-default-features --features canvas` | that, and pictures of a view kept and changed, sessions looked at and worked on by hand, the canvas's rules, text | 4.4 MB | 1.4 MB |
+| `pkg/drillgram_canvas.wasm` (`loadCanvasCore`, `@drillgram/core/canvas.wasm`) | `--no-default-features --features canvas` | that, and pictures of a view kept and changed, and sessions worked on by hand: what a page asks, and no more | 4.0 MB | 1.3 MB |
 | `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one, and the server runs it (J201) | 11 MB | 3.3 MB |
 | `pkg/drillgram_together.wasm` (`loadTogether`, `@drillgram/core/together.wasm`) | `--no-default-features --features together-exports` | the rule for two logs, its notice and the file ([Two logs that went apart](#two-logs-that-went-apart)) | 1.7 MB | 560 kB |
 
@@ -2157,7 +2158,7 @@ The small one is what the web app is to load at once when it runs on the core (s
 budget (`js/__tests__/small.spec.ts`: 600 kB with gzip, 1,800 whole; the offline copy takes at most 2
 MiB of a file), and the spec names its functions one by one. The canvas build is loaded once a diagram
 is drawn ([Loading it](#what-a-canvas-needs-after-the-diagram-is-drawn)) and has a budget and a list of its own
-(`canvasBuild.spec.ts`: 1,450 kB with gzip, 4,500 whole).
+(`canvasBuild.spec.ts`: 1,360 kB with gzip, 4,100 whole).
 
 - **What is where.** A module with `#[cfg(feature = "canvas")]` in `src/lib.rs` is not in the small
   build, one with `"full"` in the full one alone; one without is in all, so it may use none that has it:
@@ -2166,7 +2167,7 @@ is drawn ([Loading it](#what-a-canvas-needs-after-the-diagram-is-drawn)) and has
   leaves out what none of them reaches. `src/crossing.rs` holds the crossing, `src/together_wasm.rs` the functions of the rule for two logs,
   `src/boundary.rs` those of every build but that rule's own, `src/wasm.rs` those of the canvas build, `src/wasm/full.rs` those of the full one alone; in
   JavaScript that is `SmallCore` (`js/crossing.ts`), `CanvasCore` (`js/canvasCore.ts`) and `Core`
-  (`js/index.ts`), each extending the one before. A new function goes into `full.rs` and `Core` unless
+  (`js/index.ts`, with `js/fullCanvas.ts`), each extending the one before. A new function goes into `full.rs` and `Core` unless
   a change of a workspace needs it before anything is shown, or a canvas to be painted or edited. The
   words of a change (24 kB of the gzip) are in the small one because the first delete, undo or look
   at the history needs them, with the states only the core has then.
@@ -2190,7 +2191,16 @@ with one group of functions more each time (kB, about):
 | the small build and sessions with drags and landings (`session_look`), without pictures | 3,900 | 1,260 |
 | the small build, pictures kept and sessions | 4,290 | 1,390 |
 
-With `held` and names and labels far out it is about 4,390 and 1,425.
+With `held` and names and labels far out it was 4,430 and 1,449 on 2026-12-30.
+
+**What no page asks is not in it** (2026-12-30: 440 kB less, 125 with gzip). A page moves the view, selects, answers
+keys and Delete by code of its own; the core has the same for a client without that code. So these are the full
+build's alone, though `canvas_rule` and `session_look` are in both: every rule but `edgePan`, every step but those
+of a hand and `select` (`BY_PAGE` in `session/look.rs`), `text_layout`, `session_shown` and `picture_hit`. A
+`cfg!(not(feature = "full"))` before the one call of the rest leaves it out, and the canvas build says that nothing
+is called so. `CanvasCore` has no function for them, so a page that asks for one does not compile. A page that is to ask
+for one more: put it into `BY_PAGE` or `ruled`, into `CanvasCore`, and look at what it weighs.
+`session_state` and `session_event` are asked by the web's tests alone and were left.
 
 The layout engine is about 20 of that gzip: a canvas asks it only where a card lands. The most of the
 code is Rust's own made anew for each type (950 kB whole of std's), serde's readers (320), the display list (220),
@@ -2272,7 +2282,19 @@ with, and some of it is large. In the small build that was 432 of 2,078 kB (90 o
 Tried and not worth it: `serde_json::to_value` by way of text (4 kB more); `wasm-opt -Os` (binaryen 134) over the
 small build, 252 kB less as it is but 27 *more* with gzip, which is what a first visit waits for.
 
-What is in it now, by the crate a function belongs to, of 1,538 kB of code (2026-12-23): our own 841, Rust's own
+What of the canvas build would still go, measured on 2026-12-30 by building it without each, before the 125 above went
+(kB whole, kB with gzip; together they are less than their sum):
+
+| Left out or changed | whole | gzip | What it takes |
+|---|---|---|---|
+| `rustybuzz`'s ways to shape Arabic, Hebrew, Hangul, Thai, Khmer, Myanmar and the scripts of India and South-East Asia | 101 | 34 | no font of the core has these letters; the crate has no feature for it, so a copy of it with a change (MIT) |
+| its names of languages and scripts (OpenType tags) | 42 | 14 | the same; the core gives it no language |
+| its tables of Apple's fonts (`morx`, `kerx`, `trak`) | 47 | 14 | the same; none of our fonts has one |
+| the three together | 186 | 64 | |
+| `-inline-threshold` 10 instead of 25 | 84 | 24 | a picture of 1,000 cards some 1 ms slower (above) |
+| the characters HTML has names for (`markdown/names.txt`) | 27 | 11 | cannot go, a card's Markdown has them; packed tighter some of it |
+
+What is in the small build now, by the crate a function belongs to, of 1,538 kB of code (2026-12-23): our own 841, Rust's own
 library 224 (lists walked, sorted, numbers) and 188 (lists, texts), serde_json 119, the maps of hashbrown and
 indexmap 121, the rest 45; and 95 kB of data, some 30 of it the words of panics and errors. By what it is
 for: bringing a diagram (`imported.rs`, `imported_interactions.rs`) 124, reading JSON 184 (of it our structs 112),

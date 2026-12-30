@@ -4,9 +4,10 @@ import type { Apart, BroughtNotice, CommentThread, GatheredSource, LogEntry, Poi
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 import { canvasCore, textRounds, widthsSoFar } from './canvasCore'
-import type { CanvasExports } from './canvasCore'
 import { CoreError, crossingTo } from './crossing'
 import type { CoreSource } from './crossing'
+import { fullCanvas } from './fullCanvas'
+import type { FullCanvasExports } from './fullCanvas'
 import { togetherCore } from './together'
 import type { TogetherExports } from './together'
 import type { CanvasBox, CanvasFocus, CardDrag, CardPull, CardResized, CardStep, CardsDropped, CardsHeld, ConnectTarget, CoreCanvas, ItemDropped, ItemHeld, ItemPull, KeyAnswered, KeyOpen, KeyWhere, LineDropped, LineHeld, LinePull, LookStep, PressedKey, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
@@ -402,17 +403,22 @@ export interface CanvasCore extends SmallCore {
   onBroken(hear: () => void): () => void
   logs: CanvasLogs
   /** Pictures the core keeps by handle (#119): what became of one after a change, by id, and the pieces of a part of it. */
-  pictures: CorePictures
-  /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
-  text: CoreText
+  pictures: Omit<CorePictures, 'hit'>
+  /** What the core measures text in, for a client that measures what none of its fonts draws. */
+  text: Pick<CoreText, 'roles'>
   /** Sessions the core keeps by handle (#119): a history, the open view, the reader's lens, the camera and the selection. */
   sessions: CanvasSessions
-  /** The canvas's pure rules (#119): fits, what a selection lights, labels far out, the bar over a card. */
-  canvas: CoreCanvas<ClientMeasure>
+  /** The one of the canvas's pure rules a page asks: the others it has itself (`Core`). */
+  canvas: Pick<CoreCanvas<ClientMeasure>, 'edgePan'>
 }
 
 /** What the full build answers. */
 export interface Core extends CanvasCore {
+  pictures: CorePictures
+  /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
+  text: CoreText
+  /** The canvas's pure rules (#119): fits, what a selection lights, labels far out, the bar over a card. */
+  canvas: CoreCanvas<ClientMeasure>
   /**
    * Two logs of one workspace that went apart, brought together, or the entry that does not fit and
    * why (`bringTogether` of `@drillgram/model`, which says what to hand in and what to do with the
@@ -943,30 +949,8 @@ export interface CanvasSessions {
   set(handle: number, settings: SessionSettings): void
   /** What it holds now, its log from the entry `from` on (all without). */
   state(handle: number, from?: number): SessionState
-  /**
-   * What a client shows around the open view, in one answer; throws where the core does not open
-   * the view (none known of a workspace that is one).
-   */
-  shown(handle: number): SessionShown
-  /**
-   * Moves the camera of its open view, or changes what is selected on it (src/session/look.rs):
-   * how it is looked at then. Neither is of the workspace, nor in its history. `measure` as `tool`'s,
-   * for a fit, which shows the labels of the lines whole. `{unported}` where the core does not open the view.
-   */
-  look(handle: number, step: LookStep, measure?: ClientMeasure): SessionLook | { unported: string }
-  /** What the selection keeps clear, lights and fades, the cards a perspective fades among `cards`; `played`: the step of a flow that plays, by its number. */
-  focus(handle: number, played?: number): CanvasFocus | { unported: string }
-  /** What an action on the selection is applied to; `card`: the card it is asked on. */
-  acts(handle: number, card?: string): SelectionActs | { unported: string }
-  /** The boxes of the model the open view can take, and where each stands ("Add existing object", J48), the Overview's first. */
-  placeable(handle: number): PlaceableOffer[] | { unported: string }
-  /**
-   * What Delete does with the selection, or with these `cards`: nothing (`null`) where none can be
-   * deleted. `left`: those of them to be left off the view were, this is the rest.
-   */
-  deletion(handle: number, cards?: readonly string[], left?: boolean): SelectionDelete | null | { unported: string }
-  /** What Delete deletes, in the title of its button (`deletionTitle` of deletion.ts). */
-  deletionTitle(handle: number): string | { unported: string }
+  /** These cards selected on its open view, and no others: how it is looked at then. `{unported}` where the core does not open the view. */
+  look(handle: number, step: Extract<LookStep, { do: 'select' }>): SessionLook | { unported: string }
   /**
    * The box a card is shown with while it is pulled at a corner or a side: never smaller than its
    * text, as it was (`last`) where a step would make it so. `null` where it cannot be resized: no
@@ -1015,10 +999,6 @@ export interface CanvasSessions {
   dragItem(handle: number, pull: ItemPull, measure?: ClientMeasure): ItemHeld | null | { unported: string }
   /** It is let go: with `at`, the client's clock, the change is made; without, it is only said. */
   dropItem(handle: number, pull: ItemPull, at?: string, measure?: ClientMeasure): ItemDropped | null | { unported: string }
-  /** Where the card of `event`, an `objectAdded` for the open view asked for nowhere in particular, goes so that it is seen (J124). */
-  placeNew(handle: number, event: object, seen: SeenAsked, measure?: ClientMeasure): SeenPlace | { unported: string }
-  /** What a key does: `keyPressed` of the canvas's rules, with what the session knows of the open view, its selection and its lock. */
-  key(handle: number, press: PressedKey, where?: Omit<KeyWhere, 'card'> & { card?: string }, open?: KeyOpen): KeyAnswered | { unported: string }
   /**
    * An event of the editor's own, as DiagramEditor.vue dispatches it on the view open (#105:
    * `cardsRemoved`), recorded as a tool's change: `{changed}`, `{refused}` or `{unported}`.
@@ -1030,8 +1010,44 @@ export interface CanvasSessions {
   kept(): number
 }
 
+/**
+ * What no page asks of a session, but a client without the web's code: how its open view is looked at,
+ * what the selection says, what a key does. The full build's.
+ */
+export interface CanvasRest {
+  /**
+   * What a client shows around the open view, in one answer; throws where the core does not open
+   * the view (none known of a workspace that is one).
+   */
+  shown(handle: number): SessionShown
+  /**
+   * Moves the camera of its open view, or changes what is selected on it (src/session/look.rs):
+   * how it is looked at then. Neither is of the workspace, nor in its history. `measure` as `tool`'s,
+   * for a fit, which shows the labels of the lines whole. `{unported}` where the core does not open the view.
+   */
+  look(handle: number, step: LookStep, measure?: ClientMeasure): SessionLook | { unported: string }
+  /** What the selection keeps clear, lights and fades, the cards a perspective fades among `cards`; `played`: the step of a flow that plays, by its number. */
+  focus(handle: number, played?: number): CanvasFocus | { unported: string }
+  /** What an action on the selection is applied to; `card`: the card it is asked on. */
+  acts(handle: number, card?: string): SelectionActs | { unported: string }
+  /** The boxes of the model the open view can take, and where each stands ("Add existing object", J48), the Overview's first. */
+  placeable(handle: number): PlaceableOffer[] | { unported: string }
+  /**
+   * What Delete does with the selection, or with these `cards`: nothing (`null`) where none can be
+   * deleted. `left`: those of them to be left off the view were, this is the rest.
+   */
+  deletion(handle: number, cards?: readonly string[], left?: boolean): SelectionDelete | null | { unported: string }
+  /** What Delete deletes, in the title of its button (`deletionTitle` of deletion.ts). */
+  deletionTitle(handle: number): string | { unported: string }
+  /** Where the card of `event`, an `objectAdded` for the open view asked for nowhere in particular, goes so that it is seen (J124). */
+  placeNew(handle: number, event: object, seen: SeenAsked, measure?: ClientMeasure): SeenPlace | { unported: string }
+  /** What a key does: `keyPressed` of the canvas's rules, with what the session knows of the open view, its selection and its lock. */
+  key(handle: number, press: PressedKey, where?: Omit<KeyWhere, 'card'> & { card?: string }, open?: KeyOpen): KeyAnswered | { unported: string }
+}
+
 /** Those, and the agent's tools on them. */
-export interface CoreSessions extends CanvasSessions {
+export interface CoreSessions extends CanvasSessions, CanvasRest {
+  look: CanvasRest['look']
   /**
    * Runs an agent's tool on it, as `runAgentTool` does: `at` the client's clock for a change it
    * makes (now, unsaid), `day` its day there (YYYY-MM-DD, the client's own: today, unsaid), `ids`
@@ -1776,7 +1792,7 @@ export interface Crumb {
 export type WorkspaceFileAnswer = { name: string; entries: unknown[] } | { refused: string } | { unported: string }
 
 /** The functions of the full build's module: those and src/wasm/full.rs's. */
-interface CoreExports extends CanvasExports, TogetherExports {
+interface CoreExports extends FullCanvasExports, TogetherExports {
   keep_ask(pointer: number, length: number): bigint
   keep_rule(pointer: number, length: number): bigint
   keep_copy(pointer: number, length: number): bigint
@@ -1831,6 +1847,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
   const crossing = await crossingTo<CoreExports>(source)
   const { core, ask, answered } = crossing
   const canvas = canvasCore(crossing)
+  const rest = fullCanvas(crossing)
   const { measuredRounds } = textRounds(crossing)
 
   // What every tool is given: the clock, the day and fresh ids, the client's own where it says none.
@@ -1838,6 +1855,9 @@ export async function loadCore(source: CoreSource): Promise<Core> {
 
   return {
     ...canvas,
+    text: rest.text,
+    pictures: { ...canvas.pictures, hit: rest.hit },
+    canvas: rest.canvas,
     ...togetherCore(crossing),
     keeping: {
       ask: (request) => answered<WorkStep>(ask(core.keep_ask, request)),
@@ -1882,6 +1902,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     impactText: (impact, cards) => answered<string | null>(ask(core.impact_text, { impact, cards })),
     sessions: {
       ...canvas.sessions,
+      ...rest.sessions,
       // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
       tool: (handle, name, args, options = {}, measure) => {
         const given = withClock(options)

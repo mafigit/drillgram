@@ -417,6 +417,22 @@ struct Reveal {
     title: Option<Rect>,
 }
 
+/// These cards selected, of them those the view shows.
+fn selected(session: &Session, opened: &Opened, ids: &[String]) -> Change {
+    let (ws, view) = (&opened.workspace, opened.view());
+    let hidden = read::hidden_of(ws, &session.lens);
+    Change {
+        selection: Some(Selection::Cards(shown_of(
+            ws,
+            view,
+            &hidden,
+            session.notes_hidden,
+            ids,
+        ))),
+        ..Change::default()
+    }
+}
+
 /// What a step (`LookStep` of js/canvas.ts) makes of the camera or the selection.
 fn step(
     session: &Session,
@@ -430,10 +446,7 @@ fn step(
     let seen = || drawn(session, opened, measure);
     let hidden = || read::hidden_of(ws, &session.lens);
     let shown = |ids: &[String]| shown_of(ws, view, &hidden(), session.notes_hidden, ids);
-    let selected = |ids: Vec<String>| Change {
-        selection: Some(Selection::Cards(shown(&ids))),
-        ..Change::default()
-    };
+    let selected = |ids: Vec<String>| selected(session, opened, &ids);
     // What is not on the view is not selected, and leaves what is.
     let one = |there: bool, selection: Selection| Change {
         selection: there.then_some(selection),
@@ -516,7 +529,6 @@ fn step(
                 moved(camera::near(&boxes, canvas, padding, limits))
             }
         }
-        "select" => selected(o.list("cards")?),
         "add" => {
             let more = shown(&o.list("cards")?);
             if more.is_empty() {
@@ -899,58 +911,85 @@ fn looked(input: &str) -> Result<String, String> {
             return item_drag::step_json(session, &what, &mut o);
         }
         session.settle();
-        if let Some(change) = at_once(&session.look, &what, &mut o)? {
-            return Ok(session.look_after(change));
+        if !BY_PAGE.contains(&what.as_str()) {
+            // Left out of the canvas build by this one line: nothing else calls `by_client`.
+            if cfg!(not(feature = "full")) {
+                return Err(format!("no step is called \"{what}\" in this build"));
+            }
+            return by_client(session, &what, &mut o);
         }
         let opened = match session.opened() {
             Ok(opened) => opened,
             Err(fault) => return Ok(faulted(fault)),
         };
-        let answered = |answer: Result<Value, Fault>| answer.map_or_else(faulted, said);
-        match what.as_str() {
-            "focus" => return Ok(answered(focus(session, &opened, o.maybe("played")?))),
-            "acts" => return Ok(answered(acts(session, &opened, o.maybe("card")?))),
-            "placeable" => {
-                return Ok(said(json!(super::offers::placeable(
-                    &opened.workspace,
-                    opened.view()
-                ))));
-            }
-            "deletion" => {
-                let (cards, left) = (o.maybe("cards")?, o.yes("left")?);
-                return Ok(answered(deletion(session, &opened, cards, left)));
-            }
-            "deletionTitle" => {
-                return Ok(said(by_hand::title_of_deletion(session, &opened)));
-            }
-            "sameSizes" => return Ok(said(drag::same_sizes(session, &opened, &mut o)?)),
-            "key" => return Ok(key(session, &opened, &mut o)?.unwrap_or_else(faulted)),
-            _ => {}
+        if what == "sameSizes" {
+            return Ok(said(drag::same_sizes(session, &opened, &mut o)?));
         }
         let widths = o.list("widths")?;
         let forget = o.maybe("forget")?.unwrap_or(false);
         match what.as_str() {
-            "pull" => return by_hand::pull_json(session, &opened, &mut o, &widths, forget),
-            "resize" => return by_hand::resize_json(session, &opened, &mut o, &widths, forget),
-            "drag" => return drag::drag_json(session, &opened, &mut o, &widths, forget),
-            "drop" => return drag::drop_json(session, &opened, &mut o, &widths, forget),
-            "placeNew" => {
-                return by_hand::place_new_json(session, &opened, &mut o, &widths, forget);
+            "pull" => by_hand::pull_json(session, &opened, &mut o, &widths, forget),
+            "resize" => by_hand::resize_json(session, &opened, &mut o, &widths, forget),
+            "drag" => drag::drag_json(session, &opened, &mut o, &widths, forget),
+            "drop" => drag::drop_json(session, &opened, &mut o, &widths, forget),
+            _ => {
+                let change = selected(session, &opened, &o.list("cards")?);
+                Ok(session.look_after(change))
             }
-            _ => {}
         }
-        let (change, needs) = crate::text::ask::measured(&widths, forget, |measure| {
-            step(session, &opened, &what, &mut o, measure)
-        })?;
-        if !needs.is_empty() {
-            return Ok(crate::text::ask::needs_json(needs));
-        }
-        Ok(match change? {
-            Ok(change) => session.look_after(change),
-            Err(fault) => faulted(fault),
-        })
     })
     .unwrap_or_else(|| Err(format!("no session {handle}")))
+}
+
+/// What a page asks beside the lines and the items (`connect::STEPS`, `item_drag::STEPS`): the canvas
+/// build answers no other. The camera, the rest of the selection, the keys and Delete are the page's
+/// own code, and here for a client without it.
+const BY_PAGE: [&str; 6] = ["select", "sameSizes", "pull", "resize", "drag", "drop"];
+
+/// Every other step.
+fn by_client(session: &mut Session, what: &str, o: &mut Said) -> Result<String, String> {
+    if let Some(change) = at_once(&session.look, what, o)? {
+        return Ok(session.look_after(change));
+    }
+    let opened = match session.opened() {
+        Ok(opened) => opened,
+        Err(fault) => return Ok(faulted(fault)),
+    };
+    let answered = |answer: Result<Value, Fault>| answer.map_or_else(faulted, said);
+    match what {
+        "focus" => return Ok(answered(focus(session, &opened, o.maybe("played")?))),
+        "acts" => return Ok(answered(acts(session, &opened, o.maybe("card")?))),
+        "placeable" => {
+            return Ok(said(json!(super::offers::placeable(
+                &opened.workspace,
+                opened.view()
+            ))));
+        }
+        "deletion" => {
+            let (cards, left) = (o.maybe("cards")?, o.yes("left")?);
+            return Ok(answered(deletion(session, &opened, cards, left)));
+        }
+        "deletionTitle" => {
+            return Ok(said(by_hand::title_of_deletion(session, &opened)));
+        }
+        "key" => return Ok(key(session, &opened, o)?.unwrap_or_else(faulted)),
+        _ => {}
+    }
+    let widths = o.list("widths")?;
+    let forget = o.maybe("forget")?.unwrap_or(false);
+    if what == "placeNew" {
+        return by_hand::place_new_json(session, &opened, o, &widths, forget);
+    }
+    let (change, needs) = crate::text::ask::measured(&widths, forget, |measure| {
+        step(session, &opened, what, o, measure)
+    })?;
+    if !needs.is_empty() {
+        return Ok(crate::text::ask::needs_json(needs));
+    }
+    Ok(match change? {
+        Ok(change) => session.look_after(change),
+        Err(fault) => faulted(fault),
+    })
 }
 
 pub(crate) fn faulted(fault: Fault) -> String {

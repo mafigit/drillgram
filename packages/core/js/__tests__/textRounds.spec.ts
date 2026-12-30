@@ -4,6 +4,7 @@
 import { emptyWorkspace } from '@drillgram/model'
 import { describe, expect, it } from 'vitest'
 import { textRounds } from '../canvasCore'
+import { layoutRounds } from '../fullCanvas'
 import type { ClientMeasure, TextRole } from '../index'
 import { drawnFor } from './byName'
 import { core } from './sessionWorld'
@@ -73,7 +74,8 @@ describe('the rounds a client is asked for widths in (#119)', () => {
   it('end with an error in plain words where the core asks for nothing new', async () => {
     let asked = 0
     const needs: [TextRole, string][] = [['name', '中']]
-    const rounds = textRounds({ core: {}, ask: () => ++asked, answered: () => ({ needs }) } as unknown as Parameters<typeof textRounds>[0])
+    const crossing = { core: {}, ask: () => ++asked, answered: () => ({ needs }) } as unknown as Parameters<typeof layoutRounds>[0]
+    const rounds = { ...layoutRounds(crossing), ...textRounds(crossing) }
     const words = 'The text could not be laid out: the core asked again for the widths of texts it had just been given.'
     expect(() => rounds.layout([], (runs) => runs.map(() => 11))).toThrow(words)
     expect(asked).toBe(2)

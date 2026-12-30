@@ -1,5 +1,5 @@
 //! What the canvas build answers through the boundary (`boundary.rs`) beside what every build does:
-//! pictures of a view, sessions looked at and worked on by hand, the canvas's rules, text; and what
+//! pictures of a view and sessions worked on by hand, what a page asks and no more; and what
 //! the full build's functions (`wasm/full.rs`) are asked in. Another function exported here is in the
 //! file a page loads (js/__tests__/canvasBuild.spec.ts holds the list).
 
@@ -480,15 +480,6 @@ pub unsafe extern "C" fn picture_more(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::display::kept::more_json) }
 }
 
-/// `{handle, at, zoom?, finger?}` → what of a kept picture lies at a point (src/display/hit.rs).
-///
-/// # Safety
-/// As [`apply`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn picture_hit(ptr: *const u8, len: usize) -> u64 {
-    unsafe { ask(ptr, len, crate::display::kept::hit_json) }
-}
-
 /// `{handle, cards, routes?, frameRoutes?, area?, zoom?, …}` → what of a kept picture is otherwise
 /// while cards of it are held (src/display/held.rs).
 ///
@@ -544,16 +535,6 @@ fn not_applied(not: crate::event::NotApplied) -> String {
     }
 }
 
-/// `{asks, widths?, forget?}` → `{answers}` or `{needs}`: text measured, broken, cut and the room
-/// of cards (src/text/ask.rs says the rounds).
-///
-/// # Safety
-/// As [`apply`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn text_layout(ptr: *const u8, len: usize) -> u64 {
-    unsafe { ask(ptr, len, crate::text::ask::layout_json) }
-}
-
 /// The roles of text and their fonts.
 ///
 /// # Safety
@@ -607,13 +588,6 @@ pub unsafe extern "C" fn session_set(ptr: *const u8, len: usize) -> u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn session_state(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::session::state_json) }
-}
-
-/// # Safety
-/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn session_shown(ptr: *const u8, len: usize) -> u64 {
-    unsafe { ask(ptr, len, crate::session::shown_json) }
 }
 
 /// # Safety

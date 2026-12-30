@@ -310,6 +310,33 @@ describe('a workspace in git, as the page has it', () => {
       expect(boxesIn(there)).toContain('Box 14')
     })
 
+    it('30 seconds after the change itself, however long the browser takes to note it', async () => {
+      let opens: Promise<void> | undefined
+      /** The browser's databases, which open only when `opens` says so. */
+      const storage = {
+        open(name: string, version?: number) {
+          const request = browser.storage.open(name, version)
+          const wait = opens
+          if (wait) Object.defineProperty(request, 'onsuccess', { set: (done: () => void) => request.addEventListener('success', () => void wait.then(() => done.call(request))) })
+          return request
+        },
+      } as IDBFactory
+      const tab = open({ storage })
+      await connected(tab)
+      let goes = () => {}
+      opens = new Promise((resolve) => (goes = resolve))
+      await browser.work((side) => side.do(box(side, 'Till')))
+      await settled()
+      await pass(20 * SECOND)
+      opens = undefined
+      goes()
+      await settled()
+      await pass(9 * SECOND)
+      expect(there.writes()).toEqual([])
+      await pass(SECOND)
+      expect(boxesIn(there)).toContain('Till')
+    })
+
     it('every 5 minutes while the page is visible, and when it is looked at again', async () => {
       const tab = open()
       await connected(tab)

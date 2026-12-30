@@ -10,7 +10,7 @@
 import { writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CARD, ROOT_VIEW_ID, emptyWorkspace, partStart, startHistory, stepAt, walkCourse } from '@drillgram/model'
+import { CARD, ROOT_VIEW_ID, applyEvent, emptyWorkspace, partStart, startHistory, stepAt, walkCourse } from '@drillgram/model'
 import type { History, Nav, Quiz, QuizAnswer, Size, StepPlace, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { runAgentTool } from '../../../../apps/web/src/lib/agentEditor'
 import type { AgentEditor } from '../../../../apps/web/src/lib/agentEditor'
@@ -33,13 +33,22 @@ import type { Core, TextRole, TutorialsTold } from '../index'
 import { clientCounting, coreMeasured, referenceMeasure } from './coreMeasure'
 import { pick, seeded } from './courseEdits'
 import type { Random } from './courseEdits'
+import { drawnFor } from './byName'
+import { courseShown } from '../../../../apps/web/src/session/courseCards'
+import { lessonShown } from '../../../../apps/web/src/session/lessonShown'
+import type { LessonOpen, LessonShown } from '../../../../apps/web/src/session/lessonShown'
+import { quizAnswer, quizDraft, quizPressed } from '../../../../apps/web/src/session/quizShown'
+import type { QuizDraft, QuizPress } from '../../../../apps/web/src/session/quizShown'
+import { bookmarkOf } from '../../../../apps/web/src/tutorials/bookmark'
+import { courseAfter } from '../../../../apps/web/src/tutorials/catalogue'
 
 // What the lesson's modules ask of the page as they load.
 vi.hoisted(() => {
   globalThis.addEventListener ??= () => {}
 })
-// The user's list of workspaces needs a page and a server: here there is no other than the open one.
-vi.mock('../../../../apps/web/src/composables/useWorkspaces', () => ({ useWorkspaces: () => ({ workspaces: { value: [] } }), withLog: async () => { throw new Error('no other workspace is made here') } }))
+// The user's list of workspaces needs a page and a server: here it is empty but while a lesson is shown (`lessonsShown`).
+const others = vi.hoisted(() => ({ value: [] as { id: string; name: string; role: string }[] }))
+vi.mock('../../../../apps/web/src/composables/useWorkspaces', () => ({ useWorkspaces: () => ({ workspaces: others }), withLog: async () => { throw new Error('no other workspace is made here') } }))
 
 /** The clock of every change, in both. */
 const AT = '2026-12-21T12:00:00.000Z'
@@ -223,6 +232,31 @@ const rightAnswer = (quiz: Quiz, ws: Workspace): QuizAnswer => {
   return { type: 'pick', picked: [...quiz.right(ws)] }
 }
 
+/** The lessons shown on both: what of a panel was there, by its name. */
+const shownCount = { panels: 0, presses: 0, answers: 0, parts: {} as Record<string, number> }
+const counting = (shown: LessonShown) => {
+  const there = (what: string, is: unknown) => is && count(shownCount.parts, what)
+  const { outline, end, step, foot } = shown
+  there('outline', outline)
+  there('a jump asked', outline?.asks)
+  for (const [words, name] of [[' opens a new', 'jump: new'], [' opens your workspace', 'jump: own there'], [" opens the course's", 'jump: there'], [' replaces your own', 'jump: own here'], [' replaces the diagram', 'jump: here']] as const) there(name, outline?.asks?.says.includes(words))
+  there('end', end)
+  there('end, all done', end?.done)
+  there('end, the next course', end?.buttons.some((button) => button.course))
+  there('pair again', step?.pairAgain)
+  there('why', step?.checks.some((check) => check.why))
+  there('all passed', shown.passed)
+  there('clues', step?.clues.length)
+  there('remember', step?.remember)
+  const quiz = step?.quiz
+  if (quiz) there(quiz.type, true)
+  there('feedback', quiz?.feedback)
+  there('feedback, a last line', quiz?.feedback?.last)
+  there('found', quiz?.pick?.found)
+  if (foot && 'asks' in foot) there(foot.asks.about, true)
+  else there('finish', foot?.buttons.some((button) => button.key === 'finish'))
+}
+
 /** Both, side by side. */
 class Both {
   readonly reference: Reference
@@ -265,12 +299,107 @@ class Both {
     if ('refused' in theirs) counted.refused.set(theirs.refused, (counted.refused.get(theirs.refused) ?? 0) + 1)
     if (this.watched) await this.wait()
     this.same(after)
+    // The checks of the web's lesson are of now after these alone; the core runs them as it is asked.
+    if ('answer' in theirs && (this.watched || ['tutorial_status', 'check_tutorial_step', 'solve_tutorial_step', 'load_tutorial_checkpoint', 'start_tutorial'].includes(name))) await this.shown()
     return theirs
   }
   async answer(name: string, args: unknown = {}): Promise<Record<string, unknown>> {
     const said = await this.call(name, args)
     if (!('answer' in said)) throw new Error(`${name}: ${JSON.stringify(said)}`)
     return said.answer as Record<string, unknown>
+  }
+
+  /**
+   * The panel of the lesson, its checks run last on both: what it says and offers, by seed with this and that open in it and
+   * among other workspaces of the learner's, and a quiz worked at press by press.
+   */
+  async shown(rounds = 1) {
+    const { reference, client } = this
+    const { lesson, store } = reference
+    const course = lesson.tutorial.value
+    if (!course || !lesson.bookmark.value?.open) return
+    for (let round = 0; round < rounds; round++) {
+      const random = drawnFor(`lesson shown ${shownCount.panels}`)
+      const chance = (of: number) => random() < of
+      const names = [...COURSES.map(({ name }) => name), ...course.modules.flatMap(({ fresh }) => (fresh ? [fresh.name] : []))]
+      others.value = [HERE, 'workspace-2', 'w3', 'w4'].filter(() => chance(0.5)).map((id) => ({ id, name: chance(0.6) ? pick(random, names) : 'Mine', role: chance(0.8) ? 'owner' : 'editor' }))
+      const open: LessonOpen = {
+        hints: Math.floor(random() * 4),
+        ...(chance(0.2) && { gate: true }),
+        ...(chance(0.3) && { back: true, going: chance(0.3) }),
+        ...(chance(0.4) && { outline: true, ...(chance(0.6) && { jump: Math.floor(random() * (course.modules.length + 1)) }), unfolded: Object.fromEntries((lesson.entry.value?.parts ?? []).filter(() => chance(0.3)).map(({ title }) => [title, chance(0.5)])) }),
+        ...(chance(0.15) && { ended: true }),
+        ...(chance(0.3) && { picking: true }),
+        ...(chance(0.1) && { solving: true }),
+        ...(chance(0.2) && { lit: true }),
+      }
+      const touch = chance(0.4)
+      const ws = store.workspace.value
+      const next = courseAfter(course.id)
+      const theirs = (quiz?: QuizDraft): LessonShown =>
+        plain(
+          lessonShown({
+            entry: lesson.entry.value,
+            course,
+            place: lesson.place.value,
+            bookmark: lesson.bookmark.value,
+            checks: lesson.checks.value,
+            result: lesson.result.value,
+            done: lesson.done,
+            jumpPlace: lesson.jumpPlace,
+            ...(next && { next: { course: next.id, says: courseShown(next, bookmarkOf(next.id), others.value).buttons.at(-1)!.about } }),
+            open,
+            quiz,
+            nameOf: (id) => ws.model.objects.find((o) => o.id === id)?.name ?? id,
+            touch,
+          })!,
+        )
+      const before = JSON.stringify(core.sessions.state(client.handle))
+      const ours = (quiz?: QuizDraft) =>
+        core.sessions.lesson(
+          client.handle,
+          {
+            tutorials: { workspace: HERE, bookmarks: plain(client.bookmarks), ...(client.panel !== undefined && { panel: client.panel }), ...(client.preview !== 'none' && { preview: client.preview }) },
+            workspaces: others.value,
+            open,
+            touch,
+            ...(quiz && { quiz }),
+          },
+          clientCounting(measured).measure,
+        ) as LessonShown
+      const compare = (what: string, quiz?: QuizDraft) => {
+        const [a, b] = [ours(quiz), theirs(quiz)]
+        if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`the lesson shown ${what}: the core and the web differ: ${JSON.stringify(firstDifference(a, b) ?? 'the order of keys').slice(0, 1500)}\n${JSON.stringify({ open, touch, others: others.value, quiz })}`)
+        shownCount.panels++
+        counting(b)
+        return b
+      }
+      compare('as it is')
+      const step = lesson.step.value!
+      if (step.kind === 'quiz' && !open.ended) {
+        const { quiz } = step
+        const answer = lesson.answer.value
+        let draft: QuizDraft | undefined
+        for (let press = 0; press < 5 && quiz.type !== 'pick'; press++) {
+          const of = draft ?? quizDraft(quiz, answer)
+          const id = (from: readonly { id: string }[]) => pick(random, from).id
+          const by: QuizPress =
+            quiz.type === 'choose' ? { choose: id(quiz.options) } : quiz.type === 'order' ? { move: id(quiz.items), by: chance(0.5) ? 1 : -1 } : chance(0.4) ? { hold: id(quiz.cards) } : { put: id(quiz.groups), ...(chance(0.6) && { card: id(quiz.cards) }) }
+          const pressed = quizPressed(quiz, of, by)
+          const said = core.sessions.quizPressed(client.handle, { course: course.id, step: step.id, press: by, ...(draft && { quiz: draft }), ...(answer && { answer }) })
+          const difference = firstDifference(plain(said), plain({ quiz: pressed }))
+          if (difference) throw new Error(`a press in the quiz ${step.id}: ${JSON.stringify(difference)}`)
+          shownCount.presses++
+          draft = plain(pressed)
+          const whole = quizAnswer(quiz, draft)
+          if (whole) shownCount.answers++
+          if (whole && answer && chance(0.3)) draft.checked = plain(answer)
+          compare(`after ${JSON.stringify(by)}`, draft)
+        }
+      }
+      if (JSON.stringify(core.sessions.state(client.handle)) !== before) throw new Error('the lesson shown changed the session')
+    }
+    others.value = []
   }
 
   /** The lesson's own check, 150 ms after a change; a client that has none asks for it with a call. */
@@ -363,6 +492,8 @@ describe('a course played from its start to its end', () => {
     expect(status.steps_done).toBe(status.steps)
     await both.move('finish', (one) => one.finish())
     await both.answer('list_tutorials')
+    // The last step as its panel shows it, and the end with nothing left open.
+    await both.shown(60)
   }
   it('is the same: the fixture', () => played((both) => through(both, 'fixture')))
   it('is the same: the C4 course', () => played((both) => through(both, 'c4')))
@@ -714,6 +845,70 @@ describe('a tool that does not come to its end', () => {
   }))
 })
 
+describe('the lesson as its panel shows it (J118, J119, J159, J166)', () => {
+  for (const course of [fixtureTutorial, c4Tutorial]) {
+    it(`is the web's at every step: ${course.name}`, () => played(async (both) => {
+      await at(both, course.id)
+      const { lesson } = both.reference
+      let step = 0
+      for (const [module, { steps, fresh }] of course.modules.entries()) {
+        if (fresh) await both.answer('load_tutorial_checkpoint', { module, overwrite: true })
+        for (const index of steps.keys()) {
+          await both.move('step', (one) => one.openStep({ module, index }))
+          await both.shown(2)
+          // Every other one done, the quizzes right and wrong by turns.
+          if (step++ % 2) continue
+          if (both.step.kind !== 'quiz') await both.call('solve_tutorial_step')
+          else {
+            const right = both.right()
+            const wrong = right.type === 'pick' ? { ...right, picked: [...right.picked.slice(1), both.reference.store.workspace.value.model.objects[0]!.id] } : right.type === 'choose' ? { ...right, chosen: right.chosen.slice(1) } : right
+            await both.move('answer', (one) => one.answerQuiz(step % 4 === 1 ? right : wrong))
+          }
+          await both.shown(3)
+        }
+      }
+      expect(lesson.last.value).toBe(true)
+    }))
+  }
+  it('says that an agent was left behind, until that was read', () => played(async (both) => {
+    both.keep({ c4: bookmark('c4', { pairAgain: true }) })
+    both.reference.open()
+    await settled()
+    await both.answer('tutorial_status')
+    await both.shown(30)
+    await both.move('step', (one) => one.pairedAgain())
+    await both.shown(5)
+  }))
+  it('says where Back and a jump lead from a part done in a workspace of its own', async () => {
+    const { module, start } = [...c4Tutorial.modules.entries()].map(([module, { fresh }]) => ({ module, start: fresh?.start })).find((one) => one.start)!
+    await played(async (both) => {
+      both.keep({ c4: bookmark('c4', { loaded: module, parts: { 0: 'workspace-2', [module]: HERE } }) })
+      both.reference.open()
+      await settled()
+      await both.answer('tutorial_status')
+      await both.shown(60)
+    }, startHistory(start!.reduce((ws, event) => applyEvent(ws, event), emptyWorkspace())))
+  })
+  it('is none in a workspace of no course, and where the lesson is closed', () => played(async (both) => {
+    const shown = () => core.sessions.lesson(both.client.handle, { tutorials: { workspace: HERE, bookmarks: plain(both.client.bookmarks) }, workspaces: [] }, clientCounting(measured).measure)
+    expect(shown()).toBeNull()
+    await at(both, 'fixture')
+    expect(shown()).toMatchObject({ where: { module: 'Module 1 of 3' }, step: { id: both.step.id } })
+    both.client.bookmarks.fixture = { ...both.client.bookmarks.fixture!, open: false }
+    expect(shown()).toBeNull()
+  }))
+  it('wants the course file once, and says which quiz is none', async () => {
+    const other = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+    const handle = other.sessions.open() as number
+    const ask = { tutorials: { workspace: HERE, bookmarks: { c4: bookmark('c4') } }, workspaces: [] }
+    expect(other.sessions.lesson(handle, ask, clientCounting(measured).measure)).toEqual({ wants: [{ want: 'courses' }] })
+    // Opened for the look alone: the session and the bookmark stay as they were.
+    expect(other.sessions.lesson(handle, { ...ask, courses: file }, clientCounting(measured).measure)).toMatchObject({ step: { id: c4Tutorial.modules[0]!.steps[0]!.id }, foot: { buttons: [{ key: 'back', off: true }, { key: 'next' }] } })
+    expect(other.sessions.state(handle)).toMatchObject({ cursor: 0, length: 0 })
+    expect(other.sessions.quizPressed(handle, { course: 'c4', step: 'why-lines', press: { choose: 'a' } })).toEqual({ refused: 'There is no quiz why-lines.' })
+  })
+})
+
 /** Plays by seed: an agent and a learner on one course, each call the next of what may come. */
 async function play(random: Random, both: Both, course: string, calls: number) {
   await both.answer('start_tutorial', { tutorial_id: course })
@@ -784,6 +979,13 @@ describe('what was compared', () => {
     const refusals = [/^There is no tutorial/, /is not ready yet/, /works only in an empty workspace/, /is no tutorial's/, /it has no checks/, /is a quiz: it is the user's/, /is a read step: there is nothing/, /has no module/, /holds the user's own diagram/]
     for (const words of refusals) expect([...counted.refused.keys()].some((one) => words.test(one)), String(words)).toBe(true)
     expect(fileAsked).toBe(1)
-    if (process.env.DRILLGRAM_LESSON_REPORT) writeFileSync(process.env.DRILLGRAM_LESSON_REPORT, JSON.stringify({ ...counted, refused: counted.refused.size }))
+    const parts = {
+      outline: 1_600, 'a jump asked': 800, 'jump: here': 700, 'jump: own here': 60, 'jump: there': 5, 'jump: own there': 20, 'jump: new': 50, end: 380, 'end, all done': 20, 'end, the next course': 100, 'pair again': 20, why: 600, 'all passed': 680, clues: 750,
+      remember: 260, choose: 1_200, sort: 550, order: 70, pick: 60, feedback: 270, 'feedback, a last line': 150, found: 1, finish: 140, 'Continue anyway?': 700, 'Back to the module before': 800,
+    }
+    for (const [part, least] of Object.entries(parts)) expect(shownCount.parts[part] ?? 0, part).toBeGreaterThanOrEqual(least)
+    expect(shownCount.panels).toBeGreaterThanOrEqual(4_000)
+    expect(shownCount.presses).toBeGreaterThanOrEqual(1_600)
+    if (process.env.DRILLGRAM_LESSON_REPORT) writeFileSync(process.env.DRILLGRAM_LESSON_REPORT, JSON.stringify({ ...counted, refused: counted.refused.size, shown: shownCount }))
   })
 })

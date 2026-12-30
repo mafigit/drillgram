@@ -741,7 +741,12 @@ struct WorkspaceScreen: View {
       }
       .task(id: ModelViewsAsked(session: session.map(ObjectIdentifier.init), place: shown?.place, locked: shown?.locked)) {
         guard let session else { modelViewsMenu = []; return }
-        do { modelViewsMenu = try await session.modelViews().entries } catch { failed = said(error) }
+        do {
+          // Set only when they differ: the View menu made anew while a key's modifier is held took
+          // the modifier from the key (ShortcutsJourney, ⌘D and ⌥↑ right after Edit).
+          let dialogs = try await session.modelViews().entries.filter { $0.opens == "dialog" }
+          if dialogs != modelViewsMenu { modelViewsMenu = dialogs }
+        } catch { failed = said(error) }
       }
       .sheet(item: $decisionsAsk) { asked in
         if let session {
@@ -1629,7 +1634,7 @@ struct WorkspaceScreen: View {
     // The web's "Model views" that open a dialog (J98, J88, J144): read-only, also while locked;
     // which there are is the core's ("Requirements" where SysML is used).
     Divider()
-    ForEach(modelViewsMenu.filter { $0.opens == "dialog" }) { entry in
+    ForEach(modelViewsMenu) { entry in
       Button(entry.says, systemImage: Self.modelViewIcons[entry.key] ?? "square.grid.2x2") {
         if entry.key == "graph" { modelGraphShown = true } else { modelViewAsk = ModelViewAsk(key: entry.key) }
       }

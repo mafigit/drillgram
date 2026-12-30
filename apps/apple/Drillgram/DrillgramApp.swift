@@ -1465,11 +1465,12 @@ struct WorkspaceScreen: View {
                 .padding(.horizontal, 3).background(Capsule().fill(.background)).offset(x: 8, y: -6)
             }
         }
-        .accessibilityLabel(HintsPanel.count(hintsRead.hints.count))
+        .accessibilityLabel(hintsRead.says)
         .accessibilityIdentifier("Hints")
           .popover(isPresented: $hinting) {
-            HintsPanel(hints: hintsRead.hints, go: { hint in hinting = false; go(to: hint, form: false) },
-                       edit: editing ? { hint in hinting = false; go(to: hint, form: true) } : nil)
+            HintsPanel(panel: hintsRead, go: { hint in hinting = false; go(to: hint, form: false) },
+                       edit: editing ? { hint in hinting = false; go(to: hint, form: true) } : nil,
+                       give: editing ? { give($0) } : nil)
           }
       }
     }
@@ -2779,6 +2780,17 @@ struct WorkspaceScreen: View {
       selected = .line(line)
     }
     if form { inspectorAway = false }
+  }
+
+  /// An event the core offers in a panel ("Ignore here", a rule set's switch, J87): one change, said
+  /// in the history's words, a refusal on the error card in the core's.
+  private func give(_ event: RawObject) {
+    guard let session, editing else { return }
+    ask(failing: { said($0) }, keep: true) {
+      let made = try await session.event(json: event.json)
+      if made.changed, let sentence = try await session.said(at: made.shown.place.cursor) { say(sentence) }
+      return (session, made.shown, nil)
+    }
   }
 
   /// A box of the model graph opened on its diagram (J98): where the core finds it (`find_usages`),

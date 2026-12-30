@@ -151,12 +151,16 @@ one simulator, shut down after use.
   node keeps it and its neighbours clear (every edge either way, the client's as on the web) and
   fades the rest; a pinch zooms, a drag pans, "Fit" shows it all again; "Open on its diagram" opens
   the box where `find_usages` says it stands. Not yet: the tree, the export of the graph.
-- Hints (J87): the core's `check_diagram` (`Session.hints`), asked off the main thread again after
-  every answer: a bulb in the bottom bar with the count as a badge (the item an icon's width: wider,
-  it is the first the bar leaves out while the inspector takes room), only while the workspace uses
-  a rule set's shapes; its panel lists the core's messages, a press opens the hint's view with its
-  card or line, the pencil ("Open its form") the inspector too while editing. Ignored hints and
-  rule sets switched off the core leaves out; "Ignore here" and the switches wait for the core.
+- Hints (J87): the core's panel (`session_editor`'s `hints`, `Session.hints`), asked off the main
+  thread again after every answer: a bulb in the bottom bar with the count as a badge (the item an
+  icon's width: wider, it is the first the bar leaves out while the inspector takes room), said in
+  the core's words ("2 hints", "No hints", "Hints off"), only while the workspace uses a rule set's
+  shapes; its panel has each rule set's switch, the core's messages (or what it says without one),
+  a press opens the hint's view with its card or line, the pencil ("Open its form") the inspector
+  too, and "Ignore here". A switch and "Ignore here" give the core's event (`session_event`): one
+  change, said in the history's words. What changes something shows only while editing and not
+  while the past is viewed, as Decisions: the app's lock is the session's, so it is not locked
+  for the past (that would take "Restore this version" with it).
 - What is asked of the view open (menus, comments, badges, Share, hints) is asked again for
   another workspace at the same view and place in the history (`openAsked` names the session); an
   answer that comes after its question was replaced is dropped.

@@ -66,15 +66,14 @@ import XCTest
     hints.tap()
     let hint = app.buttons[technology]
     XCTAssertTrue(hint.waitForExistence(timeout: Journey.patience))
-    let look = XCTAttachment(string: app.debugDescription)
-    look.lifetime = .keepAlways
-    add(look)
     let ignore = app.cells.containing(NSPredicate(format: "label == %@", technology)).buttons["Ignore here"]
     XCTAssertTrue(ignore.waitForExistence(timeout: Journey.patience), "beside its hint")
     ignore.tap()
-    XCTAssertTrue(hints.waitForLabel("1 hint"), "ignored: \(hints.label)")
     XCTAssertTrue(hint.waitForNonExistence(timeout: Journey.patience), "gone from the panel")
-    hints.tap()
+    XCTAssertTrue(app.staticTexts["1 hint"].waitForExistence(timeout: Journey.patience), "the panel's count")
+    // The bar is out of reach while the panel is open.
+    closePanel()
+    XCTAssertTrue(hints.waitForLabel("1 hint"), "ignored: \(hints.label)")
     undo.tap()
     XCTAssertTrue(hints.waitForLabel("2 hints"), "back after an undo: \(hints.label)")
     hints.tap()
@@ -82,11 +81,24 @@ import XCTest
     XCTAssertTrue(c4.waitForExistence(timeout: Journey.patience), "the rule set's switch")
     XCTAssertEqual(c4.value as? String, "1")
     c4.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-    XCTAssertTrue(hints.waitForLabel("Hints off"), "switched off: \(hints.label)")
-    XCTAssertTrue(app.staticTexts["The rules are off: switch them on to see the hints."].waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(app.staticTexts["The rules are off: switch them on to see the hints."].waitForExistence(timeout: Journey.patience), "switched off")
     keep("rules off")
+    closePanel()
+    XCTAssertTrue(hints.waitForLabel("Hints off"), "switched off: \(hints.label)")
+    hints.tap()
+    XCTAssertTrue(c4.waitForExistence(timeout: Journey.patience))
     c4.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+    XCTAssertTrue(app.staticTexts["2 hints"].waitForExistence(timeout: Journey.patience), "on again")
+    closePanel()
     XCTAssertTrue(hints.waitForLabel("2 hints"), "on again: \(hints.label)")
+  }
+
+  /// A tap beside the panel closes it.
+  func closePanel() {
+    let beside = app.otherElements["PopoverDismissRegion"]
+    XCTAssertTrue(beside.waitForExistence(timeout: Journey.patience))
+    beside.tap()
+    XCTAssertTrue(beside.waitForNonExistence(timeout: Journey.patience))
   }
 
   /// The bar's Undo, by its identifier.

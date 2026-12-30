@@ -93,6 +93,46 @@ test('J5 Export the diagram as PNG, SVG, Mermaid and D2', async ({ editor, conso
   expect(consoleErrors).toEqual([])
 })
 
+test('J5 A PNG has every text, also where the letters of one are in several files of the font', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  // "ź" and "Д" are each in another file than the letters of "Customer".
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Łódź Дом 3', { description: 'Sells books in Łódź' })
+  const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+  const png = await readFile(await (await editor.exportAs('PNG')).path())
+  const inked = await editor.page.evaluate(
+    async ({ svg, png }) => {
+      const picture = new Image()
+      picture.src = `data:image/png;base64,${png}`
+      await picture.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = picture.naturalWidth
+      canvas.height = picture.naturalHeight
+      const context = canvas.getContext('2d')!
+      context.drawImage(picture, 0, 0)
+      // Where each text of the SVG stands, the page says.
+      const holder = document.createElement('div')
+      holder.style.cssText = 'position:fixed;left:0;top:0'
+      holder.innerHTML = svg
+      document.body.append(holder)
+      const root = holder.querySelector('svg')!.getBoundingClientRect()
+      const texts = [...holder.querySelectorAll('text')].map((text) => {
+        const box = text.getBoundingClientRect()
+        const { data } = context.getImageData(Math.floor((box.x - root.x) * 2), Math.floor((box.y - root.y) * 2), Math.ceil(box.width * 2), Math.ceil(box.height * 2))
+        let dark = 0
+        for (let at = 0; at < data.length; at += 4) if (data[at]! < 160) dark++
+        return [text.textContent, dark > 0] as const
+      })
+      holder.remove()
+      return texts
+    },
+    { svg, png: png.toString('base64') },
+  )
+  expect(inked.map(([text]) => text)).toEqual(expect.arrayContaining(['Overview', 'Customer', 'Łódź Дом 3', 'Sells books in Łódź', 'KEY']))
+  expect(inked.filter(([, there]) => !there).map(([text]) => text), 'texts the PNG lacks').toEqual([])
+  expect(consoleErrors).toEqual([])
+})
+
 test('J5 A picture of a large diagram waits until its lines are laid, and shows the diagram as it is then', async ({ page, editor, consoleErrors }) => {
   const { name, view, workspace } = JSON.parse(largeDiagram(12, 20, { around: true })) as { name: string; view: string; workspace: object }
   await editor.open()

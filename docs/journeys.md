@@ -171,13 +171,16 @@ Test: `apps/web/e2e/j5-export.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUI
 3. Export it as PNG, then as Mermaid, then as D2.
 4. Import a workspace with a diagram of 240 cards, open it, export it as SVG while its lines are
    still being laid, and delete a card meanwhile. Export it again once they are laid.
+5. In a new workspace add a person "Customer" and a software system "Łódź Дом 3", described as
+   "Sells books in Łódź". Export it as SVG and as PNG.
 
 Expected: the top bar has one File menu for what goes in and out: Import and Export, each a list
 of its formats, Share, and apart at the end "Clear workspace". The File button shows it is
 working (`aria-busy`) until the SVG is saved. Every file is named
 after the diagram (`system-landscape-diagram.svg`, `.png`, `.mmd`, `.d2`). The SVG is valid, has
 the title, names, description and label as text, and holds the icon and the font itself (no links
-to the app). The PNG is twice the SVG's size and not blank. The Mermaid file is the C4 diagram
+to the app). The PNG is twice the SVG's size and not blank. It has every text the SVG has, also where
+the letters of one text are in several files of the font, as those of "Łódź Дом 3". The Mermaid file is the C4 diagram
 with its title, elements and relationship; the D2 file has the same in D2's C4 notation. The
 picture of the large diagram waits for its lines, the File button saying from the press on that it is
 being made. It shows the diagram as it is once they are there, not as it was at the press: neither

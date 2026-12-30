@@ -36,11 +36,11 @@ test('J195 A diagram is made without what reads and writes other formats, which 
   await editor.open()
   await editor.addElement('Software System', 'Till')
   expect(scripts.filter((url) => FORMATS.test(url))).toEqual([])
-  // Not under another name: neither YAML's parser nor what reads Mermaid.
+  // Not under another name: neither YAML's parser nor what reads Mermaid, nor what shares under a link (J19).
   let size = 0
   for (const url of new Set(scripts)) {
     const text = await (await page.request.get(url)).text()
-    expect(text, url).not.toMatch(/Nested mappings are not allowed|The import reads Mermaid flowcharts/)
+    expect(text, url).not.toMatch(/Nested mappings are not allowed|The import reads Mermaid flowcharts|Trying the meeting point/)
     size += text.length
   }
   // What it is made with stays this small, unpacked (3 MB with the readers and writers): lowered as it falls, never raised.

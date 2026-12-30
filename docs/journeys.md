@@ -1028,6 +1028,8 @@ is after its "#". Also: Ben's browser and Ada's connect directly, and the first 
 he joins and adds "Customer", and she renames "Online Shop". Also: the connection between Ben and Ada breaks; Ada adds "Billing", and Ben presses
 "Try again". Also: Ben adds cards while nothing reaches Ada any more, before his browser notices. Then
 he presses "Try again": at once; after Ada added a card; under another name; after she stopped sharing.
+Also: what shares a workspace has not come when Ada presses "Start sharing"; she adds "Customer" while it is on its
+way, it does not come, and she presses "Try again". The same for Ben, who presses "Join".
 
 Expected: the link is an address of the app, `/s/<a name of 22 letters>#<a key of 22
 letters>`. It leads to a page

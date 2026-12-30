@@ -8,7 +8,9 @@ import { onClose, onMessage } from '../rooms'
 import type { Effect, FromRoom, Seat, ToRoom } from '../rooms'
 import type { Link, Person } from '../session'
 import { hostSharing, joinSharing } from '../sharing'
-import type { GuestSharing, HostSharing } from '../sharing'
+import type { GuestSharing } from '../sharing'
+import { hostSharingLater } from '../sharingArriving'
+import type { HostSharing } from '../shown'
 import type { Signal } from '../signal'
 
 // A session with its room and its connections in memory: the room is the Worker's own (rooms.ts), a
@@ -204,6 +206,18 @@ async function joined(name: string) {
   await comes(() => expect(told.in).toBeDefined())
   return { ...told, sharing: told.in! }
 }
+
+it('has for a guest what was changed while what shares was on its way', async () => {
+  ada.stop()
+  ada = hostSharingLater({ server: log, workspace: () => 'Bookshop', pull: () => {} })
+  const started = ada.start('Ada')
+  expect(ada.state.value).toBe('starting')
+  ada.moved((await log.append(1, [change('Till')])).head)
+  await started
+  const ben = await joined('Ben')
+  expect(named(ada.people.value)).toEqual(['Ada', 'Ben'])
+  expect((await through(ben.sharing.server.read(0))).entries.map(({ entry }) => entry.id)).toEqual(['Shop', 'Till'])
+})
 
 describe('a guest and the way to the one who shares', () => {
   it('talks directly where the two find a way, and leaves the meeting point', async () => {

@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { Account } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
@@ -432,6 +432,90 @@ test('J19 Where there is no way back the guest is told what did not reach the ot
   }
   await page.keyboard.press('Escape')
   await expect(editor.element('Customer')).toHaveCount(0)
+})
+
+/** What shares a workspace under a link and what joins one: no part of the page a workspace opens with. */
+const SHARING = /\/assets\/sharing-[^/]+\.js$/
+const NOT_LOADED = 'A part of Drillgram did not load. Check the connection, then try again.'
+/** What the browser notes when a file does not come. */
+const onPurpose = (text: string) => text.startsWith('Failed to load resource') || /module script failed|due to access control checks/i.test(text)
+/** The part is on its way until it is told to fail, and comes for who asks after `asItIs`. */
+async function sharingWaits(page: Page) {
+  let asked = 0
+  let answer: ((route: Route) => Promise<void>) | undefined
+  let fail: () => void = () => {}
+  const failed = new Promise<void>((resolve) => (fail = resolve))
+  answer = (route) => failed.then(() => route.abort('internetdisconnected'))
+  await page.route(SHARING, async (route) => {
+    asked++
+    await (answer ? answer(route) : route.fallback())
+  })
+  return { asked: () => asked, fail, asItIs: () => (answer = undefined) }
+}
+
+test('J19 What shares comes with the press on "Start sharing", which shows so at once; where it does not come a card says so, and "Try again" shares all there is by then', async ({ page, editor, browserOf, account, server, consoleErrors }) => {
+  test.skip(server, BY_ACCOUNT)
+  const part = await sharingWaits(page)
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.fileMenu(['Share'])
+  const form = page.getByRole('form', { name: 'Share' })
+  await form.getByRole('textbox', { name: 'Your name' }).fill('Ada')
+  expect(part.asked()).toBe(0)
+  await form.getByRole('button', { name: 'Start sharing' }).click()
+  await expect(form).toHaveAttribute('aria-busy', 'true')
+  await expect(form.getByRole('button', { name: 'Start sharing' })).toBeDisabled()
+  await expect.poll(part.asked).toBeGreaterThan(0)
+  await expect(editor.errors).toHaveCount(0)
+  // She goes on meanwhile.
+  await page.keyboard.press('Escape')
+  await editor.addElement('Person', 'Customer')
+
+  part.fail()
+  await expect(editor.errors).toContainText([NOT_LOADED])
+  await expect(editor.people).toHaveCount(0)
+  part.asItIs()
+  await editor.errors.getByRole('button', { name: 'Try again' }).click()
+  const link = await editor.shareLink()
+  await expect(editor.errors).toHaveCount(0)
+  await expect(editor.people).toHaveCount(1)
+  await page.keyboard.press('Escape')
+
+  const ben = await browserOf(account)
+  await ben.page.goto(link)
+  await ben.editor.join('Ben')
+  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  await expect(ben.editor.element('Customer')).toBeVisible()
+  expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+})
+
+test('J19 A link opened on a line that drops shows that it joins, keeps the name where the part for it does not come, and "Try again" joins', async ({ editor, browserOf, account, server }) => {
+  test.skip(server, BY_ACCOUNT)
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  const link = await editor.share('Ada')
+
+  const ben = await browserOf(account)
+  const part = await sharingWaits(ben.page)
+  await ben.page.goto(link)
+  const form = ben.page.getByRole('form', { name: 'Join' })
+  await form.getByRole('textbox', { name: 'Your name' }).fill('Ben')
+  await form.getByRole('button', { name: 'Join' }).click()
+  await expect(form).toHaveAttribute('aria-busy', 'true')
+  // It was asked for before he had typed his name.
+  expect(part.asked()).toBeGreaterThan(0)
+  await expect(ben.editor.errors).toHaveCount(0)
+
+  part.fail()
+  await expect(ben.editor.errors).toContainText([NOT_LOADED])
+  await expect(form).toHaveAttribute('aria-busy', 'false')
+  await expect(form.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ben')
+  await expect(editor.people).toHaveCount(1)
+  part.asItIs()
+  await ben.editor.errors.getByRole('button', { name: 'Try again' }).click()
+  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  await expect(ben.editor.errors).toHaveCount(0)
+  await expect(editor.people).toHaveCount(2)
 })
 
 test('J19 A link that nobody shares says so', async ({ page, editor, server, consoleErrors }) => {

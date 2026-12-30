@@ -120,6 +120,14 @@ describe('what the page loads before a workspace opens', () => {
   })
 })
 
+describe('working together under a link (J19)', () => {
+  it('is no part of what a workspace opens with but for what the editor shows of it: the rest comes with "Start sharing"', () => {
+    const { files } = firstLoad(join(WEB, 'src/main.ts'), join(WEB, 'src/pages/WorkspacePage.vue'))
+    const link = [...files].map((file) => file.slice(WEB.length + 1)).filter((file) => /^src\/collab\/(?:s[ah]|session)/.test(file)).sort()
+    expect(link).toEqual(['src/collab/said.ts', 'src/collab/sharingArriving.ts', 'src/collab/shown.ts'])
+  })
+})
+
 describe('"Sync with git…" (J199)', () => {
   it('is no part of what a workspace opens with but for its frame: its forms come with the File menu', () => {
     const { files } = firstLoad(join(WEB, 'src/pages/WorkspacePage.vue'))

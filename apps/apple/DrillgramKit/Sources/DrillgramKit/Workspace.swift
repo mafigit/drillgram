@@ -58,6 +58,8 @@ public struct Workspace: Equatable, Sendable {
     public let tags: [String]?
     /// The workspaces it was gathered from (J99): its name, description and technology are theirs.
     public let sources: [Source]?
+    /// A table's columns (J56).
+    public let columns: [DatabaseColumn]?
 
     /// "From Shop and Billing", as the web's `linkedFrom` says it; nil for a box of its own.
     public var linkedFrom: String? {

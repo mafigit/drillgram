@@ -46,6 +46,8 @@ import UniformTypeIdentifiers
 
   init() {
     if Self.forgetKept {
+      // The shapes picked last too (J34): the quick menu starts with the plain box.
+      UserDefaults.standard.removeObject(forKey: "DrillgramPickedShapes")
       try? Keeper.forget(Keeper.inThisApp)
       try? Keeper.forget(FolderServer.inThisApp.folder)
       try? Keeper.forget(FolderServer.inThisApp.notes)
@@ -368,6 +370,11 @@ struct WorkspaceScreen: View {
   @State private var naming: String?
   /// The box a line is being drawn from: the card tapped next, or found, is its other end.
   @State private var connecting: String?
+  /// The shapes this reader picked last, the latest first (J34): what the quick menu offers.
+  @AppStorage("DrillgramPickedShapes") private var pickedShapesKept = Data()
+  private var pickedShapes: [Session.Picked] { (try? JSONDecoder().decode([Session.Picked].self, from: pickedShapesKept)) ?? [] }
+  /// "Icons" from the quick menu (J34): the box whose icons are picked, the app's own sheet.
+  @State private var iconsFor: String?
   /// The cards selected beside the one selected (Shift or Command and a tap).
   @State private var besides: [String] = []
   /// "Select several" (J47): while it holds, a tap adds a card to the selection or takes it out.
@@ -824,6 +831,8 @@ struct WorkspaceScreen: View {
           if let choice { group(choice) }
         }
       }
+      // "Icons" from the quick menu (J34): the inspector's sheet, the inspector there or not.
+      .sheet(item: iconsShown) { quickIcons($0.id) }
       // "More libraries" (J41, J46): every library and the core's search.
       .sheet(isPresented: $shapesShown) {
         if let shapeMenu, let session {
@@ -966,6 +975,7 @@ struct WorkspaceScreen: View {
       pins: commentPins, commentPin: { threadShown = ThreadShown(id: $0) },
       badges: badges.map { CanvasView.DecisionBadge(box: $0.box, says: $0.says, about: $0.about) }, badge: { decisionsAsk = DecisionsAsk(about: $0) },
       placingComment: commenting ? { at, card in commenting = false; commentDraft = CommentDraft(at: at, card: card) } : nil,
+      quickMenu: quickMenuAsk, quickPick: { item, card, offered in quickPicked(item, on: card, offered: offered) },
       keysBack: keysBack, link: canvasLink) { open($0) }
   }
 
@@ -2430,6 +2440,9 @@ struct WorkspaceScreen: View {
   /// presented between the menu and the box: an alert raised from the menu's press was sometimes
   /// taken away with the menu.
   private func addShape(_ shape: Session.Shape, from library: String) {
+    // Kept for the quick menu (J34): the latest first, each once.
+    let kept = Session.Picked(library: library, label: shape.label)
+    keepPicked([kept] + pickedShapes.filter { $0 != kept })
     recentLibraries = [library] + recentLibraries.filter { $0 != library }
     if !hereLibraries.contains(library) { hereLibraries.append(library) }
     // Put where the canvas shows it, beside the card selected (`Session.addShape`, J124); brought
@@ -2735,6 +2748,57 @@ struct WorkspaceScreen: View {
   private func duplicate(_ id: String) {
     let chosen = chosenCards.contains(id) ? chosenCards : [id]
     change("duplicate_boxes", ["box_ids": chosen], words: true)
+  }
+
+  /// "Icons" from the quick menu (J34), shown while a box is named.
+  private var iconsShown: Binding<QuickIcons?> {
+    Binding(get: { iconsFor.map { QuickIcons(id: $0) } }, set: { iconsFor = $0?.id })
+  }
+
+  /// The inspector's sheet of icons for a box, from the quick menu (J34).
+  private func quickIcons(_ box: String) -> some View {
+    let session = session
+    return IconSheet(box: box, workspace: workspace, answers: answers,
+                     ask: { id, text, set in try? await session?.iconMenu(box: id, text: text, set: set) },
+                     importAsk: { files, form, chosen in
+                       guard let session else { throw CoreError.refused("No workspace is open.") }
+                       return try await session.importIcons(files: files, form: form, chosen: chosen)
+                     },
+                     bring: { change("import_icons", $0.dictionary(adding: [:]), words: true) },
+                     remove: { change("remove_icon_set", ["prefix": $0], words: true) },
+                     fail: { failed = $0 }) { change("set_box_icons", ["box_id": box, "icons": $0], words: true) }
+  }
+
+  /// What the quick menu offers on a card or the canvas (J34), the core's, with the shapes picked last.
+  private var quickMenuAsk: (String?) async -> [Session.QuickItem] {
+    let (session, recent) = (session, pickedShapes)
+    return { card in (try? await session?.quickMenu(card: card, recent: recent)) ?? [] }
+  }
+
+  /// A shape picked, kept first, the others after it (J34), as many as the quick menu ever offers.
+  private func keepPicked(_ list: [Session.Picked]) {
+    pickedShapesKept = (try? JSONEncoder().encode(Array(list.prefix(12)))) ?? Data()
+  }
+
+  /// What the quick menu's pick does (J34), as the web's ring: a shape added as "+" adds it, the
+  /// others of the menu kept after it; "Add existing object"; on a card Open, Edit (its inspector),
+  /// Icons, Connect to… and Delete.
+  private func quickPicked(_ item: Session.QuickItem, on card: String?, offered: [Session.QuickItem]) {
+    if let shape = item.shape, let library = shape.library {
+      let others = offered.compactMap { one in one.shape.flatMap { s in s.library.map { Session.Picked(library: $0, label: s.label) } } }
+      keepPicked(Session.picked(Session.Picked(library: library, label: shape.label), after: others))
+      addShape(shape, from: library)
+      return
+    }
+    switch item.key {
+    case "existing": pickExisting()
+    case "open": if let card { open(card) }
+    case "edit": if let card { selected = .card(card); inspectorAway = false }
+    case "icons": if let card { selected = .card(card); iconsFor = card }
+    case "connect": if let card { selected = .card(card); connecting = card; inspectorAway = true }
+    case "delete": if let card { selected = .card(card); delete() }
+    default: break
+    }
   }
 
   /// "Add existing object": the picker of what the view can take, as the core says it.
@@ -3649,6 +3713,9 @@ struct Canvas: UIViewRepresentable {
   var badges: [CanvasView.DecisionBadge] = []
   var badge: ((String) -> Void)? = nil
   var placingComment: ((CGPoint, String?) -> Void)? = nil
+  /// The quick menu (J34): the core's items, and a pick.
+  var quickMenu: ((String?) async -> [Session.QuickItem])? = nil
+  var quickPick: ((Session.QuickItem, String?, [Session.QuickItem]) -> Void)? = nil
   /// Grown each time a panel over the canvas goes (the search, a popover, a sheet): the canvas takes
   /// the keys again where nothing holds them.
   var keysBack = 0
@@ -3672,6 +3739,8 @@ struct Canvas: UIViewRepresentable {
     view.onFrameForm = frameForm
     view.onPin = pin
     view.onKey = key
+    view.quickMenu = quickMenu
+    view.onQuickPick = quickPick
     context.coordinator.fits = fits
     context.coordinator.reveal = reveal?.count ?? 0
     context.coordinator.keysBack = keysBack
@@ -3710,6 +3779,8 @@ struct Canvas: UIViewRepresentable {
     view.onFrameForm = frameForm
     view.onPin = pin
     view.onKey = key
+    view.quickMenu = quickMenu
+    view.onQuickPick = quickPick
     view.onOpen = open
     view.pins = pins
     view.badges = badges
@@ -7070,3 +7141,6 @@ struct ColumnsSection: View {
   /// save finds nothing held; after an undo or a delete nothing is.
   private func save() { fieldEdit?.flush() }
 }
+
+/// The box whose icons the quick menu's "Icons" picks (J34).
+struct QuickIcons: Identifiable { let id: String }

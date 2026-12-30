@@ -6,7 +6,7 @@ import UIKit
 /// named "card: …", so VoiceOver and the UI tests find it (spike C, #105). The selection is drawn
 /// on layers of its own over the tiles, so it shows at once; `show` moves from one view to
 /// another as `Motion` says.
-public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate, UIContextMenuInteractionDelegate {
   /// What a tap selected, or nil for none.
   public var onSelect: ((Scene.Hit?) -> Void)?
   /// The card a double tap opened. Its first tap has selected it already, without waiting.
@@ -21,6 +21,10 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// picture, asked off the main thread; none where there is no live picture, and the cards' frames
   /// alone answer.
   public var press: ((_ at: CGPoint, _ zoom: Double, _ finger: Bool) async -> Session.Hit?)?
+  /// The quick menu (J34): a long press or a secondary click on a card or the empty canvas; what it
+  /// offers is the core's (`Session.quickMenu`), asked as the menu opens; a pick told back.
+  public var quickMenu: ((_ card: String?) async -> [Session.QuickItem])?
+  public var onQuickPick: ((_ item: Session.QuickItem, _ card: String?, _ offered: [Session.QuickItem]) -> Void)?
   /// The cards in a frame, at any depth (J79): a press on its name selects them.
   public var cardsInFrame: ((String) -> [String])?
   /// A second press on a frame's name: its form.
@@ -175,6 +179,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       content.addGestureRecognizer(moving)
       movingRecognizer = moving
       scroll.panGestureRecognizer.require(toFail: moving)
+      content.addInteraction(UIContextMenuInteraction(delegate: self))
       dragging = nil
       clearDrag()
       content.actions = { [weak self] id in self?.actions(for: id) ?? [] }
@@ -1898,6 +1903,34 @@ extension CanvasView {
   func nudge(by: CGSize) {
     guard let editing, let lead = selectedCards.first else { return }
     editing.step(lead, selectedCards, by)
+  }
+
+  /// The quick menu at a point (J34): the card the core says the press is on, else the empty canvas;
+  /// its items asked of the core as the menu opens. None on the empty canvas while locked.
+  public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+    guard let quickMenu, dragging == nil else { return nil }
+    let at = inScene(location), zoom = Double(scroll.zoomScale), finger = self.finger
+    let guess = scene.card(at: at)
+    if editing == nil && guess == nil { return nil }
+    return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+      let asked = UIDeferredMenuElement.uncached { completion in
+        Task { @MainActor in
+          guard let self else { completion([]); return }
+          var card = guess
+          if let press = self.press, let answer = await press(at, zoom, finger) {
+            if case .card(let id)? = self.scene.taken(answer) { card = id } else { card = nil }
+          }
+          let items = await quickMenu(card)
+          completion(items.map { item in
+            var attributes: UIMenuElement.Attributes = []
+            if item.destructive == true { attributes.insert(.destructive) }
+            if item.disabled == true { attributes.insert(.disabled) }
+            return UIAction(title: item.says, attributes: attributes) { [weak self] _ in self?.onQuickPick?(item, card, items) }
+          })
+        }
+      }
+      return UIMenu(children: [asked])
+    }
   }
 
   /// The handles of the one card selected while editing: a square at each corner.

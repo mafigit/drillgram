@@ -1404,7 +1404,7 @@ frame drawn with Shift held still selects only the cards inside it.
 
 ## J34 Quick menu on the canvas
 
-Test: `apps/web/e2e/j34-quick-menu.spec.ts`
+Test: `apps/web/e2e/j34-quick-menu.spec.ts`; iPad and iPhone (a long press for the right click: steps 3, 5's shape picked in "Add shape" offered first, 6's "Delete"; the shape is put as "+" puts it, beside the card selected, not on the point pressed, until the core takes that point): `apps/apple/DrillgramUITests/QuickMenuJourney.swift`
 
 1. Open the app and right-click the empty canvas.
 2. Press Escape, then right-click the same point again.

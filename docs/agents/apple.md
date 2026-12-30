@@ -606,6 +606,15 @@ one simulator, shut down after use.
   for any field); left after an undo or a delete, nothing is held and the table's rows show again. A
   row's reads are safe once it is removed. Backspace in an empty row
   does not take it away yet. `DatabaseColumn`, not `TableColumn`: SwiftUI has one.
+- The quick menu (J34): a long press, or a secondary click, on a card or on the paper between the
+  cards opens what the core offers there (`session_editor`'s `quickMenu`, asked as the menu opens, a
+  deferred element; the card is the one the core's press says): on the paper the shapes this reader
+  picked last (the app keeps them, from "+" too, the latest first; on a pick from the menu that one
+  first and the menu's other shapes after it), the plain box where there are none, "Add existing
+  object"; on a card Open where it opens, Edit (its inspector), Icons (the inspector's sheet, as the
+  app's own), Connect to… and Delete. Locked, nothing on the paper, Open alone on a card. A shape is
+  added as "+" adds it (`addShape`: in sight, beside the card selected), not at the press's point.
+  The journeys forget the shapes picked at launch (`-DrillgramForgetKept`).
 - A line drawn by hand (J194): the one card selected while editing has a dot where the core puts
   its handle (`session_look`'s `connect`, its `from`: the middle of the right side), reaching 22
   points round it but never more than a quarter of the card, as a corner's handle. A drag from it

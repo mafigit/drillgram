@@ -129,14 +129,34 @@ class Log implements LogServer {
 }
 const change = (name: string): LogEntry => ({ id: name, type: 'change', at: '2026-01-01T09:00:00.000Z', event: { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name } })
 
+/**
+ * What is being sealed, unsealed or hashed right now. That takes the browser a moment on threads of its own,
+ * which no clock of a test moves on: while there is any, the test's clock stands, however busy the machine is.
+ */
+let sealing = 0
+function countSealing(): void {
+  sealing = 0
+  for (const name of ['importKey', 'encrypt', 'decrypt', 'digest'] as const) {
+    const does = crypto.subtle[name].bind(crypto.subtle) as (...all: unknown[]) => Promise<unknown>
+    vi.spyOn(crypto.subtle, name).mockImplementation(((...all: unknown[]) => {
+      sealing++
+      return does(...all).finally(() => sealing--)
+    }) as never)
+  }
+}
+/** All that is being sealed is, and what came of it. */
+async function unsealed(): Promise<void> {
+  do await new Promise((resolve) => setImmediate(resolve))
+  while (sealing > 0)
+}
+
 /** Time goes on while something is waited for: 50 ms a look, 15 s at most, and none of it passes really. */
 async function comes(look: () => void): Promise<void> {
   for (let looks = 0; looks < 300; looks++) {
     try {
       return look()
     } catch {
-      // What is sealed takes the browser a moment, which no clock of a test moves on.
-      await new Promise((resolve) => setImmediate(resolve))
+      await unsealed()
       await vi.advanceTimersByTimeAsync(50)
     }
   }
@@ -154,6 +174,7 @@ let warned: string[]
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
   warned = []
+  countSealing()
   vi.spyOn(console, 'warn').mockImplementation((...said) => void warned.push(said.join(' ')))
   site.room = { name: '', seats: [], relayed: 0 }
   Object.assign(ways, { silent: false, made: [] })
@@ -297,8 +318,7 @@ describe('a guest and the way to the one who shares', () => {
     expect(held.length).toBeGreaterThan(0)
     held.forEach((arrive) => arrive())
     site.room.seats[1]!.signal.onClose?.()
-    // Unsealing takes the browser a moment, which no clock moves on.
-    for (let turns = 0; turns < 20; turns++) await new Promise((resolve) => setImmediate(resolve))
+    await unsealed()
     expect(ben.ended).toEqual([])
   })
 
@@ -313,7 +333,7 @@ describe('a guest and the way to the one who shares', () => {
   })
 })
 
-/** What is sealed takes the browser a moment: time goes on until the answer is there. */
+/** Time goes on until the answer is there. */
 async function through<T>(answer: Promise<T>): Promise<T> {
   let got: { value: T } | undefined
   void answer.then((value) => (got = { value }))

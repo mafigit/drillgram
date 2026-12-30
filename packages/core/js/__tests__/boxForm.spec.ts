@@ -61,6 +61,26 @@ describe('what a form of a box saves (J56, #119)', () => {
     }
   })
 
+  it('leaves a class and a part drawn as a sticky note their name, as the web does; a plain note is named by its text', () => {
+    const { reference, handle, client } = begun()
+    try {
+      const said = [{ uml: { metaclass: 'Class' } }, { sysml: { metaclass: 'PartUsage' } }, {}] satisfies ObjectDetails[]
+      const names = said.map((of, i) => {
+        const add = reference.editor.addBox('box', `Order ${i}`, { ...of, shape: 'stickyNote', description: `Order ${i}` }, { x: 400 * i, y: 100 })
+        reference.store.dispatch(add)
+        expect(core.sessions.event(handle, add, AT)).toEqual({ changed: true })
+        const id = reference.state().workspace.model.objects.at(-1)!.id
+        const details: ObjectDetails = { ...of, shape: 'stickyNote', description: 'What it does' }
+        const ours = core.sessions.boxSaved(handle, { box: id, name: `Order ${i}`, details }, client.measure)
+        expect(JSON.stringify(ours)).toBe(JSON.stringify({ event: reference.editor.editBox(id, `Order ${i}`, details) }))
+        return 'event' in ours && (ours.event as { name: string }).name
+      })
+      expect(names).toEqual(['Order 0', 'Order 1', 'What it does'])
+    } finally {
+      core.sessions.free(handle)
+    }
+  })
+
   it('refuses a form of a box that is not there, and one of nothing', () => {
     const { handle, client } = begun()
     try {

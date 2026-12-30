@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import {
   BOX_SHAPES,
+  CARD,
   ELEMENT_KINDS,
   ROOT_VIEW_ID,
   SYSML_CONNECTION_METACLASSES,
@@ -11,12 +12,17 @@ import {
   UML_CONNECTION_METACLASSES,
   applyEvent,
   canHaveShape,
+  constraintName,
   emptyWorkspace,
   isSysmlBehaviourLine,
   tidySysmlConnection,
   tidyUmlConnection,
 } from '@drillgram/model'
 import type { ModelObject, ObjectDetails, SysmlElement, UmlElement, Workspace } from '@drillgram/model'
+import { sessionEditor } from '../../session/editor'
+import { memoryStore } from '../../session/memoryStore'
+import { openSession } from '../../session/session'
+import type { Platform } from '../../session/session'
 import AddObjectForm from '../AddObjectForm.vue'
 import { sysmlBoxes, umlBoxes } from '../canvas/__tests__/everyPart'
 import { boxDetailsOf, boxFormOf, boxSaid } from '../canvas/boxForm'
@@ -26,9 +32,12 @@ import { endsFormOf, relationshipKindOf, umlOfKind } from '../canvas/umlForm'
 // A form opened and saved with nothing typed changes nothing, whatever the box is and whoever gave it
 // what it says: an import or an agent says things a form shows no field for, and those stay.
 
-/** A workspace of one box with these details. */
+const platform: Platform = { cardRoom: () => CARD, labelSize: (text) => ({ width: text.length * 7 + 12, height: 22 }), engine: () => undefined }
+
+/** A workspace of one box with these details; a constraint is named by its text. */
 function boxOf(kind: ModelObject['kind'], details: ObjectDetails): Workspace {
-  return applyEvent(emptyWorkspace(), { type: 'objectAdded', view: ROOT_VIEW_ID, kind, name: 'Box', details })
+  const name = details.uml?.metaclass === 'Constraint' ? constraintName(details.uml.specification!) : 'Box'
+  return applyEvent(emptyWorkspace(), { type: 'objectAdded', view: ROOT_VIEW_ID, kind, name, details })
 }
 
 /** The box after its form was opened, `typed` into and saved, as the editor does it (DiagramEditor.vue). */
@@ -42,7 +51,7 @@ async function saved(ws: Workspace, typed: (details: ReturnType<typeof boxDetail
   await form.trigger('submit')
   expect(form.emitted('add')).toHaveLength(1)
   form.unmount()
-  return applyEvent(ws, { type: 'objectEdited', object: before.id, name: before.name, details: boxSaid(details, before) }).model.objects[0]!
+  return applyEvent(ws, sessionEditor(openSession(memoryStore(ws)), platform).editBox(before.id, before.name, boxSaid(details, before))).model.objects[0]!
 }
 
 describe('the form of a box, opened and saved with nothing typed', () => {
@@ -97,7 +106,8 @@ describe('the form of a box, opened and saved with nothing typed', () => {
     const lost: string[] = []
     for (const of of [{ uml: umlBoxes[0]! }, { sysml: sysmlBoxes[0]! }, {}])
       for (const shape of BOX_SHAPES) {
-        const ws = boxOf('box', { ...of, shape, ...(shape === 'table' && { columns: [{ name: 'id', type: 'uuid', key: 'primary' }, { name: 'at' }] }) })
+        // A plain note is named by its text.
+        const ws = boxOf('box', { ...of, shape, ...(!('uml' in of || 'sysml' in of) && { description: 'Box' }), ...(shape === 'table' && { columns: [{ name: 'id', type: 'uuid', key: 'primary' }, { name: 'at' }] }) })
         const after = await saved(ws)
         if (JSON.stringify(after) !== JSON.stringify(ws.model.objects[0])) lost.push(`${Object.keys(of)[0] ?? 'plain'} ${shape}: now ${after.shape}`)
       }
@@ -141,5 +151,35 @@ describe('the form of a line, opened and saved with nothing typed', () => {
     expect(Object.keys(sysml).sort()).toEqual(['metaclass', ...SYSML_CONNECTION_PARTS[metaclass]].sort())
     const { trigger, guard, effect } = sysml
     expect(isSysmlBehaviourLine(metaclass) ? tidySysmlConnection({ metaclass, trigger, guard, effect }) : sysmlOfLineForm(sysmlLineFormOf(sysml), sysml)).toEqual(sysml)
+  })
+})
+
+// A class or a part drawn as a sticky note is one all the same: only a box that is nothing in UML or in
+// SysML is a note, its text alone (J69).
+describe('the form of a box drawn as a sticky note', () => {
+  const formOf = (details: ObjectDetails) => {
+    const object = boxOf('box', details).model.objects[0]!
+    const form = mount(AddObjectForm, { props: { kind: 'box', edit: true, name: object.name, details: reactive(boxDetailsOf(object)), umlInUse: true, sysmlInUse: true } })
+    const labelled = form.findAll('input, select, textarea').map((field) => field.attributes('aria-label') ?? (field.element as HTMLInputElement).labels?.[0]?.textContent?.trim())
+    const said = { title: form.attributes('aria-label'), fields: labelled, parts: form.findAll('[role=group]').map((part) => part.attributes('aria-label')) }
+    form.unmount()
+    return said
+  }
+
+  it.each([...umlBoxes.map((uml): [string, ObjectDetails] => [`UML ${uml.metaclass}`, { uml }]), ...sysmlBoxes.map((sysml): [string, ObjectDetails] => [`SysML ${sysml.metaclass}`, { sysml }])])('is the form of a %s, as with another outline', (_, details) => {
+    const note = formOf({ ...details, shape: 'stickyNote' })
+    expect(note).toEqual(formOf({ ...details, shape: 'hexagon' }))
+    expect(note.title).not.toContain('sticky note')
+    expect(note.fields.length).toBeGreaterThan(1)
+  })
+
+  it.each([...umlBoxes.filter(({ metaclass }) => metaclass !== 'Constraint').map((uml): [string, ObjectDetails] => [`UML ${uml.metaclass}`, { uml }]), ...sysmlBoxes.map((sysml): [string, ObjectDetails] => [`SysML ${sysml.metaclass}`, { sysml }])])('leaves a %s its name when it is saved', async (_, details) => {
+    const ws = boxOf('box', { ...details, shape: 'stickyNote', description: 'What it does' })
+    expect(await saved(ws)).toEqual(ws.model.objects[0])
+  })
+
+  it('is a note\'s own where the box is nothing in UML or SysML: its text alone, which names it', async () => {
+    expect(formOf({ shape: 'stickyNote', description: 'Ask Ann' })).toEqual({ title: 'Edit sticky note', fields: ['Note'], parts: [] })
+    expect(await saved(boxOf('box', { shape: 'stickyNote', description: 'Ask Ann' }))).toMatchObject({ name: 'Ask Ann', shape: 'stickyNote', description: 'Ask Ann' })
   })
 })

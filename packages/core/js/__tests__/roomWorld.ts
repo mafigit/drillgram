@@ -826,6 +826,13 @@ export class Net {
     })()
   }
 
+  /** The room passes this on to the guests as the host's word, sealed with the key of the link, ahead of all that is on its way to them. */
+  async passedOn(text: string): Promise<void> {
+    this.acting = undefined
+    const data = await sealed(this.linkKey, text)
+    for (const socket of this.sockets) if (socket.role === 'guest' && socket.there) socket.down.unshift({ text: JSON.stringify({ type: 'relay', data }) })
+  }
+
   private async goOn(milliseconds: number): Promise<void> {
     if (milliseconds < 0) vi.setSystemTime(Date.now() + milliseconds)
     else await vi.advanceTimersByTimeAsync(milliseconds)

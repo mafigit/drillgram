@@ -412,17 +412,35 @@ describe('working together in the core, by hand', () => {
     live.free()
   })
 
-  it('does not come in where the host refuses its hello', () => {
-    const guest = byHand({ as: 'guest', now: 0, room: 'r', name: 'Ben', key: true })
-    const { socket } = guest.outputs[0] as { socket: number }
-    guest.give({ do: 'dialled', socket })
-    const { way } = guest.give({ do: 'heard', socket, text: '{"type":"joining","ice":[]}' }).find((output) => output.do === 'connect') as { way: number }
-    guest.give({ do: 'connected', way })
-    expect(guest.give({ do: 'arrived', way, text: '.{"t":"answer","id":-1,"status":403}' })).toEqual([{ do: 'disconnect', way }, { do: 'hangUp', socket }, { do: 'failed', why: 'noWay' }])
-    guest.free()
+  it('goes on through the room where its hello is refused on the direct way, and does not come in where it is refused there too, as the reference', async () => {
+    const lines: Record<string, string[]> = {}
+    for (const [name, side] of Object.entries({ reference: REFERENCE, core: CORE })) {
+      const all: string[] = (lines[name] = [])
+      for (const refusedAgain of [false, true]) {
+        const net = new Net(side, iceOf(1))
+        const step = async (act: Act) => all.push(...(await net.step(act)))
+        await net.share(true)
+        for (let n = 0; n < 2; n++) await step({ do: 'settle', r: [] })
+        // Joined by a direct way over which the welcome does not come (seed 2434 of the schedules).
+        await step({ do: 'mute', r: [0, 0, 0, 0.9] })
+        const mine = net.ends.find((end) => end.deps.offers && end.open)!
+        mine.inbox.push({ text: '.{"t":"answer","id":-1,"status":403}' })
+        if (refusedAgain) {
+          await step({ do: 'deliver', r: [0, 0, 0] })
+          await net.passedOn('.{"t":"answer","id":-1,"status":403}')
+        }
+        for (let n = 0; n < 3; n++) await step({ do: 'settle', r: [] })
+        Net.close()
+      }
+    }
+    expect(lines.core).toEqual(lines.reference)
+    expect(lines.core!.filter((line) => /is told joined/.test(line))).toEqual(['p2 is told joined "Bookshop \\"A\\""', 'p2 is told joined not "noWay"'])
+  })
 
-    // Nor through the room without a key; a way that was not to be had is not closed again.
+  it('does not come in without a key where no direct way is to be had', () => {
+    // A way that was not to be had is not closed again.
     const keyless = byHand({ as: 'guest', now: 0, room: 'r', name: 'Ben', key: false })
+    const { socket } = keyless.outputs[0] as { socket: number }
     keyless.give({ do: 'dialled', socket })
     const sought = keyless.give({ do: 'heard', socket, text: '{"type":"joining","ice":[]}' }).find((output) => output.do === 'connect') as { way: number }
     expect(keyless.give({ do: 'noWay', way: sought.way })).toEqual([{ do: 'hangUp', socket }, { do: 'failed', why: 'noWay' }])

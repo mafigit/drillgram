@@ -1302,6 +1302,8 @@ export interface FormField {
   /** The most characters it takes. */
   max?: number
   choices?: { value: string; label: string; group?: string }[]
+  /** What is offered while a text is typed; any other is taken too. */
+  suggests?: string[]
   /** The part of the form it waits in, folded until it is opened. */
   under?: string
   /** Another value makes another form: ask again, with what `changed`. `save`: it is saved at once so (`lineSaved`). */

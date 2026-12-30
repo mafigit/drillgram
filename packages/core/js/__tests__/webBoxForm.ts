@@ -1,7 +1,7 @@
 // The form of a box as the web's AddObjectForm.vue holds it, without a page: what the box says
 // (`boxDetailsOf`, `boxFormOf`), what it asks (`boxFormMenu`), what a pick changes in the other fields and
 // what it saves (`boxSaid`). `flat` is the same by the ids of its fields, as the core's `form` has it.
-import { effectiveNotation, kindDetails, linkedFrom } from '@drillgram/model'
+import { effectiveNotation, kindDetails, linkedFrom, namedInteractions } from '@drillgram/model'
 import type { ElementKind, ModelObject, ObjectDetails, Workspace } from '@drillgram/model'
 import { isSysmlNotation } from '../../../../apps/web/src/lib/sysmlInUse'
 import { isUmlNotation } from '../../../../apps/web/src/lib/umlInUse'
@@ -10,21 +10,21 @@ import type { BoxFormDetails } from '../../../../apps/web/src/components/canvas/
 import { codeOf, codeTechnology } from '../../../../apps/web/src/components/canvas/codeLanguages'
 import { UML_METACLASS_GROUPS } from '../../../../apps/web/src/components/canvas/kinds'
 import type { Shape } from '../../../../apps/web/src/components/canvas/kinds'
-import { boxFormMenu, codePicked, inheritedOf, nameProblem, rowsToType, sysmlMade, umlMade } from '../../../../apps/web/src/session/boxFormMenu'
+import { boxFormMenu, classesOffered, codePicked, inheritedOf, nameProblem, rowsToType, slotsToFill, sysmlMade, umlMade } from '../../../../apps/web/src/session/boxFormMenu'
 import type { BoxFormAsked } from '../../../../apps/web/src/session/boxFormMenu'
 
 /** What the form calls a kind of UML. */
 export const nameOfKind = (metaclass: string): string => UML_METACLASS_GROUPS.flatMap((group) => group.metaclasses).find((one) => one.metaclass === metaclass)?.label ?? metaclass
 
-const UML_PARTS = ['isAbstract', 'stereotypes', 'literals', 'attributes', 'operations', 'provided', 'required'] as const
+const UML_PARTS = ['isAbstract', 'kind', 'stereotypes', 'applied', 'literals', 'classifier', 'slots', 'attributes', 'operations', 'type', 'multiplicity', 'interaction', 'provided', 'required'] as const
 /** In the order the form asks for them. */
 const SYSML_PARTS = [
   'isAbstract', 'isParallel', 'type', 'multiplicity', 'direction', 'isParameter', 'attributes', 'ports', 'subject', 'require', 'assume', 'stakeholders', 'concerns', 'frames',
   'expression', 'parameters', 'entry', 'do', 'exit', 'payload', 'via', 'receiver', 'performs', 'objective', 'shortName', 'doc',
 ] as const
 
-/** The kinds of UML whose form the core knows: a class diagram's (J89). */
-export const isKnown = (uml: string | undefined): boolean => uml === undefined || ['Class', 'Interface', 'Enumeration', 'DataType'].includes(uml)
+/** The kinds of UML whose form the core knows: all but an OCL constraint (J113). */
+export const isKnown = (uml: string | undefined): boolean => uml !== 'Constraint'
 
 export class WebBoxForm {
   readonly kind: ElementKind
@@ -34,9 +34,9 @@ export class WebBoxForm {
   /** What was asked once stays in the form when the box is made something else, a table's rows, and is there again. */
   private readonly held = new Set<string>()
   private readonly before: ModelObject | undefined
-  private readonly shown: Pick<BoxFormAsked, 'umlShown' | 'sysmlShown' | 'sysmlWas' | 'linked' | 'inherited'>
+  private readonly shown: Pick<BoxFormAsked, 'umlShown' | 'sysmlShown' | 'sysmlWas' | 'classes' | 'interactions' | 'linked' | 'inherited'>
 
-  constructor(ws: Workspace, view: string, of: ModelObject | Pick<Shape, 'kind' | 'technology' | 'shape' | 'uml' | 'sysml' | 'pin'>) {
+  constructor(ws: Workspace, view: string, of: ModelObject | Pick<Shape, 'kind' | 'technology' | 'shape' | 'uml' | 'pseudostate' | 'sysml' | 'pin'>) {
     this.before = 'id' in of ? of : undefined
     this.kind = of.kind
     this.name = this.before?.name ?? ''
@@ -48,10 +48,13 @@ export class WebBoxForm {
       umlShown: isUmlNotation(drawnIn) || uml.metaclass !== '',
       sysmlShown: isSysmlNotation(drawnIn) || sysml.metaclass !== '',
       sysmlWas: sysml.metaclass,
+      classes: classesOffered(ws),
+      interactions: namedInteractions(ws),
       linked: linkedFrom(this.before),
       inherited: this.before && inheritedOf(ws, this.before.id),
     }
     this.settle(this.before === undefined, this.before === undefined)
+    this.fillSlots()
   }
 
   /** What it is in UML or in SysML was picked just now, or it starts as that (the watches of AddObjectForm.vue). */
@@ -61,6 +64,11 @@ export class WebBoxForm {
     if (kindDetails(this.kind).language) this.details.technology = codeTechnology(this.code.language, this.code.construct)
     this.details.columns = rowsToType(this.kind, this.details)
     for (const field of this.asks().fields) this.held.add(field.id)
+  }
+
+  /** An object's class was picked just now, or it was made an object, or its form opened (J110). */
+  private fillSlots() {
+    this.details.uml.slots = slotsToFill(this.details.uml, this.shown.classes)
   }
 
   private asked(): BoxFormAsked {
@@ -105,6 +113,7 @@ export class WebBoxForm {
     else if (id.startsWith('sysml.')) this.details.sysml = { ...this.details.sysml, [id.slice('sysml.'.length)]: value }
     else Object.assign(this.details, { [id]: value })
     this.settle(id === 'uml.metaclass', id === 'sysml.metaclass')
+    if (id === 'uml.metaclass' || id === 'uml.classifier') this.fillSlots()
   }
 
   missing(): string | undefined {

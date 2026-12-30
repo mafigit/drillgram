@@ -3,10 +3,14 @@ import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { svgDataUrl } from '../composables/useIconPictures'
 import { displayListOf } from '../scene/drawing'
+import { areaOf, partOf, wholeOf } from '../scene/part'
+import type { Area, Asked } from '../scene/part'
 import { facesUsed } from './fonts'
 import { exportedAs } from './fileName'
 import type { ExportFormat } from './fileName'
 import { PAGE_FACES, measurer } from './measurer'
+import { pictureSize } from './pictureSize'
+import type { PictureSize } from './pictureSize'
 import { svgOf as listSvg } from './svg'
 import type { EmbeddedFace } from './svg'
 import type { Theme } from './palette'
@@ -21,6 +25,7 @@ export const isTextFormat = (format: ExportFormat): format is TextFormat => form
 export { EXTENSION, fileName } from './fileName'
 export type { ExportFormat } from './fileName'
 export { measurer }
+export { pictureSize, pngScale } from './pictureSize'
 
 export function toBase64(bytes: ArrayBuffer): string {
   const view = new Uint8Array(bytes)
@@ -72,32 +77,38 @@ async function embeddedFaces(list: ReturnType<typeof displayListOf>): Promise<Em
   return faces.filter((face) => face !== undefined)
 }
 
-/** The open diagram as an SVG document that stands on its own, with the faces of the fonts its texts use; `theme`: the light one without. */
-export async function svgOf(scene: Scene, theme?: Theme): Promise<string> {
+/** A drawing as an SVG document that stands on its own, the area of the diagram it shows and what all of that takes. */
+export interface Drawn {
+  svg: string
+  area: Area
+  whole: Area
+}
+
+/** The open diagram, or the part of it that is asked for, with the faces of the fonts its texts use; `theme`: the light one without. */
+export async function drawn(scene: Scene, { asked, theme }: { asked?: Asked; theme?: Theme } = {}): Promise<Drawn> {
   // Every character the scene holds (its keys too, which are Latin): the faces it needs load first.
-  const [measure, icons] = await Promise.all([measurer(JSON.stringify(scene)), iconPictures(scene)])
-  const list = displayListOf(scene, { measure, icons: new Set(icons.keys()) })
-  return listSvg(list, { fonts: await embeddedFaces(list), icons, theme })
+  const measuring = measurer(JSON.stringify(scene))
+  // Of a part only its own icons are fetched.
+  const part = asked && partOf(scene, await measuring, asked)
+  const shown = part?.scene ?? scene
+  const [measure, icons] = await Promise.all([measuring, iconPictures(shown)])
+  const list = displayListOf(shown, { measure, icons: new Set(icons.keys()), ...(part && { area: part.area }) })
+  const svg = listSvg(list, { fonts: await embeddedFaces(list), icons, theme })
+  return { svg, area: part?.area ?? areaOf(scene, measure, list), whole: part?.whole ?? wholeOf(scene, measure) }
 }
 
-/** The largest picture every browser can draw: Safari stops at 16.7 million pixels. */
-const MOST_PIXELS = 16_000_000
-const MOST_SIDE = 16_000
+/** The open diagram as an SVG document that stands on its own. */
+export const svgOf = async (scene: Scene, theme?: Theme): Promise<string> => (await drawn(scene, { theme })).svg
 
-/** How much larger than the diagram the PNG is: twice, for screens with dense pixels, if it fits. */
-export function pngScale(width: number, height: number): number {
-  return Math.min(2, Math.sqrt(MOST_PIXELS / (width * height)), MOST_SIDE / width, MOST_SIDE / height)
-}
-
-/** An SVG document painted into a PNG, at `pngScale` times its size. */
-export async function pngOfSvg(svg: string): Promise<Blob> {
+/** An SVG document painted into a PNG: as large as asked for, or at `pngScale` times its size. */
+export async function pngOfSvg(svg: string, size?: Pick<PictureSize, 'width' | 'height'>): Promise<Blob> {
   const image = new Image()
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   await image.decode()
-  const scale = pngScale(image.naturalWidth, image.naturalHeight)
+  const { width, height } = size ?? pictureSize(image.naturalWidth, image.naturalHeight, 'full')
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(image.naturalWidth * scale)
-  canvas.height = Math.round(image.naturalHeight * scale)
+  canvas.width = width
+  canvas.height = height
   const context = canvas.getContext('2d')
   if (!context) throw new Error('No canvas to paint the PNG on')
   context.drawImage(image, 0, 0, canvas.width, canvas.height)

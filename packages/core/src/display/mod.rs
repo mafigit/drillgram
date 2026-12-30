@@ -31,6 +31,7 @@ pub(crate) mod live_signs;
 pub mod markdown;
 pub(crate) mod names;
 pub mod notation;
+pub(crate) mod part;
 pub mod parts;
 pub mod picture;
 pub mod signs;
@@ -602,6 +603,16 @@ pub(crate) struct Bounds {
 }
 
 impl Bounds {
+    /// Bounds that hold nothing yet.
+    pub(crate) fn nothing() -> Bounds {
+        Bounds {
+            left: f64::INFINITY,
+            top: f64::INFINITY,
+            right: f64::NEG_INFINITY,
+            bottom: f64::NEG_INFINITY,
+        }
+    }
+
     pub(crate) fn grow(&mut self, x: f64, y: f64, width: f64, height: f64) {
         self.left = js_min(self.left, x);
         self.top = js_min(self.top, y);
@@ -614,6 +625,8 @@ impl Bounds {
 const MARGIN: f64 = 32.0;
 const TITLE_HEIGHT: f64 = 20.0;
 const GAP: f64 = 24.0;
+/// Where the diagram begins under its title.
+const DIAGRAM_TOP: f64 = MARGIN + TITLE_HEIGHT + GAP;
 
 /// The note of what is left off this view (J94).
 const NOTE_PAD_X: f64 = 12.0;
@@ -669,15 +682,9 @@ fn credits_of(scene: &Scene, drawing: &Drawing) -> Vec<String> {
         .collect()
 }
 
-/// `displayListOf`: how a scene is drawn, the picture of a view as the export draws it. Its width
-/// and height are whole pixels. "Not ported" where a text is cut inside a surrogate pair.
-pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> DisplayList {
-    let mut bounds = Bounds {
-        left: f64::INFINITY,
-        top: f64::INFINITY,
-        right: f64::NEG_INFINITY,
-        bottom: f64::NEG_INFINITY,
-    };
+/// `boundsOf`: how far all of a diagram reaches, in the coordinates its cards stand in.
+pub(crate) fn bounds_of(scene: &Scene, drawing: &Drawing) -> Bounds {
+    let mut bounds = Bounds::nothing();
     for c in &scene.cards {
         cards::grow_by_card(&mut bounds, c, drawing);
     }
@@ -719,39 +726,20 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> DisplayList {
             bounds.grow(c.x, c.y + c.height + 12.0, 0.0, 0.0);
         }
     }
+    bounds
+}
 
-    let key = key::key_size(scene, drawing);
-    let diagram_width = bounds.right - bounds.left;
-    let diagram_height = bounds.bottom - bounds.top;
-    let title_width = drawing.width(&scene.title, Role::Title);
-    // The note of what is left off this view (J94) stands under the diagram, over the key.
-    let note = scene
-        .left_off
-        .as_ref()
-        .filter(|names| !names.is_empty())
-        .map(|names| format!("Left off this view: {}", names.join(", ")));
-    let note_width = note.as_ref().map_or(0.0, |note| {
-        (drawing.width(note, Role::Small) + 2.0 * NOTE_PAD_X).ceil()
-    });
-    let key_width = key.as_ref().map_or(0.0, |key| key.width);
-    let widest = [diagram_width, title_width, key_width, note_width]
-        .into_iter()
-        .fold(f64::NEG_INFINITY, js_max);
-    let width = (widest + 2.0 * MARGIN).ceil();
-    let diagram_top = MARGIN + TITLE_HEIGHT + GAP;
-    let note_top = diagram_top + diagram_height + GAP;
-    let key_top = if note.is_none() {
-        note_top
-    } else {
-        note_top + NOTE_HEIGHT + GAP / 2.0
-    };
-    let height = (match (&key, &note) {
-        (Some(key), _) => key_top + key.height + MARGIN,
-        (None, Some(_)) => key_top - GAP / 2.0 + MARGIN,
-        (None, None) => diagram_top + diagram_height + MARGIN,
-    })
-    .ceil();
+/// `cornerOf`: where the corner of a whole picture lies in the coordinates the cards stand in: its title and its
+/// margin are before the diagram.
+pub(crate) fn corner_of(bounds: &Bounds) -> Point {
+    Point {
+        x: bounds.left - MARGIN,
+        y: bounds.top - DIAGRAM_TOP,
+    }
+}
 
+/// `diagramItems`: what a diagram is drawn of, without its title, its key and its note, where the scene has it.
+fn diagram_items(scene: &Scene, drawing: &Drawing) -> Vec<Item> {
     // A UML sequence diagram (J107): its fragments under its lifelines, its activations over them.
     let (under, over) = match &scene.interaction {
         Some(interaction) => parts::interaction_items(interaction, drawing),
@@ -792,6 +780,61 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> DisplayList {
     for c in &scene.cards {
         diagram.extend(cards::card_items(c, drawing));
     }
+    diagram
+}
+
+/// An `area` of a diagram alone (`displayListOf` with one), in the coordinates its cards stand in.
+pub(crate) fn display_area_of(scene: &Scene, drawing: &Drawing, area: &part::Area) -> DisplayList {
+    let (width, height) = (area.width, area.height);
+    let mut items = vec![
+        Item::rect(0.0, 0.0, width, height).fill(token("canvas")),
+        Item::group(diagram_items(scene, drawing)).at(0.0 - area.x, 0.0 - area.y),
+    ];
+    as_exported(&mut items);
+    DisplayList {
+        width,
+        height,
+        title: scene.title.clone(),
+        credits: credits_of(scene, drawing),
+        arrowheads: lines::arrowheads_of(scene),
+        items,
+    }
+}
+
+/// `displayListOf`: how a scene is drawn, the picture of a view as the export draws it. Its width
+/// and height are whole pixels. "Not ported" where a text is cut inside a surrogate pair.
+pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> DisplayList {
+    let bounds = bounds_of(scene, drawing);
+    let key = key::key_size(scene, drawing);
+    let diagram_width = bounds.right - bounds.left;
+    let diagram_height = bounds.bottom - bounds.top;
+    let title_width = drawing.width(&scene.title, Role::Title);
+    // The note of what is left off this view (J94) stands under the diagram, over the key.
+    let note = scene
+        .left_off
+        .as_ref()
+        .filter(|names| !names.is_empty())
+        .map(|names| format!("Left off this view: {}", names.join(", ")));
+    let note_width = note.as_ref().map_or(0.0, |note| {
+        (drawing.width(note, Role::Small) + 2.0 * NOTE_PAD_X).ceil()
+    });
+    let key_width = key.as_ref().map_or(0.0, |key| key.width);
+    let widest = [diagram_width, title_width, key_width, note_width]
+        .into_iter()
+        .fold(f64::NEG_INFINITY, js_max);
+    let width = (widest + 2.0 * MARGIN).ceil();
+    let note_top = DIAGRAM_TOP + diagram_height + GAP;
+    let key_top = if note.is_none() {
+        note_top
+    } else {
+        note_top + NOTE_HEIGHT + GAP / 2.0
+    };
+    let height = (match (&key, &note) {
+        (Some(key), _) => key_top + key.height + MARGIN,
+        (None, Some(_)) => key_top - GAP / 2.0 + MARGIN,
+        (None, None) => DIAGRAM_TOP + diagram_height + MARGIN,
+    })
+    .ceil();
 
     let mut items = vec![
         Item::rect(0.0, 0.0, width, height).fill(token("canvas")),
@@ -804,7 +847,8 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> DisplayList {
             token("foreground"),
         )
         .anchor("start"),
-        Item::group(diagram).at(MARGIN - bounds.left, diagram_top - bounds.top),
+        Item::group(diagram_items(scene, drawing))
+            .at(MARGIN - bounds.left, DIAGRAM_TOP - bounds.top),
     ];
     if let Some(note) = note {
         items.push(

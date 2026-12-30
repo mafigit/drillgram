@@ -39,14 +39,12 @@ func (s *server) runOnLog(c fiber.Ctx, user store.User, token store.AccessToken,
 	if err != nil {
 		return nil, err
 	}
-	if tool == "export_diagram" {
-		full, rest, err := takeSize(tool, args)
+	if tool == "export_diagram" && formatOf(args) == "png" {
+		asked, err := wantedOf(tool, args)
 		if err != nil {
 			return nil, err
 		}
-		if args = rest; formatOf(args) == "png" {
-			return s.pictureOf(c, user, token, where, full)
-		}
+		return s.pictureOf(c, user, token, where, asked)
 	}
 	began := time.Now()
 	for range runs {

@@ -28,6 +28,7 @@ import type { NameLook } from './cardName'
 import { CARD_TEXT, CODE_TEXT, NOTE_TEXT, PART_TEXT, cardText, shownText } from './cardText'
 import type { TextLook } from './cardText'
 import { badgeRoom, chipRoom, farEdge, farSigns, readText, underEdge } from './farCard'
+import type { Area } from './part'
 import { SANS, cut, truncate, wrap, wrapped } from './text'
 import { fits, flow } from './textFlow'
 import type { Cut } from './text'
@@ -46,6 +47,8 @@ export type { DrawingOptions } from './items'
 const MARGIN = 32
 const TITLE_HEIGHT = 20
 const GAP = 24
+/** Where the diagram begins under its title. */
+const DIAGRAM_TOP = MARGIN + TITLE_HEIGHT + GAP
 
 /** The first rectangle with corners of `from` in drawing order, with corners of `to` (an outline in another's corners); a live picture's line, which is apart, with it, in `ink` where it has its own. */
 function cornered(items: readonly DisplayItem[], from: number, to: number, ink?: Paint): DisplayItem[] {
@@ -62,7 +65,8 @@ function cornered(items: readonly DisplayItem[], from: number, to: number, ink?:
   return walk(items)
 }
 
-interface Bounds {
+/** How far something reaches. */
+export interface Bounds {
   left: number
   top: number
   right: number
@@ -1665,36 +1669,43 @@ function asExported(item: DisplayItem): DisplayItem {
   return said.type === 'group' ? { ...said, items: said.items.map(asExported) } : said
 }
 
-/** How a scene is drawn: the picture of a view as the export draws it. Its width and height are whole pixels. */
-export function displayListOf(scene: Scene, given: DrawingOptions): DisplayList {
-  const options: Drawing = { icons: new Set(), measure: given.measure, ...(given.icons && { icons: given.icons }) }
-  const { measure } = options
-  const bounds: Bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
-  for (const c of scene.cards) {
-    grow(bounds, c.x, c.y, c.width, c.height)
-    if (c.kind === 'person') grow(bounds, c.x, c.y - CARD.figure / 2 - 2)
-    // A port's name and the lollipops and sockets of a card (J109) reach out of it.
-    if (isPort(c)) {
-      const name = measure(portName(c), FONT.end)
-      grow(bounds, c.x - name - 3, c.y - 16, c.width + 2 * (name + 3), c.height + 32)
-    }
-    for (const sign of c.uml?.provided?.length || c.uml?.required?.length ? interfaceSigns(c, c.uml, isPort(c) ? (c.portSide ?? 'right') : undefined) : []) {
-      const said = measure(sign.name, FONT.end)
-      const left = sign.label.anchor === 'start' ? sign.label.x : sign.label.anchor === 'end' ? sign.label.x - said : sign.label.x - said / 2
-      grow(bounds, c.x + left, c.y + sign.label.y - 10, said, 20)
-    }
+/** How far a card reaches: its box, a person's figure over it, a port's name, its interfaces' names. */
+export function growByCard(bounds: Bounds, c: SceneCard, measure: Measure): void {
+  grow(bounds, c.x, c.y, c.width, c.height)
+  if (c.kind === 'person') grow(bounds, c.x, c.y - CARD.figure / 2 - 2)
+  // A port's name and the lollipops and sockets of a card (J109) reach out of it.
+  if (isPort(c)) {
+    const name = measure(portName(c), FONT.end)
+    grow(bounds, c.x - name - 3, c.y - 16, c.width + 2 * (name + 3), c.height + 32)
   }
-  for (const c of scene.connectors) {
-    for (const point of c.points) grow(bounds, point.x, point.y)
-    // The multiplicities and roles beside the ends of a UML relationship.
-    for (const said of c.uml ? umlEnds(c.uml, c.points).flatMap((end) => end.texts) : []) {
-      const width = measure(said.text, FONT.end)
-      const left = said.anchor === 'start' ? said.x : said.anchor === 'end' ? said.x - width : said.x - width / 2
-      grow(bounds, left, said.y - 8, width, 16)
-    }
-    const box = labelBox(c, measure)
-    if (box) grow(bounds, box.x, box.y, box.width, box.height)
+  for (const sign of c.uml?.provided?.length || c.uml?.required?.length ? interfaceSigns(c, c.uml, isPort(c) ? (c.portSide ?? 'right') : undefined) : []) {
+    const said = measure(sign.name, FONT.end)
+    const left = sign.label.anchor === 'start' ? sign.label.x : sign.label.anchor === 'end' ? sign.label.x - said : sign.label.x - said / 2
+    grow(bounds, c.x + left, c.y + sign.label.y - 10, said, 20)
   }
+}
+
+/** How far a connector reaches: its points, the texts at a UML relationship's ends, its label. */
+export function growByConnector(bounds: Bounds, c: SceneConnector, measure: Measure): void {
+  for (const point of c.points) grow(bounds, point.x, point.y)
+  // The multiplicities and roles beside the ends of a UML relationship.
+  for (const said of c.uml ? umlEnds(c.uml, c.points).flatMap((end) => end.texts) : []) {
+    const width = measure(said.text, FONT.end)
+    const left = said.anchor === 'start' ? said.x : said.anchor === 'end' ? said.x - width : said.x - width / 2
+    grow(bounds, left, said.y - 8, width, 16)
+  }
+  const box = labelBox(c, measure)
+  if (box) grow(bounds, box.x, box.y, box.width, box.height)
+}
+
+/** Bounds that hold nothing yet. */
+export const nothing = (): Bounds => ({ left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity })
+
+/** How far all of a diagram reaches, in the coordinates its cards stand in. */
+export function boundsOf(scene: Scene, measure: Measure): Bounds {
+  const bounds = nothing()
+  for (const c of scene.cards) growByCard(bounds, c, measure)
+  for (const c of scene.connectors) growByConnector(bounds, c, measure)
   if (scene.boundary) grow(bounds, scene.boundary.x, scene.boundary.y, scene.boundary.width, scene.boundary.height)
   if (scene.enclosing) grow(bounds, scene.enclosing.x, scene.enclosing.y, scene.enclosing.width, scene.enclosing.height)
   for (const l of scene.lifelines ?? []) grow(bounds, l.x, l.top, 0, l.bottom - l.top)
@@ -1704,6 +1715,48 @@ export function displayListOf(scene: Scene, given: DrawingOptions): DisplayList 
   if (bounds.left === Infinity) Object.assign(bounds, { left: 0, top: 0, right: 0, bottom: 0 })
 
   for (const c of scene.cards) if (c.perspective) grow(bounds, c.x, c.y + c.height + 12)
+  return bounds
+}
+
+/** Where the corner of a whole picture lies in the coordinates the cards stand in: its title and its margin are before the diagram. */
+export const cornerOf = (bounds: Bounds): Point => ({ x: bounds.left - MARGIN, y: bounds.top - DIAGRAM_TOP })
+
+/** What a diagram is drawn of, without its title, its key and its note, where the scene has it. */
+function diagramItems(scene: Scene, options: Drawing): DisplayItem[] {
+  const { measure } = options
+  // A UML sequence diagram (J107): its fragments under its lifelines, its activations over them.
+  const interaction = scene.interaction ? interactionItems(scene.interaction, measure) : { under: [], over: [] }
+  return [
+    ...(scene.enclosing ? [enclosingFrame(scene.enclosing, measure)] : []),
+    ...(scene.boundary ? boundary(scene.boundary, measure) : []),
+    // The frames of groups under the connectors and the cards, as on the canvas.
+    ...(scene.groups ?? []).map((g) => groupFrame(g, options)),
+    ...interaction.under,
+    // A UML timing diagram (J115): its bands, constraints and axis under its messages.
+    ...(scene.timing ? timingItems(scene.timing) : []),
+    // A sequence diagram's lifelines under its arrows (J97).
+    ...(scene.lifelines ?? []).map(lifelineItem),
+    ...interaction.over,
+    // Connectors under the cards, their labels over the lines, as on the canvas.
+    ...scene.connectors.flatMap((c) => connector(c, measure)),
+    ...(scene.tethers ?? []).flatMap(tetherItems),
+    ...scene.cards.flatMap((c) => cardItems(c, options)),
+  ]
+}
+
+/**
+ * How a scene is drawn: the picture of a view as the export draws it, or an `area` of the diagram alone, in the pixels its
+ * cards stand in, without the title and the key. Its width and height are whole pixels.
+ */
+export function displayListOf(scene: Scene, given: DrawingOptions & { area?: Area }): DisplayList {
+  const options: Drawing = { icons: new Set(), measure: given.measure, ...(given.icons && { icons: given.icons }) }
+  const { measure } = options
+  if (given.area) {
+    const { x, y, width, height } = given.area
+    const items = [{ type: 'rect', x: 0, y: 0, width, height, fill: token('canvas') } satisfies DisplayItem, group(diagramItems(scene, options), { at: { x: 0 - x, y: 0 - y } })]
+    return { width, height, title: scene.title, credits: creditsOf(scene, options), arrowheads: arrowheadsOf(scene), items: items.map(asExported) }
+  }
+  const bounds = boundsOf(scene, measure)
   const key = keySize(scene, measure)
   const diagram = { width: bounds.right - bounds.left, height: bounds.bottom - bounds.top }
   const titleWidth = measure(scene.title, FONT.title)
@@ -1711,35 +1764,14 @@ export function displayListOf(scene: Scene, given: DrawingOptions): DisplayList 
   const note = scene.leftOff && scene.leftOff.length > 0 ? leftOffNote(scene.leftOff) : undefined
   const noteWidth = note === undefined ? 0 : Math.ceil(measure(note, FONT.small) + 2 * NOTE.padX)
   const width = Math.ceil(Math.max(diagram.width, titleWidth, key?.width ?? 0, noteWidth) + 2 * MARGIN)
-  const diagramTop = MARGIN + TITLE_HEIGHT + GAP
-  const noteTop = diagramTop + diagram.height + GAP
+  const noteTop = DIAGRAM_TOP + diagram.height + GAP
   const keyTop = note === undefined ? noteTop : noteTop + NOTE.height + GAP / 2
-  const height = Math.ceil(key ? keyTop + key.height + MARGIN : note !== undefined ? keyTop - GAP / 2 + MARGIN : diagramTop + diagram.height + MARGIN)
+  const height = Math.ceil(key ? keyTop + key.height + MARGIN : note !== undefined ? keyTop - GAP / 2 + MARGIN : DIAGRAM_TOP + diagram.height + MARGIN)
 
-  // A UML sequence diagram (J107): its fragments under its lifelines, its activations over them.
-  const interaction = scene.interaction ? interactionItems(scene.interaction, measure) : { under: [], over: [] }
   const items: DisplayItem[] = [
     { type: 'rect', x: 0, y: 0, width, height, fill: token('canvas') },
     text({ x: MARGIN, y: MARGIN + TITLE_HEIGHT / 2, text: scene.title, font: FONT.title, size: 16, weight: 600, fill: token('foreground'), anchor: 'start' }),
-    group(
-      [
-        ...(scene.enclosing ? [enclosingFrame(scene.enclosing, measure)] : []),
-        ...(scene.boundary ? boundary(scene.boundary, measure) : []),
-        // The frames of groups under the connectors and the cards, as on the canvas.
-        ...(scene.groups ?? []).map((g) => groupFrame(g, options)),
-        ...interaction.under,
-        // A UML timing diagram (J115): its bands, constraints and axis under its messages.
-        ...(scene.timing ? timingItems(scene.timing) : []),
-        // A sequence diagram's lifelines under its arrows (J97).
-        ...(scene.lifelines ?? []).map(lifelineItem),
-        ...interaction.over,
-        // Connectors under the cards, their labels over the lines, as on the canvas.
-        ...scene.connectors.flatMap((c) => connector(c, measure)),
-        ...(scene.tethers ?? []).flatMap(tetherItems),
-        ...scene.cards.flatMap((c) => cardItems(c, options)),
-      ],
-      { at: { x: MARGIN - bounds.left, y: diagramTop - bounds.top } },
-    ),
+    group(diagramItems(scene, options), { at: { x: MARGIN - bounds.left, y: DIAGRAM_TOP - bounds.top } }),
     ...(note === undefined
       ? []
       : [

@@ -8,8 +8,10 @@ import (
 	"strconv"
 )
 
-// The most a PNG of the app has (pngScale of the web app's export/download.ts): that many pixels, a side of that
-// many, and twice the diagram's own size.
+// The most a PNG of the app has (the web app's export/pictureSize.ts; testdata/sizes.json holds both to the same): that many
+// pixels, a side of that many, and twice the diagram's own size. That holds for a part of a diagram too, however small: at twice
+// its size the smallest text on a card is 20 pixels high, which is read well, and at four times it would cost a model four
+// times as many tokens.
 const (
 	mostPixels = 16_000_000
 	mostSide   = 16_000

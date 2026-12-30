@@ -45,6 +45,9 @@ const short = z.string().trim().max(200)
 const text = z.string().trim().max(20_000)
 const coordinate = z.number().min(-1_000_000).max(1_000_000)
 const position = z.object({ x: coordinate, y: coordinate })
+/** A part of a diagram (J201), in canvas pixels. */
+const extent = z.number().min(1).max(2_000_000)
+const area = z.object({ x: coordinate, y: coordinate, width: extent, height: extent })
 const frameStyle = z.enum(GROUP_STYLES)
 /** How strongly a frame's colour fills it (J86): 0 none, 100 solid. */
 const frameOpacity = z.number().int().min(0).max(100)
@@ -680,8 +683,18 @@ export const agentTools = {
     + 'a text imported onto the view (import_sysml) written from that text, changed only where the workspace edited it (byte for byte when nothing was), names pointing to a renamed element renamed too; '
     + 'where each view draws its boxes in a package DiagramLayouts at the end, which import_sysml reads back. '
     + 'As markdown, the whole workspace whatever view is visible, for a language model: every box with its kind, id, description and tags, nested in what it is a part of; '
-    + 'the relationships, the views with their boxes and flows, the tag groups and the decisions. No positions.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi', 'sysml', 'markdown']) }), 'read'),
+    + 'the relationships, the views with their boxes and flows, the tag groups and the decisions. No positions. '
+    + 'To look at a diagram, take the whole as png first; where its texts are too small to read (scale under 0.6), look closer at boxes or an area. Such a part is drawn without the title and the key, up to twice its size. '
+    + 'svg and png answer the area they show and diagram_area, what the whole diagram takes, in canvas pixels: a point of a png is at area.x + its x / scale.',
+    z.object({
+      format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi', 'sysml', 'markdown']),
+      size: z.enum(['model', 'full']).optional().describe('For png alone. model, as without it: at most 2,576 pixels a side and about 3.7 million in all, which is what a model sees of a picture; a larger one is made smaller before it looks. '
+        + 'full: as the app exports it, twice the size, at most 16 million pixels, for a file that a person opens.'),
+      boxes: z.array(z.string().trim().min(1).max(500)).min(1).max(100).optional().describe('For png and svg: show only what is around these boxes of the view, each by its ID or name.'),
+      area: area.optional().describe('For png and svg, instead of boxes: show only this area, in the pixels read_diagram gives positions and sizes in. Where a view lays itself out (a sequence, a timing diagram), take boxes, or go by the area of the whole.'),
+    })
+      .refine((args) => args.boxes === undefined || args.area === undefined, 'Supply either boxes or an area, not both.')
+      .refine((args) => (args.boxes === undefined && args.area === undefined) || args.format === 'png' || args.format === 'svg', 'Only a picture shows a part of the diagram: ask for png or svg, or leave out boxes and area.'), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),
   add_comment: tool('Comment on the visible view, as Agent: on a box (box_id; the pin goes where the box goes) or at a point '

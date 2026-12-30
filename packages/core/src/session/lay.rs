@@ -6,6 +6,7 @@
 use serde_json::{Value, json};
 
 use super::client::FromClient;
+use super::close_up::Part;
 use super::read::with_scene_input;
 use super::{Answered, Fault, Opened, Session, svg::export_svg};
 use crate::lines_laid::{Asked, asked_of, lay};
@@ -43,9 +44,18 @@ pub(super) fn asked(
 /// `export_diagram` as SVG in a session that lays the lines itself (`lines` of `session_open`): as the app
 /// exports it once its lines are laid. A diagram too large for that (`Asked::rounds`) has its lines as
 /// they run without an engine, and the answer a `note` that says so.
-pub(super) fn svg(session: &mut Session, measure: &Measure, client: &FromClient) -> Answered {
+pub(super) fn svg(
+    session: &mut Session,
+    measure: &Measure,
+    client: &FromClient,
+    part: &Part,
+) -> Answered {
     // Without them first: every width the picture takes is asked for before the long work begins.
-    let mut simple = export_svg(session, measure, client)?;
+    let simple = match export_svg(session, measure, client, part) {
+        // An area outside of the diagram may be in it once the lines are laid, as some run further out.
+        Err(Fault::Refused(why)) if matches!(part, Part::Area(_)) => Err(Fault::Refused(why)),
+        other => Ok(other?),
+    };
     if !measure.needs().is_empty() {
         return Ok(Value::Null);
     }
@@ -55,13 +65,14 @@ pub(super) fn svg(session: &mut Session, measure: &Measure, client: &FromClient)
         return Ok(Value::Null);
     }
     let Some(asked) = asked else {
-        return Ok(simple);
+        return simple;
     };
     // Beyond what the core asks the engine for at all (`layout.rs`), it is too large as well.
     let laid = (asked.rounds()).and_then(|rounds| lay(&asked, rounds).ok());
     let (boxes, lines) = asked.size();
     let here = format!("{boxes} boxes and names of frames, {lines} lines");
     let Some(laid) = laid else {
+        let mut simple = simple?;
         simple["note"] = json!(format!(
             "The lines are drawn simply, with one bend at most, so some may run behind boxes and labels may lie on them: this diagram is too large to lay its lines around the boxes here ({here}). An SVG exported in the app has them laid."
         ));
@@ -77,7 +88,7 @@ pub(super) fn svg(session: &mut Session, measure: &Measure, client: &FromClient)
     let platform = &mut session.platform;
     let routes = std::mem::replace(&mut platform.routes, laid.routes);
     let frame_routes = std::mem::replace(&mut platform.frame_routes, laid.frame_routes);
-    let drawn = export_svg(session, measure, client);
+    let drawn = export_svg(session, measure, client, part);
     session.platform.routes = routes;
     session.platform.frame_routes = frame_routes;
     let mut drawn = drawn?;

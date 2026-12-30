@@ -1531,7 +1531,8 @@ Project started 2026-11-03.
 - An agent without an open tab, on a server (J201; the owner's call, December 2026): a person makes an access token under "Account",
   with an end, and gives it to an MCP client. The agent finds a workspace by its name or a pasted link and reads its diagrams with
   that person's rights, whoever has it open. With a token made for it, it changes them too: in the history as the person's, by an agent, live in open tabs, and
-  undone by the person as any change, by the agent only where it is its own. It exports them as SVG and as PNG too, which the server paints. People an MCP portal names without such a token still need a tab
+  undone by the person as any change, by the agent only where it is its own. It exports them as SVG and as PNG too, which the server paints. An agent, with a tab or without, can
+  look at a part of a diagram close up: around boxes it names, or an area in the pixels `read_diagram` says the boxes' places and sizes in. People an MCP portal names without such a token still need a tab
   ([server](../docs/agents/server.md), "An agent without a tab"). The Cloudflare build keeps the tab.
 - Kept on GitHub or GitLab without a server (J200; the owner's call, 2026-12-28: straight from the browser, no relay): a
   workspace and one file of a repository are kept the same through the hosts' REST APIs, with a token that stays in the

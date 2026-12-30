@@ -202,10 +202,17 @@ names). Everything else is a tab's agent (J7), as before.
 - **Who hangs up is waited for no longer** (`whileThere`, which looks every quarter of a second; fasthttp tells nobody). The module asks the host at every
   4,096th allocation and every band whether to go on. The runtime's own way (`WithCloseOnContextDone`) made the painting four times as slow.
 - **The same picture is made once** for all who ask for it at the same time, whoever they are, and the last 8 MiB of them are kept (`shelf.go`): by the
-  workspace, the newest entry of its log, the view and the size. Whether somebody may see it is asked before, each time.
+  workspace, the newest entry of its log, the view, the part and the size. Whether somebody may see it is asked before, each time.
 - **How large** (`size.go`): without `size`, as large as a model sees a picture (at most 2,576 pixels a side and 4,784 patches of 28 by 28; a larger one is made smaller before it
   looks, and an older model makes it smaller still), and never larger than the app's. `full` is the app's own size (`pngScale`). A diagram drawn at less than
   60 % comes with words that say its small texts cannot be read, and what to do.
+- **A part of it** (`boxes`, by id or name, or `area`), drawn without the title and the key: an agent looks at the whole, then closer. Everything is said in the
+  pixels `read_diagram` has the boxes' places in: the `area` asked for, the `area` a picture answers it shows, and `diagram_area`, what the whole takes. For the
+  whole they are answered too, so a point of any picture is at `area.x + x / scale`. The core finds the boxes, cuts the area to the diagram and leaves out what is not
+  in it before it draws (`session/close_up.rs`, `display/part.rs`), so the painter gets a small SVG and knows nothing of parts, and `svg` takes the
+  same arguments. A tab does the same with the app's code (`scene/part.ts`, `session/closeUp.ts`), and is held to the core's answers (`session.spec.ts`); J201
+  asks both. A part is as large as a whole is: `model` or `full`, and twice the diagram's size at most. The smallest text on a card is 20 pixels high then, and at four
+  times the size a box would cost a model four times the tokens. One card alone is 632 by 432 pixels.
 - **What it looks like**: 34 diagrams of all kinds beside the app's PNG had 0.1 to 1 % of their pixels clearly another colour, all at the edges of letters
   (2026-12-30). Chromium puts a line of text on a whole pixel and rounds its height; the painter puts it where the SVG says, up to 2 pixels
   further. The letters are the page's own (`packages/paint/fonts`), in one font for each family and weight, so that no text falls apart where two scripts meet.

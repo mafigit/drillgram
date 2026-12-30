@@ -30,7 +30,10 @@ type picture struct {
 	Height   uint32 `json:"height"`
 	// Scale is how large the diagram is drawn: 1 is its size in the app at 100 %.
 	Scale float64 `json:"scale"`
-	Note  string  `json:"note,omitempty"`
+	// Area is what of the diagram is shown and Diagram what all of it takes, in the pixels its boxes stand in: the core says them.
+	Area    json.RawMessage `json:"area"`
+	Diagram json.RawMessage `json:"diagram_area"`
+	Note    string          `json:"note,omitempty"`
 	// Without are the signs a frame stands for.
 	Without []string `json:"signs_without_a_font,omitempty"`
 
@@ -44,7 +47,7 @@ const readable = 0.6
 
 // pictureOf paints the view a diagram names. Whether its person may see that is asked before anything else,
 // each time, also where the picture is there already.
-func (s *server) pictureOf(c fiber.Ctx, user store.User, token store.AccessToken, where diagram, full bool) (any, error) {
+func (s *server) pictureOf(c fiber.Ctx, user store.User, token store.AccessToken, where diagram, asked wanted) (any, error) {
 	ctx, cancel := whileThere(c)
 	defer cancel()
 	workspace, err := s.store.Workspace(ctx, user.ID, where.workspace)
@@ -55,11 +58,11 @@ func (s *server) pictureOf(c fiber.Ctx, user store.User, token store.AccessToken
 		return nil, err
 	}
 	made, err := s.painter.Picture(ctx, paint.Order{
-		Key:    paint.Key{Workspace: workspace.ID, Head: workspace.Head, Name: workspace.Name, View: where.view, Full: full},
+		Key:    paint.Key{Workspace: workspace.ID, Head: workspace.Head, Name: workspace.Name, View: where.view, Part: string(asked.part), Full: asked.full},
 		Person: user.ID,
 		Draw: func(ctx context.Context, canvas *paint.Canvas) (json.RawMessage, error) {
 			var head int64
-			call := s.callOf(user, token, workspace, where, "export_diagram", json.RawMessage(`{"format":"svg"}`), &head)
+			call := s.callOf(user, token, workspace, where, "export_diagram", asked.drawing(), &head)
 			call.Text, call.Widths = canvas.Take, widthsHere
 			answer, err := s.core.Run(ctx, call)
 			if errors.Is(err, paint.ErrNoRoom) {
@@ -83,9 +86,9 @@ func (s *server) pictureOf(c fiber.Ctx, user store.User, token store.AccessToken
 		answer.Without = made.Without
 		words = append(words, "The server has no font for these signs, and shows a frame in their place: "+strings.Join(made.Without, " ")+". The app shows them, and read_diagram has every text.")
 	}
-	if made.Size.Scale < readable && !full {
-		words = append(words, fmt.Sprintf("The whole diagram at %.0f %% of its size, as large as a model sees a picture: small texts in it cannot be read. "+
-			"read_diagram has them all. For a picture to read, open_view a part of the diagram; for a person, ask for size full.", made.Size.Scale*100))
+	if made.Size.Scale < readable && !asked.full {
+		words = append(words, fmt.Sprintf("Drawn at %.0f %% of its size, as large as a model sees a picture: small texts in it cannot be read. "+
+			"To read them, export a part of it, with boxes or an area, or take them from read_diagram; for a person, ask for size full.", made.Size.Scale*100))
 	}
 	answer.words = strings.Join(words, " ")
 	return answer, nil
@@ -122,19 +125,37 @@ func (s *server) toldOfPicture(err error) error {
 	return err
 }
 
-// takeSize takes `size` out of the arguments of export_diagram: the core knows nothing of it.
-func takeSize(tool string, args json.RawMessage) (full bool, rest json.RawMessage, err error) {
+// wanted is what of a diagram is to be painted, and how large.
+type wanted struct {
+	full bool
+	// part are the arguments that say so, with their keys in order; "{}" for all of it. What they mean is the core's to say.
+	part json.RawMessage
+}
+
+// wantedOf reads it from the arguments of export_diagram.
+func wantedOf(tool string, args json.RawMessage) (asked wanted, err error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(args, &fields); err != nil {
-		return false, nil, err
+		return wanted{}, err
 	}
 	size := "model"
 	if said, is := fields["size"]; is && (json.Unmarshal(said, &size) != nil || !slices.Contains([]string{"model", "full"}, size)) {
-		return false, nil, wrongArguments(tool, `size is "model" or "full".`)
+		return wanted{}, wrongArguments(tool, `size is "model" or "full".`)
 	}
 	delete(fields, "size")
-	rest, err = json.Marshal(fields)
-	return size == "full", rest, err
+	delete(fields, "format")
+	asked.full = size == "full"
+	asked.part, err = json.Marshal(fields)
+	return asked, err
+}
+
+// drawing are the arguments the core draws it with.
+func (w wanted) drawing() json.RawMessage {
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(w.part, &fields)
+	fields["format"] = json.RawMessage(`"svg"`)
+	args, _ := json.Marshal(fields)
+	return args
 }
 
 func formatOf(args json.RawMessage) string {

@@ -1657,7 +1657,9 @@ display list, the faces `facesUsed` picks). The reference's SVG export needs a p
 on `displayListOf` of `exportScene`, measured with the core's widths, with the faces
 `facesUsed` picks. A file name is the title's slug as export/download.ts makes it, letters
 decomposed (NFKD, the crate `unicode-normalization`) and their marks taken off. Describing a hint
-ignored in the history is not ported.
+ignored in the history is not ported. `boxes` or `area` of `export_diagram` draw a part of the view (J201): `close_up.rs` reads and finds them
+(session/closeUp.ts), `display/part.rs` cuts the scene (scene/part.ts), and the answer says `area` and `diagram_area` as data: nobody
+reads them out of the SVG. `size` is the client's, who paints.
 
 A view's `diagram_type` and `diagram_title` in `read_workspace` are `viewType` and `diagramTitle` (J93): no app works a
 type out, and none is asked for or kept. `js/__tests__/viewTypes.spec.ts` holds them on every view of the corpus, once

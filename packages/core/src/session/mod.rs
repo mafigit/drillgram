@@ -23,6 +23,7 @@ mod bring_menus;
 mod by_hand;
 pub(crate) mod checks;
 mod client;
+mod close_up;
 #[cfg(feature = "full")]
 mod column_menu;
 #[cfg(feature = "full")]
@@ -536,35 +537,28 @@ pub(crate) fn run_tool(
             open_view(session, view_id, inside, at)
         }
         "export_diagram" => {
-            let formats = [
-                "mermaid", "d2", "plantuml", "svg", "png", "xmi", "sysml", "markdown",
-            ];
-            let format = checked.option("format", &formats);
-            checked.done()?;
-            match format {
+            let (format, part) = close_up::asked_of(args)?;
+            match format.as_str() {
                 #[cfg(feature = "full")]
-                Some("svg") if session.lays => lay::svg(session, measure, given.client),
-                Some("svg") => svg::export_svg(session, measure, given.client),
+                "svg" if session.lays => lay::svg(session, measure, given.client, &part),
+                "svg" => svg::export_svg(session, measure, given.client, &part),
                 #[cfg(feature = "full")]
-                Some("markdown") => export_menu::markdown(session),
+                "markdown" => export_menu::markdown(session),
                 #[cfg(feature = "full")]
-                Some("mermaid") => {
+                "mermaid" => {
                     export_menu::written(session, "mermaid", "mmd", crate::export::as_mermaid)
                 }
                 #[cfg(feature = "full")]
-                Some("d2") => export_menu::written(session, "d2", "d2", crate::export::as_d2),
+                "d2" => export_menu::written(session, "d2", "d2", crate::export::as_d2),
                 #[cfg(feature = "full")]
-                Some("plantuml") => {
+                "plantuml" => {
                     export_menu::written(session, "plantuml", "puml", crate::export::as_plantuml)
                 }
                 #[cfg(feature = "full")]
-                Some("sysml") => {
-                    export_menu::written(session, "sysml", "sysml", crate::export::as_sysml)
-                }
+                "sysml" => export_menu::written(session, "sysml", "sysml", crate::export::as_sysml),
                 #[cfg(feature = "full")]
-                Some("xmi") => export_menu::xmi(session, measure),
-                Some(other) => Err(Fault::Unported(format!("export_diagram as {other}"))),
-                None => unreachable!("a format that is none is refused"),
+                "xmi" => export_menu::xmi(session, measure),
+                other => Err(Fault::Unported(format!("export_diagram as {other}"))),
             }
         }
         "read_history" => {

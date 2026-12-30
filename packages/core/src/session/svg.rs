@@ -2,12 +2,18 @@
 //! display list (`svgOf`), with the faces of the client's fonts its texts use (export/fonts.ts
 //! `facesUsed`) and the client's pictures of the icons. `export_diagram` as SVG answers with it.
 
+use std::collections::HashSet;
+
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::client::FromClient;
+use super::close_up::Part;
 use super::{Answered, Face, Fault, Session, refused};
-use crate::display::{Arrowhead, DisplayList, Item, Paint};
+use crate::display::part::{area_of, part_of, whole_of};
+use crate::display::{
+    Arrowhead, DisplayList, Drawing, Item, Paint, display_area_of, display_list_of,
+};
 use crate::text::{Measure, Role};
 
 /// `COLOURS` of export/palette.ts: the light theme's colours as hex (oklch clipped to sRGB),
@@ -594,24 +600,40 @@ fn pictures_of(_: &crate::scene::Scene, _: &FromClient) -> Result<IndexMap<Strin
     Ok(IndexMap::new())
 }
 
-/// `export_diagram` as SVG: the open view's scene drawn as the export draws it, with the faces of
+/// `export_diagram` as SVG: the open view's scene drawn as the export draws it, or the part of it that is asked for, with the faces of
 /// the client's fonts its texts use and the client's pictures of the icons. A server's session asks for
 /// the pictures of the app's it shows (`iconUrls`).
 pub(crate) fn export_svg(
     session: &mut Session,
     measure: &Measure,
     client: &FromClient,
+    part: &Part,
 ) -> Answered {
     let opened = session.opened()?;
     let file_name = file_name(
         &crate::sysml_layout::view_title(&opened.workspace, opened.view()),
         "svg",
     )?;
-    let scene = super::read::scene_of(session, &opened, measure)?;
+    let mut scene = super::read::scene_of(session, &opened, measure)?;
+    let asked = part.asked(&opened.workspace, opened.view(), &scene)?;
     // The labels' runs first: the scene is laid out with their widths before it is drawn.
     if !measure.needs().is_empty() {
         return Ok(Value::Null);
     }
+    let width = |text: &str, role: Role| measure.width(role, text);
+    // Of a part only its own icons are asked for.
+    let area = match &asked {
+        None => None,
+        Some(asked) => {
+            let none = HashSet::new();
+            let area = part_of(&mut scene, &Drawing::new(&width, &none), asked);
+            // Said once every width it goes by is there.
+            if !measure.needs().is_empty() {
+                return Ok(Value::Null);
+            }
+            Some(area.map_err(Fault::Refused)?)
+        }
+    };
     let of_the_diagram;
     let pictures = if session.guesses {
         of_the_diagram = pictures_of(&scene, client)?;
@@ -619,10 +641,12 @@ pub(crate) fn export_svg(
     } else {
         &session.platform.icons
     };
-    let icons: std::collections::HashSet<String> = pictures.keys().cloned().collect();
-    let width = |text: &str, role: Role| measure.width(role, text);
-    let drawing = crate::display::Drawing::new(&width, &icons);
-    let list = crate::display::display_list_of(&scene, &drawing);
+    let icons: HashSet<String> = pictures.keys().cloned().collect();
+    let drawing = Drawing::new(&width, &icons);
+    let list = match &area {
+        Some((area, _)) => display_area_of(&scene, &drawing, area),
+        None => display_list_of(&scene, &drawing),
+    };
     if !measure.needs().is_empty() {
         return Ok(Value::Null);
     }
@@ -633,7 +657,11 @@ pub(crate) fn export_svg(
     }
     let faces = faces_used(&list, &session.platform.faces);
     let text = svg_of(&list, &faces, pictures)?;
-    Ok(json!({ "file_name": file_name, "format": "svg", "text": text }))
+    let (area, whole) =
+        area.unwrap_or_else(|| (area_of(&scene, &drawing, &list), whole_of(&scene, &drawing)));
+    Ok(
+        json!({ "file_name": file_name, "format": "svg", "area": area, "diagram_area": whole, "text": text }),
+    )
 }
 
 #[cfg(all(test, feature = "full"))]

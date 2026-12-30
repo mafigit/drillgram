@@ -15,7 +15,9 @@ type Key struct {
 	Head      int64
 	Name      string
 	View      string
-	Full      bool
+	// Part says what of the view, as whoever orders it writes that.
+	Part string
+	Full bool
 }
 
 // Picture is a finished one.

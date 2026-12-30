@@ -436,6 +436,7 @@ export has, and its lines run round the cards as there. It carries no fonts, and
 the lines are drawn with one bend at most and may cross a card: the agent is told so. Export it in the app where that matters.
 A PNG it paints by itself is as large as a model can see (2,576 pixels a side at most), or with `size` "full" as large as the app's. It has the arrows and the usual signs; in the place
 of any other the server has no font for (emoji, 注) stands a frame, and the agent is told which signs those are.
+Of a large diagram it can ask for a part close up, by the names of boxes or an area, which is quicker for the server too. With a tab the same works.
 
 A proxy that signs people in must let `/mcp` through to the server with its `Authorization` header as it came.
 

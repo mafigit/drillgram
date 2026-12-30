@@ -86,7 +86,8 @@ import type { IconCatalogue } from '../composables/useIconCatalogue'
 import { orGivenUp } from './givenUp'
 import { iconPick } from './iconPick'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
-import { fileName, isTextFormat, pngOfSvg, svgOf, toBase64 } from '../export/download'
+import { drawn, fileName, isTextFormat, pictureSize, pngOfSvg, toBase64 } from '../export/download'
+import { askedPart } from '../session/closeUp'
 import { textOf } from '../export/text'
 import { editSysmlViewInBackground, writeSysmlInBackground } from './sysmlImport'
 import type { Scene } from '../export/svg'
@@ -1264,10 +1265,13 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         // A flow (J13) as a sequence diagram; PlantUML for a view in a UML notation (issue #41); XMI a UML model (issue #36).
         return { file_name, format, text: textOf(diagramOfView(now, viewId, editor.drawnView()), format, flowSequence(now, viewId), deploymentDiagramOfView(now, viewId), stateDiagramOfView(now, viewId)) }
       }
-      const svg = await svgOf(editor.exportScene())
-      if (format === 'svg') return { file_name, format, text: svg }
-      const png = await pngOfSvg(svg)
-      return { file_name, format, png_base64: toBase64(await png.arrayBuffer()) }
+      const scene = editor.exportScene()
+      const { svg, area, whole } = await drawn(scene, { asked: askedPart(now, viewId, scene, tool.args) })
+      const shown = { area, diagram_area: whole }
+      if (format === 'svg') return { file_name, format, ...shown, text: svg }
+      const size = pictureSize(area.width, area.height, tool.args.size ?? 'model')
+      const png = await pngOfSvg(svg, size)
+      return { file_name, format, width: size.width, height: size.height, scale: Math.round(size.scale * 1000) / 1000, ...shown, png_base64: toBase64(await png.arrayBuffer()) }
     }
     case 'read_comments':
       return {

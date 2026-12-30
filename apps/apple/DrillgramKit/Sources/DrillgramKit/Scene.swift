@@ -20,6 +20,9 @@ public struct Scene: Sendable {
     /// Whether it offers a System Context view (J95), as the core's scene says: a box that stands on
     /// the Overview, and while locked only one whose view is made.
     public var context = false
+    /// Whether it has containers inside, as the core's scene says: a software system that does
+    /// offers "Compare with Docker Compose" (J100).
+    public var containers = false
     /// Drawn pale by the core's picture, under a perspective (J12): a selection's veil leaves it.
     public var faded = false
     /// Its description as written, in Markdown.
@@ -156,7 +159,7 @@ public struct Scene: Sendable {
   struct XY: Decodable { let x: CGFloat; let y: CGFloat }
   struct Connector: Decodable { let id: String?; let points: [XY]; let label: String?; let labelAt: XY? }
   struct Badge: Decodable { let group: String; let tag: String }
-  struct SeenCard: Decodable { let id: String; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat; let perspective: Badge?; let context: Bool?; let faded: Bool? }
+  struct SeenCard: Decodable { let id: String; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat; let perspective: Badge?; let context: Bool?; let containers: Bool?; let faded: Bool? }
   struct Boundary: Decodable { let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
   struct SeenGroup: Decodable { let name: String; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
   struct Seen: Decodable { let cards: [SeenCard]; let connectors: [Connector]; let boundary: Boundary?; let groups: [SeenGroup]? }
@@ -177,6 +180,7 @@ public struct Scene: Sendable {
       shown.frame = CGRect(x: drawn.x, y: drawn.y, width: drawn.width, height: drawn.height)
       shown.badge = drawn.perspective.map { "\($0.group): \($0.tag)" }
       shown.context = drawn.context ?? false
+      shown.containers = drawn.containers ?? false
       shown.faded = drawn.faded ?? false
       return shown
     }

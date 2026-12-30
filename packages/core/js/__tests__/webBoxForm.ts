@@ -10,15 +10,18 @@ import type { BoxFormDetails } from '../../../../apps/web/src/components/canvas/
 import { codeOf, codeTechnology } from '../../../../apps/web/src/components/canvas/codeLanguages'
 import { UML_METACLASS_GROUPS } from '../../../../apps/web/src/components/canvas/kinds'
 import type { Shape } from '../../../../apps/web/src/components/canvas/kinds'
-import { SYSML_LABEL } from '../../../../apps/web/src/components/canvas/sysmlForm'
-import { boxFormMenu, codePicked, nameProblem, rowsToType, umlMade } from '../../../../apps/web/src/session/boxFormMenu'
+import { boxFormMenu, codePicked, inheritedOf, nameProblem, rowsToType, sysmlMade, umlMade } from '../../../../apps/web/src/session/boxFormMenu'
 import type { BoxFormAsked } from '../../../../apps/web/src/session/boxFormMenu'
 
-/** What the form calls a kind of UML or SysML: both have a DecisionNode, by other names. */
-export const nameOfKind = (language: 'uml' | 'sysml', metaclass: string): string =>
-  (language === 'sysml' ? (SYSML_LABEL as Partial<Record<string, string>>)[metaclass] : UML_METACLASS_GROUPS.flatMap((group) => group.metaclasses).find((one) => one.metaclass === metaclass)?.label) ?? metaclass
+/** What the form calls a kind of UML. */
+export const nameOfKind = (metaclass: string): string => UML_METACLASS_GROUPS.flatMap((group) => group.metaclasses).find((one) => one.metaclass === metaclass)?.label ?? metaclass
 
 const UML_PARTS = ['isAbstract', 'stereotypes', 'literals', 'attributes', 'operations', 'provided', 'required'] as const
+/** In the order the form asks for them. */
+const SYSML_PARTS = [
+  'isAbstract', 'isParallel', 'type', 'multiplicity', 'direction', 'isParameter', 'attributes', 'ports', 'subject', 'require', 'assume', 'stakeholders', 'concerns', 'frames',
+  'expression', 'parameters', 'entry', 'do', 'exit', 'payload', 'via', 'receiver', 'performs', 'objective', 'shortName', 'doc',
+] as const
 
 /** The kinds of UML whose form the core knows: a class diagram's (J89). */
 export const isKnown = (uml: string | undefined): boolean => uml === undefined || ['Class', 'Interface', 'Enumeration', 'DataType'].includes(uml)
@@ -31,9 +34,9 @@ export class WebBoxForm {
   /** What was asked once stays in the form when the box is made something else, a table's rows, and is there again. */
   private readonly held = new Set<string>()
   private readonly before: ModelObject | undefined
-  private readonly shown: Pick<BoxFormAsked, 'umlShown' | 'sysmlShown' | 'sysmlWas' | 'linked'>
+  private readonly shown: Pick<BoxFormAsked, 'umlShown' | 'sysmlShown' | 'sysmlWas' | 'linked' | 'inherited'>
 
-  constructor(ws: Workspace, view: string, of: ModelObject | Pick<Shape, 'kind' | 'technology' | 'shape' | 'uml'>) {
+  constructor(ws: Workspace, view: string, of: ModelObject | Pick<Shape, 'kind' | 'technology' | 'shape' | 'uml' | 'sysml' | 'pin'>) {
     this.before = 'id' in of ? of : undefined
     this.kind = of.kind
     this.name = this.before?.name ?? ''
@@ -46,13 +49,15 @@ export class WebBoxForm {
       sysmlShown: isSysmlNotation(drawnIn) || sysml.metaclass !== '',
       sysmlWas: sysml.metaclass,
       linked: linkedFrom(this.before),
+      inherited: this.before && inheritedOf(ws, this.before.id),
     }
-    this.settle(this.before === undefined)
+    this.settle(this.before === undefined, this.before === undefined)
   }
 
-  /** `picked`: what it is in UML was picked just now, or it starts as that (the watch of AddObjectForm.vue). */
-  private settle(picked = false) {
-    Object.assign(this.details, umlMade(this.kind, this.details, picked))
+  /** What it is in UML or in SysML was picked just now, or it starts as that (the watches of AddObjectForm.vue). */
+  private settle(umlPicked = false, sysmlPicked = false) {
+    Object.assign(this.details, sysmlMade(this.kind, this.details, sysmlPicked))
+    Object.assign(this.details, umlMade(this.kind, this.details, umlPicked))
     if (kindDetails(this.kind).language) this.details.technology = codeTechnology(this.code.language, this.code.construct)
     this.details.columns = rowsToType(this.kind, this.details)
     for (const field of this.asks().fields) this.held.add(field.id)
@@ -68,8 +73,8 @@ export class WebBoxForm {
 
   /** What `boxForm` answers. */
   answer() {
-    const { title, fields, linked, open } = this.asks()
-    return { title, form: this.flat(), fields, ...(linked && { linked }), open }
+    const { title, fields, linked, inherited, open } = this.asks()
+    return { title, form: this.flat(), fields, ...(linked && { linked }), ...(inherited && { inherited }), open }
   }
 
   flat(): Record<string, unknown> {
@@ -87,6 +92,7 @@ export class WebBoxForm {
       ...(this.shown.umlShown && { 'uml.metaclass': uml.metaclass }),
       ...Object.fromEntries(UML_PARTS.filter((part) => this.held.has(`uml.${part}`)).map((part) => [`uml.${part}`, uml[part] ?? ''])),
       ...(this.shown.sysmlShown && { 'sysml.metaclass': sysml.metaclass }),
+      ...Object.fromEntries(SYSML_PARTS.filter((part) => this.held.has(`sysml.${part}`)).map((part) => [`sysml.${part}`, sysml[part]])),
     }
   }
 
@@ -96,8 +102,9 @@ export class WebBoxForm {
     else if (id === 'language') this.code = codePicked({ ...this.code, language: value as string })
     else if (id === 'construct') this.code = { ...this.code, construct: value as string }
     else if (id.startsWith('uml.')) this.details.uml = { ...this.details.uml, [id.slice('uml.'.length)]: value }
+    else if (id.startsWith('sysml.')) this.details.sysml = { ...this.details.sysml, [id.slice('sysml.'.length)]: value }
     else Object.assign(this.details, { [id]: value })
-    this.settle(id === 'uml.metaclass')
+    this.settle(id === 'uml.metaclass', id === 'sysml.metaclass')
   }
 
   missing(): string | undefined {

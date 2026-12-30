@@ -1160,8 +1160,8 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
   /**
    * What the form of a box asks (J127; apps/web session/boxFormMenu.ts): of a `box` that is there, or a `new` one as
    * `add` in `shapes` says it. `form` holds what each field says, by its id: the client keeps it, and asks again with it
-   * once a field that `asks` was `changed`. The whole of it goes to `boxSaved`. A kind of UML or SysML is `unported`, by
-   * its name, until its fields are known here.
+   * once a field that `asks` was `changed`. The whole of it goes to `boxSaved`. A kind of UML beyond a class
+   * diagram's is `unported`, by its name, until its fields are known here.
    */
   boxForm(handle: number, asked: BoxFormOf & { form?: FormHeld; changed?: string }): BoxFormShown | { refused: string } | { unported: string }
   /**
@@ -1278,7 +1278,8 @@ export type FormHeld = Record<string, unknown>
 /** One field of a form (apps/web session/boxFormMenu.ts, `FormField`). */
 export interface FormField {
   id: string
-  as: 'text' | 'markdown' | 'check' | 'choice' | 'rows' | 'columns'
+  /** `lines`: a text over several lines, as it is; `rows`: a list of texts, a line each. */
+  as: 'text' | 'lines' | 'markdown' | 'check' | 'choice' | 'rows' | 'columns'
   label: string
   /** What an empty field shows. */
   hint?: string
@@ -1307,6 +1308,8 @@ export interface BoxFormShown {
   fields: FormField[]
   /** What is another workspace's (J99): why, and the fields shown and not changed. */
   linked?: { says: string; fixed: string[] }
+  /** Of what a part has from its definition (J172): nothing of it is changed here. Why, the words of what opens the `definition`, and its id. */
+  inherited?: { says: string; opens: string; definition?: string }
   /** The parts that are open at the start, or once a pick makes them appear. */
   open: string[]
 }

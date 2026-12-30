@@ -1,12 +1,13 @@
-// What the form of a box asks and what it saves by its fields (J127, J46, J56, J69, J84, J99): `boxForm` of
+// What the form of a box asks and what it saves by its fields (J127, J46, J56, J69, J84, J99; in SysML J140, J152, J172, J176): `boxForm` of
 // `session_editor` and `boxSaved` with its `form`, against the web's form (apps/web session/boxFormMenu.ts,
 // which AddObjectForm.vue shows; `WebBoxForm`), as JSON text: every shape "Add shape" offers, and the boxes of
-// the corpus, their fields typed into and picked in by seed (#119, #105). A kind of UML or SysML has fields the
-// core does not know yet: it says so by the kind's name.
+// the corpus, their fields typed into and picked in by seed (#119, #105). A kind of UML beyond a class diagram's has
+// fields the core does not know yet: it says so by the kind's name.
 import { writeFileSync } from 'node:fs'
-import { ROOT_VIEW_ID, emptyWorkspace, noteTitle, profilesOf, startHistory } from '@drillgram/model'
-import type { ModelObject, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { ROOT_VIEW_ID, SYSML_METACLASSES, emptyWorkspace, inheritedChangeProblem, isInherited, noteTitle, profilesOf, startHistory } from '@drillgram/model'
+import type { ModelObject, SysmlMetaclass, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { describe, expect, it } from 'vitest'
+import { sysmlBoxes } from '../../../../apps/web/src/components/canvas/__tests__/everyPart'
 import { SHAPE_LIBRARIES } from '../../../../apps/web/src/components/canvas/kinds'
 import { rowsPasted } from '../../../../apps/web/src/session/boxFormMenu'
 import { canonical, firstDifference } from '../canonical'
@@ -37,19 +38,26 @@ const holding = (...objects: ModelObject[]): Workspace => {
 
 /** What is said of a class where the workspace has stereotypes of a profile to apply. */
 const PROFILED = 'Stereotypes of a profile'
-const WORDS = ['', ' ', 'Orders', ' orders ', 'Go', 'Go struct', 'C++ class', 'C', 'Zig  struct', 'Ωmega ẞ', 'Keeps **every** order\n\n- once']
+const WORDS = ['', ' ', 'Orders', ' orders ', 'Go', 'Go struct', 'C++ class', 'C', 'Zig  struct', 'Ωmega ẞ', '注文', 'Keeps **every** order\n\n- once']
 /** Rows of a class as people type them: attributes, operations and literals, some read as neither. */
 const FEATURES = ['', ' ', '-id: UUID', ' + total : Money [0..1] = 0 {readOnly} ', '/age: Integer', '#$count', 'RED', '+place(items: Item [*]): Order', 'cancel()', '~find(in id: UUID, out found: Boolean) {query}', 'place(', ': Order', '«key» id', 'name with spaces', '+Größe: 名前']
+/** What rows of SysML are made of, whole ones and broken: features, constraints, rows of a requirement. */
+const PIECES = ['in ', 'out ', 'inout ', 'in', '<', 'm', '>', '<m> ', "'dry mass'", "'a\\'b'", "'", 'mass', 'fuel', ' ', ' ', '\t', '\u00a0', ':', ' : ', '~', 'Real', 'ISQ::MassValue', "'Systems Engineer'", '[', ']', '[1]', '[0..*]', '[ 2 .. 4 ]', '[]', ';', '{', '}', '{ v.mass <= 2000 }', '{ { x } }', '<= 2000', 'Größe', '名', ',', '\\']
+const SYSML_ROWS = ['', ' ', 'mass : Real', ' in fuel : ~FuelPort ', "<m> 'dry mass' : Real[1]", 'wheels[4] : Wheel', 'fuelled : Fuelled { fuel > 0 }', '{ v.mass <= 2000 }', 'mass <= 2000', ': Fuelled', "se : 'Systems Engineer'", 'noise : Noise[0..1]', 'modularity', 'name with spaces']
+const sysmlRow = (random: Random) => (random() < 0.5 ? pick(random, SYSML_ROWS) : Array.from({ length: 1 + Math.floor(random() * 7) }, () => pick(random, PIECES)).join(''))
 /** Another value for a field, as somebody types or picks one. */
 function another(random: Random, field: BoxFormShown['fields'][number], now: unknown): unknown {
   // A table is one of 89 shapes and has the most to compare.
   if (field.id === 'shape' && random() < 0.4) return 'table'
   if (field.id === 'uml.metaclass' && random() < 0.7) return pick(random, ['Class', 'Interface', 'Enumeration', 'DataType', ''])
   if (field.id === 'uml.stereotypes' || field.id === 'uml.provided' || field.id === 'uml.required') return pick(random, ['', 'entity', ' entity, , remote ', '«key», IOrders', 'IOrders,IPayments'])
+  if (field.id === 'sysml.metaclass' && now !== '' && random() < 0.8) return pick(random, field.choices!.slice(1)).value
   if (field.choices) return pick(random, field.choices).value
   if (field.as === 'check') return now !== true
-  if (field.as === 'rows') return Array.from({ length: 1 + Math.floor(random() * 4) }, (_, i) => (random() < 0.4 ? ((now as string[])[i] ?? '') : pick(random, FEATURES)))
+  const row = field.id.startsWith('sysml.') ? sysmlRow : (from: Random) => pick(from, FEATURES)
+  if (field.as === 'rows') return Array.from({ length: 1 + Math.floor(random() * 4) }, (_, i) => (random() < 0.4 ? ((now as string[])[i] ?? '') : row(random)))
   if (field.as === 'columns') return Array.from({ length: 1 + Math.floor(random() * 4) }, (_, i) => ({ name: pick(random, ['', 'id', ' total ', `c${i}`]), type: pick(random, ['', 'int']), key: pick(random, ['', 'primary']) }))
+  if (field.id.startsWith('sysml.') && random() < 0.6) return sysmlRow(random)
   return pick(random, WORDS)
 }
 
@@ -58,18 +66,18 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
     const { reference, handle } = begun()
     try {
       let known = 0
-      for (const { kind, technology, shape, uml, sysml } of SHAPE_LIBRARIES.flatMap((library) => library.shapes)) {
-        const asked = { kind, ...(technology && { technology }), ...(shape && { shape }), ...(uml && { uml: { metaclass: uml } }), ...(sysml && { sysml: { metaclass: sysml } }) }
+      for (const { kind, technology, shape, uml, sysml, pin } of SHAPE_LIBRARIES.flatMap((library) => library.shapes)) {
+        const asked = { kind, ...(technology && { technology }), ...(shape && { shape }), ...(uml && { uml: { metaclass: uml } }), ...(sysml && { sysml: { metaclass: sysml, ...(pin && { direction: pin, isParameter: true }) } }) }
         const ours = core.sessions.boxForm(handle, { new: asked })
-        if (sysml || !isKnown(uml)) {
-          expect(ours).toEqual({ unported: sysml ? nameOfKind('sysml', sysml) : nameOfKind('uml', uml!) })
+        if (!isKnown(uml)) {
+          expect(ours).toEqual({ unported: nameOfKind(uml!) })
           expect(core.sessions.boxSaved(handle, { new: asked, form: { name: 'a' } })).toEqual(ours)
           continue
         }
-        same(ours, new WebBoxForm(reference.state().workspace, ROOT_VIEW_ID, { kind, technology, shape, uml }).answer(), JSON.stringify(asked))
+        same(ours, new WebBoxForm(reference.state().workspace, ROOT_VIEW_ID, { kind, technology, shape, uml, sysml, pin }).answer(), JSON.stringify(asked))
         known++
       }
-      expect(known).toBeGreaterThan(80)
+      expect(known).toBeGreaterThan(130)
     } finally {
       core.sessions.free(handle)
     }
@@ -118,6 +126,93 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
       same(again, first, 'a class again')
       const saved = core.sessions.boxSaved(handle, { box: 'order', form: { ...first.form, 'uml.operations': ['+place()', 'cancel'] } }, client.measure)
       expect(saved).toMatchObject({ event: { details: { uml: { attributes: [{ name: 'id', type: 'UUID', visibility: 'private' }], operations: [{ name: 'place', visibility: 'public' }, { name: 'cancel' }] } } } })
+    } finally {
+      core.sessions.free(handle)
+    }
+  })
+
+  it('asks a part of SysML for what it says, a row each as SysML writes a feature, and says more of what is picked (J140, J176)', () => {
+    const engine: ModelObject = { id: 'engine', kind: 'box', name: 'engine', sysml: { metaclass: 'PartUsage', type: 'Engine', multiplicity: '2', attributes: [{ name: 'dry mass', type: 'Real', shortName: 'm' }], origin: { source: 's', path: [0] } } }
+    const { handle, client } = begun(holding(engine))
+    try {
+      const first = shownBy(core.sessions.boxForm(handle, { box: 'engine' }))
+      expect({ title: first.title, form: first.form, open: first.open }).toEqual({
+        title: 'Edit part',
+        form: { name: 'engine', description: '', shape: '', 'sysml.metaclass': 'PartUsage', 'sysml.isAbstract': false, 'sysml.type': 'Engine', 'sysml.multiplicity': '2', 'sysml.direction': '', 'sysml.attributes': ["<m> 'dry mass' : Real"], 'sysml.ports': [''], 'sysml.shortName': '', 'sysml.doc': '' },
+        open: [],
+      })
+      expect(first.fields.filter((field) => !field.choices)).toEqual([
+        { id: 'name', as: 'text', label: 'Title' },
+        { id: 'sysml.isAbstract', as: 'check', label: 'Abstract', title: 'SysML abstract' },
+        { id: 'sysml.type', as: 'text', label: 'Type', hint: 'e.g. Engine' },
+        { id: 'sysml.multiplicity', as: 'text', label: 'Multiplicity', hint: '1..*' },
+        { id: 'sysml.attributes', as: 'rows', label: 'attributes', row: 'Attribute', hint: 'mass : Real' },
+        { id: 'sysml.ports', as: 'rows', label: 'ports', row: 'Port', hint: 'in fuel : ~FuelPort' },
+        { id: 'sysml.shortName', as: 'text', label: 'Short name', hint: 'e.g. V1' },
+        { id: 'sysml.doc', as: 'lines', label: 'Doc', hint: 'What it is, as its doc comment says' },
+        { id: 'description', as: 'markdown', label: 'Description', hint: 'What it does. Markdown works.' },
+      ])
+      const picked = shownBy(core.sessions.boxForm(handle, { box: 'engine', form: { ...first.form, 'sysml.metaclass': 'Package' }, changed: 'sysml.metaclass' }))
+      expect({ title: picked.title, shape: picked.form['shape'], fields: picked.fields.map((field) => field.id) }).toEqual({ title: 'Edit package', shape: 'folder', fields: ['name', 'sysml.metaclass', 'sysml.shortName', 'sysml.doc', 'description'] })
+      const saved = core.sessions.boxSaved(handle, { box: 'engine', form: { ...first.form, 'sysml.ports': ['in fuel : ~FuelPort'] } }, client.measure)
+      expect(saved).toMatchObject({ event: { details: { sysml: { type: 'Engine', attributes: [{ name: 'dry mass', shortName: 'm', type: 'Real' }], ports: [{ name: 'fuel', type: 'FuelPort', direction: 'in', isConjugated: true }] } } } })
+    } finally {
+      core.sessions.free(handle)
+    }
+  })
+
+  it('asks every kind of SysML what the web asks, whatever it says, and reads each row typed as the web does', () => {
+    const boxes = sysmlBoxes.map((sysml, i): ModelObject => ({ id: `b${i}`, kind: 'box', name: sysml.metaclass, sysml }))
+    const { reference, handle, client } = begun(holding(...boxes))
+    const random = seeded(140)
+    const counts = { rows: 0, read: 0 }
+    try {
+      const { workspace } = reference.state()
+      expect(boxes.map((box) => box.sysml!.metaclass)).toEqual([...SYSML_METACLASSES])
+      for (const box of boxes) {
+        const of = { box: box.id }
+        const first = shownBy(core.sessions.boxForm(handle, of))
+        same(first, new WebBoxForm(workspace, ROOT_VIEW_ID, box).answer(), box.name)
+        for (let run = 0; run < 60; run++) {
+          const theirs = new WebBoxForm(workspace, ROOT_VIEW_ID, box)
+          const form = { ...first.form }
+          // The first is saved as it is, with nothing typed.
+          for (const field of run === 0 ? [] : first.fields.filter(({ id }) => id.startsWith('sysml.') && id !== 'sysml.metaclass')) {
+            if (random() < 0.3) continue
+            form[field.id] = another(random, field, form[field.id])
+            theirs.put(field.id, form[field.id])
+            if (field.as === 'rows') counts.rows += (form[field.id] as string[]).length
+          }
+          const event = reference.editor.editBox(box.id, theirs.name, theirs.said())
+          same(core.sessions.boxSaved(handle, { ...of, form }, client.measure), { event }, `${box.name}, run ${run}, ${JSON.stringify(form)}`)
+          const said = JSON.stringify(event.type === 'objectEdited' && event.details.sysml)
+          counts.read += said.split('"type"').length - 1
+        }
+      }
+      if (process.env['BOX_FIELDS_COUNTS']) writeFileSync(`${process.env['BOX_FIELDS_COUNTS']}.rows`, JSON.stringify(counts))
+      expect(counts.rows).toBeGreaterThan(4100)
+      expect(counts.read).toBeGreaterThan(2300)
+    } finally {
+      core.sessions.free(handle)
+    }
+  })
+
+  it('shows what a part has from its definition, says where it is changed, and saves nothing of it (J152, J172)', () => {
+    const box = (id: string, name: string, metaclass: SysmlMetaclass, more: Partial<ModelObject> = {}): ModelObject => ({ id, kind: 'box', name, sysml: { metaclass }, ...more })
+    const { reference, handle, client } = begun(holding(box('def', 'Sensing', 'PartDefinition'), box('lens', 'lens', 'PartUsage', { parent: 'def' })))
+    try {
+      for (const event of [{ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'sensor', details: { sysml: { metaclass: 'PartUsage', type: 'Sensing' } } }] as WorkspaceEvent[]) {
+        reference.store.dispatch(event)
+        core.sessions.event(handle, event, AT)
+      }
+      const { workspace } = reference.state()
+      const copy = workspace.model.objects.find(isInherited)!
+      const ours = shownBy(core.sessions.boxForm(handle, { box: copy.id }))
+      same(ours, new WebBoxForm(workspace, ROOT_VIEW_ID, copy).answer(), 'inherited')
+      expect(ours.inherited).toEqual({ says: '"sensor" has this from its definition "Sensing": change it there.', opens: 'Open Sensing', definition: 'def' })
+      const theirs = inheritedChangeProblem(workspace, reference.editor.editBox(copy.id, 'iris', {}))
+      expect(core.sessions.boxSaved(handle, { box: copy.id, form: { ...ours.form, name: 'iris' } }, client.measure)).toEqual({ refused: theirs })
+      expect(theirs).toContain('change it there')
     } finally {
       core.sessions.free(handle)
     }
@@ -184,7 +279,7 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
   })
 
   // The same seeds in parts, so that a part takes seconds and says where it was.
-  const counts = { edited: 0, added: 0, unported: 0, picked: 0, typed: 0, tables: 0, notes: 0, code: 0, classes: 0, uml: 0, sysml: 0, untouched: 0, missing: 0, measured: 0 }
+  const counts = { edited: 0, added: 0, unported: 0, picked: 0, typed: 0, tables: 0, notes: 0, code: 0, classes: 0, uml: 0, sysml: 0, sysmlPicked: 0, untouched: 0, missing: 0, measured: 0 }
   it.each([0, 1, 2])('asks and saves what the web does, on the boxes of the corpus with fields by seed, part %i', (part) => {
     const all = oneChain(chains())
     for (let start = part * 300; start < (part + 1) * 300; start++) {
@@ -194,44 +289,56 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
       const { reference, handle } = bothOf(historyOf(chain.base, chain.events), client.measure)
       const where = `${chain.file}, start ${start}`
       try {
-        const { workspace } = reference.state()
-        const view = random() < 0.3 ? ROOT_VIEW_ID : pick(random, workspace.views).id
+        const view = random() < 0.3 ? ROOT_VIEW_ID : pick(random, reference.state().workspace.views).id
         reference.view = view
         core.sessions.set(handle, { view, person: true })
+        // Few workspaces of the corpus are in SysML: some boxes are made it first, saying all their kind can.
+        const made = reference.state().workspace.model.objects.filter((object) => !object.sysml && Object.hasOwn(reference.editor.view().positions, object.id))
+        if (random() < 0.4 && made.length > 0) {
+          const object = pick(random, made)
+          const event = reference.editor.editBox(object.id, object.name, { sysml: pick(random, sysmlBoxes) })
+          reference.store.dispatch(event)
+          core.sessions.event(handle, JSON.parse(JSON.stringify(event)) as WorkspaceEvent, AT)
+        }
+        const { workspace } = reference.state()
         const shown = workspace.model.objects.filter((object) => Object.hasOwn(reference.editor.view().positions, object.id))
         // The stereotypes of profiles come with their own form.
         const profiled = profilesOf(workspace).some((profile) => profile.stereotypes.length > 0)
-        const known = (object: ModelObject) => !object.sysml && isKnown(object.uml?.metaclass) && !(object.uml && profiled)
+        const known = (object: ModelObject) => isKnown(object.uml?.metaclass) && !(object.uml && profiled)
         const plain = shown.filter(known)
         const classes = plain.filter((object) => object.uml)
-        // Most of the time a plain box, where there is one: the others are only named.
-        const box = shown.length > 0 && random() < 0.75 ? pick(random, classes.length > 0 && random() < 0.6 ? classes : plain.length > 0 && random() < 0.9 ? plain : shown) : undefined
-        const shape = pick(random, SHAPE_LIBRARIES.slice(0, 5).flatMap((library) => library.shapes))
+        const sysml = plain.filter((object) => object.sysml)
+        // Most of the time a box whose form is known, where there is one: the others are only named.
+        const some = random() < 0.8 && sysml.length > 0 ? sysml : random() < 0.6 && classes.length > 0 ? classes : random() < 0.9 && plain.length > 0 ? plain : shown
+        const box = shown.length > 0 && random() < 0.75 ? pick(random, some) : undefined
+        const shape = pick(random, SHAPE_LIBRARIES.filter((library, at) => at < 5 || (random() < 0.5 && library.shapes.some((one) => one.sysml))).flatMap((library) => library.shapes))
         const fresh = { kind: shape.kind, ...(shape.technology && { technology: shape.technology }), ...(shape.shape && { shape: shape.shape }) }
-        const of = box ? { box: box.id } : { new: fresh }
+        const of = box ? { box: box.id } : { new: { ...fresh, ...(shape.sysml && { sysml: { metaclass: shape.sysml, ...(shape.pin && { direction: shape.pin, isParameter: true }) } }) } }
         const first = core.sessions.boxForm(handle, of)
         if (box && !known(box)) {
-          expect(first, where).toEqual({ unported: box.uml && isKnown(box.uml.metaclass) && !box.sysml ? PROFILED : box.sysml ? nameOfKind('sysml', box.sysml.metaclass) : nameOfKind('uml', box.uml!.metaclass) })
+          expect(first, where).toEqual({ unported: isKnown(box.uml!.metaclass) ? PROFILED : nameOfKind(box.uml!.metaclass) })
           expect(core.sessions.boxSaved(handle, { ...of, form: { name: 'a' } }, client.measure), where).toEqual(first)
           counts.unported++
           continue
         }
-        const theirs = new WebBoxForm(workspace, view, box ?? fresh)
+        const theirs = new WebBoxForm(workspace, view, box ?? { ...fresh, sysml: shape.sysml, pin: shape.pin })
         same(first, theirs.answer(), where)
         let ours = shownBy(first)
         const touches = random() < 0.25 ? 0 : 1 + Math.floor(random() * 5)
         for (let touch = 0; touch < touches; touch++) {
           const rows = ours.fields.find((one) => one.id === 'columns')
-          const field = rows && random() < 0.3 ? rows : pick(random, ours.fields)
+          // What is another workspace's takes nothing (J99).
+          const free = ours.fields.filter((one) => !ours.linked?.fixed.includes(one.id))
+          if (free.length === 0) break
+          const field = rows && random() < 0.3 ? rows : pick(random, free)
           const value = another(random, field, ours.form[field.id])
           const form = { ...ours.form, [field.id]: value }
-          if (field.id === 'sysml.metaclass' || (field.id === 'uml.metaclass' && value !== '' && (profiled || !isKnown(value as string)))) {
-            const picked = core.sessions.boxForm(handle, { ...of, form, changed: field.id })
-            if (value !== '') expect(picked, where).toEqual({ unported: field.id === 'uml.metaclass' && isKnown(value as string) ? PROFILED : nameOfKind(field.id === 'uml.metaclass' ? 'uml' : 'sysml', value as string) })
-            else same(picked, theirs.answer(), `${where}, ${field.id} none`)
-            counts[field.id === 'uml.metaclass' ? 'uml' : 'sysml']++
+          if (field.id === 'uml.metaclass' && value !== '' && (profiled || !isKnown(value as string))) {
+            expect(core.sessions.boxForm(handle, { ...of, form, changed: field.id }), where).toEqual({ unported: isKnown(value as string) ? PROFILED : nameOfKind(value as string) })
+            counts.uml++
             continue
           }
+          if (field.id === 'sysml.metaclass') counts.sysmlPicked++
           theirs.put(field.id, value)
           // What asks for nothing is in the form the client holds, and is there when the next is asked.
           ours = field.asks ? shownBy(core.sessions.boxForm(handle, { ...of, form, changed: field.id })) : { ...ours, form }
@@ -242,12 +349,17 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
         if (ours.title.endsWith('sticky note')) counts.notes++
         if (ours.fields.some((field) => field.id === 'language')) counts.code++
         if (ours.fields.some((field) => field.id === 'uml.attributes')) counts.classes++
+        if (theirs.details.sysml.metaclass !== '') counts.sysml++
         const at = random() < 0.5 ? { x: Math.round(random() * 1000), y: Math.round(random() * 600) } : undefined
         const saved = core.sessions.boxSaved(handle, { ...of, form: ours.form, ...(!box && at && { at }) }, client.measure)
         const missing = theirs.missing()
         if (missing !== undefined) {
           same(saved, { missing: { name: missing } }, where)
           counts.missing++
+          continue
+        }
+        if (box && isInherited(box)) {
+          same(saved, { refused: inheritedChangeProblem(workspace, reference.editor.editBox(box.id, theirs.name, theirs.said())) }, `${where}, inherited`)
           continue
         }
         const event = box ? reference.editor.editBox(box.id, theirs.name, theirs.said()) : reference.editor.addBox(theirs.kind, theirs.name, theirs.said(), at)
@@ -261,8 +373,8 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
         const now = (core.sessions.shown(handle).workspace as Workspace).model
         if (canonical(now) !== canonical(after.model)) expect.fail(`${where}, applied: ${firstDifference(now, JSON.parse(JSON.stringify(after.model)))}`)
         if (box && touches === 0) {
-          // A note is named by its text, whatever a file or an agent called it.
-          const name = box.shape === 'stickyNote' ? noteTitle(box.description ?? '') : box.name
+          // A plain note is named by its text, whatever a file or an agent called it.
+          const name = box.shape === 'stickyNote' && !box.uml && !box.sysml ? noteTitle(box.description ?? '') : box.name
           expect(after.model.objects.find((object) => object.id === box.id), `${where}, nothing typed`).toEqual({ ...box, name })
           counts.untouched++
         }
@@ -278,4 +390,4 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
 })
 
 /** Half of what ran on 2026-12-30 (BOX_FIELDS_COUNTS=<file> writes it there). */
-const FLOORS = { edited: 281, added: 46, unported: 33, picked: 227, typed: 666, tables: 66, notes: 30, code: 22, classes: 29, uml: 5, sysml: 2, untouched: 79, missing: 88, measured: 1 }
+const FLOORS = { edited: 287, added: 45, unported: 28, picked: 197, typed: 754, tables: 51, notes: 19, code: 14, classes: 30, uml: 4, sysml: 122, sysmlPicked: 31, untouched: 74, missing: 89, measured: 1 }

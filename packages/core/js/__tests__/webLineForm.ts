@@ -4,23 +4,14 @@
 // core's `form` has it.
 import { effectiveNotation } from '@drillgram/model'
 import type { Connection, SysmlConnectionMetaclass, Workspace, WorkspaceEvent } from '@drillgram/model'
-import { SYSML_RELATIONSHIP_LABEL } from '../../../../apps/web/src/components/canvas/sysmlForm'
-import { RELATIONSHIP_LABEL, hasEnds, relationshipKindOf } from '../../../../apps/web/src/components/canvas/umlForm'
+import { SYSML_LINE_FIELDS } from '../../../../apps/web/src/components/canvas/sysmlLineForm'
+import type { SysmlFlowRow, SysmlLineField } from '../../../../apps/web/src/components/canvas/sysmlLineForm'
+import { hasEnds, relationshipKindOf } from '../../../../apps/web/src/components/canvas/umlForm'
 import type { EndsForm, RelationshipKind } from '../../../../apps/web/src/components/canvas/umlForm'
 import { isSysmlNotation } from '../../../../apps/web/src/lib/sysmlInUse'
 import { isUmlNotation } from '../../../../apps/web/src/lib/umlInUse'
 import { lineFormMenu, lineKindPicked, lineSaved, lineSaysNow, lineSysmlKindPicked } from '../../../../apps/web/src/session/lineFormMenu'
 import type { LineSaid } from '../../../../apps/web/src/session/lineFormMenu'
-
-/** The kinds whose form the core knows: a class diagram's (J89). */
-export const KNOWN_KINDS: readonly string[] = ['Association', 'Aggregation', 'Composition', 'Generalization', 'Realization', 'Dependency']
-
-/** What the core has no fields for yet, by its name; none for a line it knows. */
-export function unknownKind({ uml, sysml }: Pick<Connection, 'uml' | 'sysml'>): string | undefined {
-  if (sysml) return SYSML_RELATIONSHIP_LABEL[sysml.metaclass]
-  const kind = relationshipKindOf(uml)
-  return kind === '' || KNOWN_KINDS.includes(kind) ? undefined : RELATIONSHIP_LABEL[kind]
-}
 
 const ENDS = {
   'uml.source.multiplicity': 'sourceMultiplicity',
@@ -31,6 +22,11 @@ const ENDS = {
   'uml.target.navigable': 'targetNavigable',
 } as const satisfies Record<string, keyof EndsForm>
 
+/** What a transition says (a SysML one, a succession and a flow of an activity their part of it), and what else a kind of UML says. */
+const PARTS = { trigger: 'trigger', guard: 'guard', effect: 'effect' } as const satisfies Record<string, keyof EndsForm>
+const OWN = { 'uml.interrupting': 'interrupting', 'uml.extensionPoint': 'extensionPoint', 'uml.association': 'association' } as const satisfies Record<string, keyof EndsForm>
+const IN_ENDS: Readonly<Record<string, keyof EndsForm>> = { ...ENDS, ...PARTS, ...OWN }
+
 export class WebLineForm {
   readonly said: LineSaid
   private readonly umlView: boolean
@@ -38,6 +34,7 @@ export class WebLineForm {
   private readonly shown: { umlShown: boolean; sysmlShown: boolean }
   /** What was asked once stays in the form while the line is another kind. */
   private ends = false
+  private readonly held = new Set<string>()
 
   constructor(
     ws: Workspace,
@@ -63,11 +60,23 @@ export class WebLineForm {
   /** Its ends are in the form where the kind asks for them, and where the line says some that no field shows. */
   private settle() {
     this.ends ||= hasEnds(this.kind) || Object.values(ENDS).some((key) => this.said.ends[key] !== '')
+    // So is each part of its own, and each of a SysML line's.
+    for (const { id } of this.asks().fields) this.held.add(id)
+    for (const [id, says] of Object.entries(this.parts())) if (says !== '' && says !== false && (!Array.isArray(says) || says.length > 0)) this.held.add(id)
   }
 
-  /** What `lineForm` answers. */
-  answer() {
-    const { fields, open } = lineFormMenu({
+  /** What it says beside its label, its technology, its kinds and its ends, by the ids of its fields. */
+  private parts(): Record<string, unknown> {
+    const { ends, sysml } = this.said
+    return {
+      ...Object.fromEntries(Object.entries({ ...PARTS, ...OWN }).map(([id, key]) => [id, ends[key]])),
+      ...Object.fromEntries(SYSML_LINE_FIELDS.map((part) => [`sysml.${part}`, sysml[part]])),
+      'sysml.flows': sysml.flows,
+    }
+  }
+
+  private asks() {
+    return lineFormMenu({
       kind: this.kind,
       sysmlKind: this.line.sysml?.metaclass ?? '',
       technology: this.said.technology,
@@ -75,23 +84,34 @@ export class WebLineForm {
       modelled: this.umlView || this.sysmlView,
       styled: this.line.colour !== undefined || this.line.line !== undefined,
     })
+  }
+
+  /** What `lineForm` answers. */
+  answer() {
+    const { fields, open } = this.asks()
     return { form: this.flat(), fields, open }
   }
 
   flat(): Record<string, unknown> {
+    const parts = Object.entries(this.parts()).filter(([id]) => this.held.has(id))
+    const among = (of: (id: string) => boolean) => Object.fromEntries(parts.filter(([id]) => of(id)))
     return {
       label: this.said.label,
       technology: this.said.technology,
+      ...among((id) => id in PARTS),
       ...(this.shown.umlShown && { 'uml.kind': this.kind }),
       ...(this.ends && Object.fromEntries(Object.entries(ENDS).map(([id, key]) => [id, this.said.ends[key]]))),
+      ...among((id) => id in OWN),
       ...(this.shown.sysmlShown && { 'sysml.kind': this.line.sysml?.metaclass ?? '' }),
+      ...among((id) => id.startsWith('sysml.')),
     }
   }
 
   /** A field typed into. */
-  put(id: string, value: string) {
-    if (id in ENDS) Object.assign(this.said.ends, { [ENDS[id as keyof typeof ENDS]]: value })
-    else Object.assign(this.said, { [id]: value })
+  put(id: string, value: unknown) {
+    if (id === 'sysml.flows') this.said.sysml.flows = structuredClone(value) as SysmlFlowRow[]
+    else if (id.startsWith('sysml.')) this.said.sysml[id.slice('sysml.'.length) as SysmlLineField] = value as string
+    else Object.assign(id in IN_ENDS ? this.said.ends : this.said, { [IN_ENDS[id] ?? id]: value })
   }
 
   /** A kind picked: what is saved at once. `applied` gives the line as it is then. */

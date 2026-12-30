@@ -1203,8 +1203,8 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
    */
   boxForm(handle: number, asked: BoxFormOf & { form?: FormHeld; changed?: string }): BoxFormShown | { refused: string } | { unported: string }
   /**
-   * What the form of a `line` asks (J2, J37, J89; apps/web session/lineFormMenu.ts), with `form` what was typed into it so
-   * far. A line that is a kind of SysML, or of UML beyond a class diagram's, is `unported`, by its name.
+   * What the form of a `line` asks (J2, J37, J89, J143; apps/web session/lineFormMenu.ts), with `form` what was typed into it
+   * so far.
    */
   lineForm(handle: number, asked: { line: string; form?: FormHeld }): LineFormShown | { refused: string } | { unported: string }
   /**
@@ -1335,14 +1335,20 @@ export type FormHeld = Record<string, unknown>
 /** One field of a form (apps/web session/boxFormMenu.ts, `FormField`). */
 export interface FormField {
   id: string
-  /** `lines`: a text over several lines, as it is; `rows`: a list of texts, a line each. */
-  as: 'text' | 'lines' | 'markdown' | 'check' | 'choice' | 'rows' | 'columns'
+  /** `lines`: a text over several lines, as it is; `rows`: a list of texts, a line each; `entries`: a list of things that say what `parts` ask, a text each by its id. */
+  as: 'text' | 'lines' | 'markdown' | 'check' | 'choice' | 'rows' | 'columns' | 'entries'
   label: string
   /** What an empty field shows. */
   hint?: string
   title?: string
-  /** Of `rows`, a list of texts, what one is called. */
+  /** Of `rows`, a list of texts, and of `entries`, what one is called. */
   row?: string
+  /** Of `entries`, what each is asked. What else an entry says is given back with it. */
+  parts?: FormField[]
+  /** Of `entries`, the button that adds one, the `entry` it adds, and its part that gets the cursor. */
+  adds?: { label: string; title: string; entry: Record<string, string>; focus: string }
+  /** Of `entries`, the button that takes one away. */
+  removes?: { label: string; title: string }
   /** The most characters it takes. */
   max?: number
   choices?: { value: string; label: string; group?: string }[]

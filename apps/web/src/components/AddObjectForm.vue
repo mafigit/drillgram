@@ -14,7 +14,7 @@ import { PSEUDOSTATE_LABEL, constraintProblem } from './canvas/umlForm'
 import { CANVAS_STEREOTYPES } from './canvas/types'
 import type { OclParser, UmlForm } from './canvas/umlForm'
 import { SYSML_DIRECTIONS, sysmlElementHas, sysmlShape } from '@drillgram/model'
-import { SYSML_FORM_GROUPS, SYSML_LABEL } from './canvas/sysmlForm'
+import { SYSML_LABEL, sysmlFormGroups } from './canvas/sysmlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
 import { loadOcl } from '@/lib/lazyModel'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
@@ -123,6 +123,8 @@ watch(
     if (now) sysmlShown.value = true
   },
 )
+/** What it can be made, with what it was when the form opened. */
+const sysmlGroups = sysmlFormGroups(sysml.value.metaclass)
 const sysmlHas = (part: Parameters<typeof sysmlElementHas>[1]) => sysmlElementHas(sysml.value.metaclass, part)
 watch(
   () => sysml.value.metaclass,
@@ -287,7 +289,7 @@ function add() {
           <label :for="`${id}-sysml-kind`" class="field-label">SysML kind</label>
           <select :id="`${id}-sysml-kind`" v-model="sysml.metaclass" title="What it is in SysML v2" class="form-select">
             <option value="">None</option>
-            <optgroup v-for="group in SYSML_FORM_GROUPS" :key="group.label" :label="group.label">
+            <optgroup v-for="group in sysmlGroups" :key="group.label" :label="group.label">
               <option v-for="one in group.metaclasses" :key="one" :value="one">{{ SYSML_LABEL[one] }}</option>
             </optgroup>
           </select>

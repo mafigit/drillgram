@@ -4909,6 +4909,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             <div class="min-h-0" :style="{ flex: editRoom.offset }" />
             <div class="float-panel bg-popover text-popover-foreground pointer-events-auto flex max-h-full shrink-0 flex-col rounded-2xl border p-1.5 shadow-xl">
               <AddObjectForm
+                :key="editing.id"
                 v-model:name="editName"
                 v-model:details="editDetails"
                 :kind="editing.kind"

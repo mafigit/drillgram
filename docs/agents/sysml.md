@@ -573,6 +573,9 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   renamed or taken off takes its flows along). MCP: `flows` (name, type, item, from, to) and
   `multiplicity` on the junction's `add_box` and `edit_box`, `multiplicity` and the label on its
   `EndFeatureMembership` (J7).
+  The junction's form has no field for the flows and keeps them while the box stays what it is
+  (`sysmlOfForm`); no library offers a junction, so "SysML kind" names it on a box that is one and
+  offers it to no other (`sysmlFormGroups`).
 - **Flows and messages on a connection.** The flows and messages in the body of a connection or an
   interface (`connection feed connect a.x to b.y { flow of Fuel from a.x to b.y; message of Ping
   from b.y to a.x; }`) are the line's `flows` (`SysmlLineFlow`: `kind` flow or message, `name`,

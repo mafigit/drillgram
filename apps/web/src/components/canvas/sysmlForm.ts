@@ -1,4 +1,4 @@
-import { SYSML_BEHAVIOUR_SHAPE, SYSML_CONNECTION_METACLASSES, isSysmlDefinition, isSysmlUsage, parseSysmlConstraint, parseSysmlFeature, printSysmlConstraint, printSysmlFeature, printSysmlFrame, printSysmlRequirementRow, sysmlElementHas, sysmlSign, tidySysmlElement } from '@drillgram/model'
+import { SYSML_BEHAVIOUR_SHAPE, SYSML_CONNECTION_METACLASSES, isInterconnectionJunction, isSysmlDefinition, isSysmlUsage, parseSysmlConstraint, parseSysmlFeature, printSysmlConstraint, printSysmlFeature, printSysmlFrame, printSysmlRequirementRow, sysmlElementHas, sysmlSign, tidySysmlElement } from '@drillgram/model'
 import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlConstraint, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, SysmlStakeholderRow, UmlElement } from '@drillgram/model'
 import { drawnAsClassifier } from './umlForm'
 import { INTERCONNECTION_ABOUT, INTERCONNECTION_LABEL, INTERCONNECTION_RELATIONSHIP_LABEL, JUNCTION_ABOUT, JUNCTION_LABEL } from './sysmlInterconnection'
@@ -155,6 +155,16 @@ export const SYSML_FORM_GROUPS: readonly { label: string; metaclasses: readonly 
   { label: 'Behaviour', metaclasses: [...new Set<SysmlMetaclass>([...SYSML_ACTION_METACLASSES, ...SYSML_STATE_METACLASSES])] },
 ]
 
+/**
+ * The groups the form of a box offers that was `was` when it opened. A connection of three ends or more
+ * (`INTERCONNECTION_JUNCTIONS`) comes from an import or an agent and no library offers it: its own form
+ * names it, and lets it be picked again, no other box's does.
+ */
+export function sysmlFormGroups(was: SysmlMetaclass | ''): typeof SYSML_FORM_GROUPS {
+  if (!isInterconnectionJunction(was)) return SYSML_FORM_GROUPS
+  return SYSML_FORM_GROUPS.map((group) => (group.label === 'Interconnection' ? { ...group, metaclasses: [...group.metaclasses, was] } : group))
+}
+
 /** The names the form of a line gives each SysML relationship. */
 export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> = {
   Specialization: 'Specialization',
@@ -254,6 +264,8 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
       receiver: form.receiver,
       performs: form.performs,
       objective: form.objective,
+      // No field shows the flows of a connection of three ends: they stay while it is one.
+      ...(before?.metaclass === form.metaclass && { flows: before.flows }),
     }) ?? null
   )
 }

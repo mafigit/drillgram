@@ -1,4 +1,4 @@
-import { CARD, cardSize, constraintName, noteTitle, sameUml, tidySysmlElement, tidyUmlElement } from '@drillgram/model'
+import { CARD, cardSize, constraintName, noteTitle, ownSize, sameUml, tidySysmlElement, tidyUmlElement } from '@drillgram/model'
 import type { ElementKind, ModelObject, ObjectDetails, Point, Size, WorkspaceEvent } from '@drillgram/model'
 import type { LayoutEngine } from 'tidy-layout'
 import type { CardText } from '../components/canvas/cardRoom'
@@ -54,6 +54,17 @@ export function addBoxEvent(opened: Opened, { cardRoom, engine }: Placing, kind:
   }
   const at = place()
   return { type: 'objectAdded', view: opened.view.id, kind, name, details, at, ...(size && { size }) }
+}
+
+/**
+ * The change that puts a box of the model on the open view ("Add existing object", J48): asked for at a point, as in the
+ * quick menu (J34), its `middle` lies there, as large as the card then is, or as near as there is room. Without one the
+ * model gives it its usual place.
+ */
+export function placeBoxEvent(opened: Opened, engine: LayoutEngine | undefined, objectId: string, middle?: Point): WorkspaceEvent {
+  const size = ownSize(opened.workspace.model.objects.find((object) => object.id === objectId)) ?? CARD
+  const at = middle && droppedPlace(opened, engine, middle, size, false)
+  return { type: 'objectPlaced', view: opened.view.id, object: objectId, ...(at && { at }) }
 }
 
 /** The change that edits a box: its card grows or shrinks with its text on the open view. */

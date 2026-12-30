@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use super::edit::box_saved;
+use super::edit::{box_placed, box_saved};
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
     Fault, Session, box_menus, bring_menus, client, column_menu, decision_menu, error, export_menu,
@@ -417,6 +417,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
         Some("gatherSaid") => bring_menus::gather_said(asked)?,
         Some("moveInto") => box_menus::move_into(ws, asked)?,
         Some("shapes") => shape_menus::shapes(ws, view, asked)?,
+        Some("boxPlaced") => box_placed(&opened, asked)?,
         Some("quickMenu") => quick_menu::quick_menu(session, &opened, asked)?,
         Some("shapesFound") => shape_menus::shapes_found(asked)?,
         Some("kinds") => shape_menus::kinds(ws, view, asked)?,
@@ -458,7 +459,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "quickMenu" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "rowsPasted" | "boxForm" | "boxSaved" | "lineForm" | "lineSaved" | "decisions" |
+/// "gatherSaid" | "moveInto" | "shapes" | "quickMenu" | "boxPlaced" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "rowsPasted" | "boxForm" | "boxSaved" | "lineForm" | "lineSaved" | "decisions" |
 /// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
 /// "modelViews" | "modelTree" | "dependencyMatrix" | "requirements" | "boxShownAt" | "modelGraph" | "graphFile" | "linesAsked" | "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,

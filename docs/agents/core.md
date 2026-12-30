@@ -2548,6 +2548,12 @@ the core is compared with.
   the corner itself, kept as it is for a card of the usual size. Without either it has no place:
   `session_look`'s `placeNew` puts it in sight. It measures text: where a run's width is lacking it answers `{needs}` and
   is asked again with the `widths`, as a tool is. The client offers no form while the workspace is locked.
+- `boxPlaced` `{box, middle?}` → `{event}` (`placeBoxEvent` of apps/web `session/boxes.ts`; `edit.rs`): what "Add existing
+  object" puts on the open view, a `box` of `placeable`, for `session_event`. `middle` is the point the quick menu was
+  opened at, in the diagram's px: the card, as large as it is on a view it comes to (a note is square), lies with its middle
+  there, on the grid, or in the free place nearest to that. Without it, as from the toolbar, the model gives it its usual
+  place. A box the view has or cannot take is `{refused}` in the words of the tool `place_box`.
+  `js/__tests__/boxPlaced.spec.ts` compares them.
 - **"Model views"** (J98, J88; `session/model_views.rs`, apps/web `session/modelViews.ts`), five questions, all but the
   last with their `title`, what they are `about` and, where there is nothing, what is said instead (`none`):
   - `modelViews` `{tags?, decisions?}` (`modelViewsMenu`; whether those panels are open, which the client knows): the

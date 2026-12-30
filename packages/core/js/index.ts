@@ -1153,6 +1153,12 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
     measure?: ClientMeasure,
   ): { event: unknown } | { missing: Record<string, string> } | { refused: string } | { unported: string }
   /**
+   * What "Add existing object" puts on the open view (J48; apps/web session/boxes.ts, `placeBoxEvent`): the `event` to give
+   * `event` for a `box` of `placeable`. `middle`: the point the quick menu was opened at (J34); its card lies with its
+   * middle there, or in the nearest free place. Without it the model gives it its usual place.
+   */
+  boxPlaced(handle: number, asked: { box: string; middle?: Point }): { event: unknown } | { refused: string } | { unported: string }
+  /**
    * Text pasted into the row `at` of a field shown as `rows` (`rowsPasted`): the rows then and the one that gets the
    * cursor; `null` where the field takes the text itself, for one line.
    */
@@ -2046,6 +2052,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       columnsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columns' })),
       columnsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columnsPasted' })),
       boxSaved: (handle, form, measure) => measuredRounds(core.session_editor, { ...form, handle, do: 'boxSaved', widths: [] } as object, measure) as { event: unknown } | { missing: Record<string, string> } | { refused: string } | { unported: string },
+      boxPlaced: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'boxPlaced' })),
       rowsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'rowsPasted' })),
       boxForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'boxForm' })),
       lineForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'lineForm' })),

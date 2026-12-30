@@ -240,7 +240,7 @@ import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { movedWords } from './canvas/movedWords'
 import type { Standing } from './canvas/movedWords'
 import { cardFits, cardRoom } from './canvas/cardRoom'
-import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
+import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf, placeBoxEvent } from '../session/boxes'
 import type { Wanted } from '../session/boxes'
 import { hintsMenu } from '../session/hintMenu'
 import { boxShownAt, modelViewsMenu, requirementsShown } from '../session/modelViews'
@@ -249,7 +249,7 @@ import { cardUnderNote, droppedCards, notesAlong } from '../session/drag'
 import type { Held, Placed } from '../session/drag'
 import type { Importing } from '../session/imports'
 import type { Readers } from '../session/readers'
-import { copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } from '../session/places'
+import { copyPlacements as copyPlacementsOf } from '../session/places'
 import type { Opened } from '../session/places'
 import { moveMenu } from '../session/boxMenus'
 import { examplesMenu, gatherOffered, gatherSaid } from '../session/bringMenus'
@@ -1348,7 +1348,7 @@ function onQuickMenuPick(key: string, at: Point) {
   quickMenuAt.value = undefined
   const shape = quickMenuShapes.value[Number(key)]
   if (key === 'existing') {
-    existingAt.value = freePlaceNear({ x: at.x - CARD.width / 2, y: at.y - CARD.height / 2 })
+    existingAt.value = at
     pickingExisting.value = true
   } else if (shape) {
     rememberShape(shape)
@@ -1528,14 +1528,14 @@ async function markArrived(id: string) {
 
 // Adding an object that is already in the model: pick it from a list.
 const pickingExisting = ref(false)
-/** The corner it is wanted at: the quick menu's point. The usual place without. */
+/** The point it is wanted at, its middle: where the quick menu was opened (J34). The usual place without. */
 const existingAt = ref<Point>()
 // Every object of the model that is not here yet, from any depth, and where each is from: the
 // Overview first, then box by box as they come (session/offers.ts, which the core answers alike).
 const existing = computed(() => placeableOffers(workspace.value, viewId.value))
 
 function placeExisting(objectId: string) {
-  const id = addToView({ type: 'objectPlaced', view: viewId.value, object: objectId, at: existingAt.value })
+  const id = addToView(placeBoxEvent(opened(), engine.value, objectId, existingAt.value))
   stopAdding()
   if (id) void focusCard(id)
 }
@@ -2270,11 +2270,6 @@ function arrangeContext(): ArrangeContext {
 const engine = useLayoutEngine()
 /** The card being dragged and the place it would land on now. */
 const drag = ref<Placed>()
-
-/** The free place on the grid nearest to a wanted one, for a card that is not on the diagram yet. */
-function freePlaceNear(wanted: Point, size: Size = CARD, alsoTaken: readonly Box[] = []): Point {
-  return freePlaceNearOf(opened(), engine.value, wanted, size, alsoTaken)
-}
 
 const isNoteCard = (id: string) => noteIds.value.has(id)
 /** The sticky notes of the workspace: they make no frame of a group larger (J69). */

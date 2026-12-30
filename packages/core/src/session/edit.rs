@@ -573,6 +573,12 @@ impl Wanted {
     }
 }
 
+/// `droppedPlace` of a card that is no note: its middle on the point, or in the free place nearest to that.
+fn middle_near(opened: &super::Opened, at: Point, size: Size) -> Result<Point, Fault> {
+    let (x, y) = (at.x - size.width / 2.0, at.y - size.height / 2.0);
+    free_place_near(opened, Point { x, y }, size, &[])
+}
+
 /// `addBoxEvent`: the change that adds a box to the open view, its card as large as its text needs, at a
 /// free place near the one `wanted` (session/boxes.ts).
 pub(crate) fn add_box_event(
@@ -611,10 +617,7 @@ pub(crate) fn add_box_event(
     )?;
     let size = (room != CARD).then_some(room);
     let place = match (wanted, size) {
-        (Some(Wanted::Middle(at)), _) => {
-            let (x, y) = (at.x - room.width / 2.0, at.y - room.height / 2.0);
-            Some(free_place_near(opened, Point { x, y }, room, &[])?)
-        }
+        (Some(Wanted::Middle(at)), _) => Some(middle_near(opened, at, room)?),
         (Some(Wanted::Corner(at)), Some(size)) => Some(free_place_near(opened, at, size, &[])?),
         (Some(Wanted::Corner(at)), None) => Some(at),
         (None, _) => None,
@@ -742,6 +745,32 @@ pub(crate) fn edit_box_event(
         ("details", Some(Value::Object(details))),
         ("card", card),
     ]))
+}
+
+/// `placeBoxEvent`: the event that puts a `box` of the model on the open view ("Add existing object",
+/// J48), with its `middle` on the point pressed in the quick menu (J34), as large as its card then
+/// is, or as near as there is room; without one the model gives it its usual place.
+#[cfg(feature = "full")]
+pub(super) fn box_placed(opened: &super::Opened, asked: &Value) -> Answered {
+    let (ws, view) = (&opened.workspace, opened.view());
+    let id = asked["box"].as_str().unwrap_or_default();
+    box_of(ws, id)?;
+    if !crate::boxes::placeable(ws, view, id) {
+        return refused(NOT_PLACEABLE);
+    }
+    let place = match asked.get("middle").filter(|at| at.is_object()) {
+        Some(middle) => {
+            let size = crate::uml::own_size_of(crate::boxes::object(ws, id)).unwrap_or(CARD);
+            Some(middle_near(opened, point_of(middle), size)?)
+        }
+        None => None,
+    };
+    Ok(json!({ "event": event(vec![
+        ("type", Some(json!("objectPlaced"))),
+        ("view", Some(json!(view.id))),
+        ("object", Some(json!(id))),
+        ("at", place.map(point_json)),
+    ]) }))
 }
 
 /// What a person's form of a box saves: the event the web's form makes, for `session_event`. A form has
@@ -1070,6 +1099,8 @@ fn remove_boxes_from_view(session: &mut Session, args: Option<&Value>, at: &str)
     commit(session, &change, at)
 }
 
+const NOT_PLACEABLE: &str = "That box is already on this view or cannot be placed here.";
+
 fn place_box(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
     let schema = object(vec![("box_id", id()), ("at", position().optional())]);
     let args = parse_args("place_box", &schema, args)?;
@@ -1078,7 +1109,7 @@ fn place_box(session: &mut Session, args: Option<&Value>, at: &str) -> Answered 
     let object_id = text(&args, "box_id").unwrap_or_default();
     box_of(ws, object_id)?;
     if !crate::boxes::placeable(ws, view, object_id) {
-        return refused("That box is already on this view or cannot be placed here.");
+        return refused(NOT_PLACEABLE);
     }
     let change = event(vec![
         ("type", Some(json!("objectPlaced"))),

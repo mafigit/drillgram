@@ -1,7 +1,18 @@
-import { SYSML_METACLASSES, tidySysmlElement } from '@drillgram/model'
-import type { SysmlElement } from '@drillgram/model'
+import { SYSML_METACLASSES, UML_METACLASSES, tidySysmlElement, tidyUmlElement } from '@drillgram/model'
+import type { SysmlElement, UmlElement } from '@drillgram/model'
 
 // Boxes that say everything a box can: what must still be there after a form is saved or a tool has run.
+
+/** Everything a box can say in UML; each metaclass keeps its own of it (`tidyUmlElement`). */
+const ALL_UML = {
+  visibility: 'private', isAbstract: true, stereotypes: ['entity'], taggedValues: { entity: { table: 'orders' } }, applied: true,
+  attributes: [{ name: 'id', type: 'UUID', visibility: 'private', isStatic: true }], operations: [{ name: 'place', parameters: [{ name: 'at', type: 'Date' }], isQuery: true }], literals: ['RED'],
+  classifier: 'Order', slots: [{ feature: 'total', value: '42' }, { feature: 'lines' }], type: 'Engine', multiplicity: '1..*', provided: ['IOrders'], required: ['IPay', 'IShip'],
+  interaction: 'interaction-1', specification: 'inv: self.age >= 0\ninv: true', connection: 'connection-1',
+}
+
+/** A box of each UML metaclass, saying all it can. */
+export const umlBoxes: UmlElement[] = UML_METACLASSES.map((metaclass) => tidyUmlElement({ ...ALL_UML, metaclass, ...(metaclass === 'Pseudostate' && { kind: 'deepHistory' }) })!)
 
 /** Everything a box can say in SysML, but what only the model says of it (`inherited`: its form is read-only, J172). */
 const ALL_SYSML = {

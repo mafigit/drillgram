@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import {
+  BOX_SHAPES,
   ELEMENT_KINDS,
   ROOT_VIEW_ID,
   SYSML_CONNECTION_METACLASSES,
@@ -17,8 +18,8 @@ import {
 } from '@drillgram/model'
 import type { ModelObject, ObjectDetails, SysmlElement, Workspace } from '@drillgram/model'
 import AddObjectForm from '../AddObjectForm.vue'
-import { sysmlBoxes } from '../canvas/__tests__/everyPart'
-import { boxDetailsOf, boxSaid } from '../canvas/boxForm'
+import { sysmlBoxes, umlBoxes } from '../canvas/__tests__/everyPart'
+import { boxDetailsOf, boxFormOf, boxSaid } from '../canvas/boxForm'
 import { sysmlLineFormOf, sysmlOfLineForm } from '../canvas/sysmlLineForm'
 import { endsFormOf, relationshipKindOf, umlOfKind } from '../canvas/umlForm'
 
@@ -72,6 +73,27 @@ describe('the form of a box, opened and saved with nothing typed', () => {
     const after = await saved(ws, (details) => (details.sysml.metaclass = 'PartUsage'))
     expect(after.sysml).toMatchObject({ metaclass: 'PartUsage', type: 'Engine' })
     expect(after.sysml).not.toHaveProperty('flows')
+  })
+
+  it('keeps the outline a box was given, what it is in UML and in SysML beside it', async () => {
+    const lost: string[] = []
+    for (const of of [{ uml: umlBoxes[0]! }, { sysml: sysmlBoxes[0]! }, {}])
+      for (const shape of BOX_SHAPES) {
+        const ws = boxOf('box', { ...of, shape, ...(shape === 'table' && { columns: [{ name: 'id', type: 'uuid', key: 'primary' }, { name: 'at' }] }) })
+        const after = await saved(ws)
+        if (JSON.stringify(after) !== JSON.stringify(ws.model.objects[0])) lost.push(`${Object.keys(of)[0] ?? 'plain'} ${shape}: now ${after.shape}`)
+      }
+    expect(lost).toEqual([])
+  })
+
+  it('gives a box the outline of the kind picked in the form, and a new one that of the kind it starts as', async () => {
+    const after = await saved(boxOf('box', { uml: { metaclass: 'Class' }, shape: 'cylinder' }), (details) => (details.uml.metaclass = 'Package'))
+    expect(after).toMatchObject({ uml: { metaclass: 'Package' }, shape: 'folder' })
+    expect(await saved(boxOf('box', { sysml: { metaclass: 'PartUsage' }, shape: 'cylinder' }), (details) => (details.sysml.metaclass = 'Package'))).toMatchObject({ shape: 'folder' })
+    const details = reactive(boxFormOf({ kind: 'box', uml: 'UseCase' }))
+    mount(AddObjectForm, { props: { kind: 'box', name: '', details, umlInUse: true } })
+    await nextTick()
+    expect(details.shape).toBe('circle')
   })
 
   it('keeps all a box of any kind says', async () => {

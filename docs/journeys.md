@@ -6485,6 +6485,8 @@ Expected: D2 of any tool is read, not only what Drillgram's export writes (which
 exactly): "Customers" is a person, "Shop" a box with "Web App" and "Orders" inside, its line from
 "Customers" shown one level up ("browses"); the title is the diagram's, no box. Inside "Shop",
 "Web App" is filled blue, "Orders" a cylinder, "reads" red and dashed. A dialog "Imported from D2"
+3. Open the app afresh and import Drillgram's own D2 of a UML class "Order store" drawn as a cylinder;
+   open its form ("Edit") and press "Save" with nothing typed.
 says "4 boxes and 2 connections came in, laid out by Drillgram. Left out: the direction "right" and
 1 tooltip." Only the root board is read; layers, scenarios and steps, imports, icons, tooltips,
 links, positions, sizes, other styles and arrowheads are counted in the report, never dropped
@@ -6496,6 +6498,7 @@ without a word. `sql_table` is a table with its columns, `class` a UML class, a 
 
 Test: `apps/web/e2e/j187-plantuml-import.spec.ts`
 
+"Order store" is a cylinder, and is one still after its form was saved.
 1. Open the app and add a software system "Already here". Press "File", "Import", then
    "PlantUML", and open a file `shop.puml`: a class diagram titled "Shop", "Order" filled light
    blue with "+total : Money" and "+place()", "Order" realizing the interface "Payable", made of

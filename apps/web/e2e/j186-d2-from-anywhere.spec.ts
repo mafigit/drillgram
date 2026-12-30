@@ -35,3 +35,29 @@ test('J186 D2 of another tool comes in with its shapes, fills, nesting and dashe
   await expect(reads).toHaveAttribute('data-colour', 'red')
   expect(consoleErrors).toEqual([])
 })
+
+/** Drillgram's own D2 of a class drawn as a cylinder: an agent makes one of a table. */
+const STORE = `vars: {
+  c4-level: context
+}
+"OrderStore": "«table»\\nOrder store" {
+  shape: cylinder
+  # UML Class
+  # UML {"stereotypes":["table"]}
+}
+`
+
+test('J186 A class that came in as a cylinder is one still after its form is saved with nothing typed', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importDiagram('D2', STORE)
+  const store = editor.element('Order store')
+  await editor.expectShape(store, 'cylinder')
+
+  await editor.openEditForm('Order store')
+  const form = page.getByRole('form', { name: 'Edit box' })
+  await expect(form.getByRole('textbox', { name: 'Stereotypes' })).toHaveValue('table')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form).toBeHidden()
+  await editor.expectShape(store, 'cylinder')
+  expect(consoleErrors).toEqual([])
+})

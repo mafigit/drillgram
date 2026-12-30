@@ -73,6 +73,24 @@ for (const [what, open, opened] of [
     await expect(editor.element('Online Shop')).not.toBeFocused()
   })
 
+// The click a drag ends with presses nothing, and Enter in a form is a click on its button: on a busy page, whose
+// timers come late, the label was not saved (J120 in WebKit on CI). Its clock stands from the drop on: no timer comes.
+test('J2 What is typed for a new line is saved by an Enter that comes while the page is still busy with the drop', async ({ page, editor }) => {
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Online Shop')
+  const shop = (await editor.element('Online Shop').boundingBox())!
+  const to = { x: shop.x + shop.width / 2, y: shop.y + shop.height / 2 }
+  await editor.holdLine('Customer', { x: to.x - 20, y: to.y }, to)
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000)
+  await page.mouse.up()
+  await page.getByRole('textbox', { name: 'Relationship label' }).fill('Places orders in')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('textbox', { name: 'Relationship label' })).toHaveCount(0)
+  await page.clock.resume()
+  await expect(editor.relationship('Places orders in')).toBeVisible()
+})
+
 test('J2 The form for a new line\'s label stands beside the line, not on it', async ({ page, editor }) => {
   await editor.open()
   await editor.addElement('Person', 'Customer')

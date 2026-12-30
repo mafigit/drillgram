@@ -209,6 +209,18 @@ it.each([
   expect(said).toEqual(['pressed'])
 })
 
+// An Enter in a form is a click on its button, and comes before the timers of a busy page (J2).
+it('leaves a key pressed right after a drag its click', async () => {
+  canvas = mounted([frame], { take: () => ({ move: () => {}, drop: () => {}, cancel: () => {} }) })
+  await nextTick()
+  const pane = canvas.get('[data-testid="canvas-pane"]').element
+  for (const [type, clientX] of [['mousedown', 10], ['mousemove', 60], ['mouseup', 60]] as const) pane.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX }))
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+  const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+  pane.dispatchEvent(click)
+  expect(click.defaultPrevented).toBe(false)
+})
+
 /** A finger goes down on one thing, and the browser sends the click to another. */
 async function tapped(down: string, click: string, detail = 1) {
   canvas = mounted([card('a'), card('b')], { nodes: [node('a'), node('b')] })

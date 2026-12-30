@@ -65,6 +65,8 @@ The app opens on the Overview: the boxes that stand inside no other box.
     "Style".
 13. In a fresh app on a line so slow that the fonts are still on their way: add "Online Shop" and
     open the File menu, or press Ctrl/⌘ K, before the card is drawn.
+14. In a fresh app: add "Customer" and "Online Shop" and draw a line from one to the other; while the
+    page is still busy with the drop, type "Places orders in" and press Enter.
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
@@ -92,7 +94,8 @@ clear of what floats over the canvas (the key, the toolbar, the zoom buttons, th
 title): where its place beside the line is under one of them, it goes to the line's other side
 or up, and every field of it is whole on the screen, those under "Style" too. In step 13 the
 card is drawn once its fonts are there, and what was opened meanwhile stays open: the new card
-takes the keyboard only from somebody who has pressed nothing since.
+takes the keyboard only from somebody who has pressed nothing since. In step 14 the label is
+saved, however late the page's timers come: only the click the drag itself ends with presses nothing.
 
 ## J3 Open a box and go back
 

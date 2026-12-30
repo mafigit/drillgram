@@ -23,6 +23,9 @@ export const pick = <T>(from: readonly T[], r: number): T => from[Math.min(from.
 const more = (r: number) => (r * 997) % 1
 export const START = Date.UTC(2026, 0, 1)
 
+/** What is known by seat is looked up by seat: which of two browsers was heard first in the same moment is no difference. */
+const bySeat = (known: Readonly<Record<string, unknown>>) => Object.fromEntries(Object.entries(known).sort(([a], [b]) => (a < b ? -1 : 1)))
+
 /** What the browsers of one side are made of. `peer`: how one connects directly, told which browser it is. */
 export interface Side {
   live(deps: { workspace: string; role?: string; onEntered(): void; onEntries(after: number, entries: LogEntry[]): void; onKept(head: number, entries: unknown[]): void; onRole(role: string | undefined): void }): LiveBrowser
@@ -527,7 +530,8 @@ export class Net {
     this.parties.push(party)
     const later = <T>(answer: () => T): Promise<T> =>
       new Promise((resolve, reject) => {
-        this.asked.push({ say: (how) => (how === 'good' ? resolve(answer()) : reject(how === 'bad' ? Object.assign(new Error('refused'), { status: 404 }) : 'odd')) })
+        // Who asked goes on with the answer, and seals what it says of it.
+        this.asked.push({ say: (how) => this.as(party, () => (how === 'good' ? resolve(answer()) : reject(how === 'bad' ? Object.assign(new Error('refused'), { status: 404 }) : 'odd'))) })
       })
     this.as(party, () => {
       party.browser = this.side.host({
@@ -834,7 +838,7 @@ export class Net {
     this.answer()
     const lines = this.noted.splice(0).sort((a, b) => (a.by < b.by ? -1 : a.by > b.by ? 1 : 0)).map(({ line }) => line)
     for (const { id, browser } of this.parties) {
-      if (browser) lines.push(`${id}: ${JSON.stringify([browser.state.value, browser.link.value ?? null, browser.you.value, browser.people.value, browser.pointers.value, browser.selections.value])}`)
+      if (browser) lines.push(`${id}: ${JSON.stringify([browser.state.value, browser.link.value ?? null, browser.you.value, browser.people.value, bySeat(browser.pointers.value), bySeat(browser.selections.value)])}`)
     }
     return lines
   }

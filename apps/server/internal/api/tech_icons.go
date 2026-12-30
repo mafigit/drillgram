@@ -23,6 +23,8 @@ type techIcons struct {
 
 // iconList is the list, read once: a build does not change while its server runs.
 type iconList struct {
+	// list is what the build says of them, as the core takes it; nil without a list.
+	list json.RawMessage
 	// titles are the icons' titles by their names, in JSON; nil without a list.
 	titles json.RawMessage
 	names  map[string]bool
@@ -53,7 +55,7 @@ func (t *techIcons) read() iconList {
 		slog.Warn("the web app has no list of its icons, so agents without a tab go without them", "error", err)
 		return iconList{}
 	}
-	known, titles := iconList{names: make(map[string]bool, len(icons))}, make(map[string]string, len(icons))
+	known, titles := iconList{list: list, names: make(map[string]bool, len(icons))}, make(map[string]string, len(icons))
 	for _, icon := range icons {
 		known.names[icon.Name] = true
 		titles[icon.Name] = icon.Title

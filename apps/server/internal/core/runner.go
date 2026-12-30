@@ -182,6 +182,9 @@ type Want struct {
 	Want string `json:"want"`
 	// Names, for iconUrls: the icons of the app's whose pictures it shows.
 	Names []string `json:"names"`
+	// Prefix and Name, for iconPicture: the custom icon of a library.
+	Prefix string `json:"prefix"`
+	Name   string `json:"name"`
 }
 
 // rounds is how often a tool may want something: its lists, then what it chose from them.
@@ -353,6 +356,7 @@ func (i instance) given(session int, call Call) (Answer, error) {
 	gave := map[string]any{}
 	for round := 0; ; round++ {
 		answer, err := i.tool(session, call.Tool, call.Args, call.At, gave)
+		delete(gave, "appIcons") // Some 6,000, which it keeps.
 		if err != nil || len(answer.wants) == 0 {
 			return answer, err
 		}
@@ -369,7 +373,11 @@ func (i instance) given(session int, call Call) (Answer, error) {
 			if value == nil {
 				return Answer{Refused: "it needs " + want.words(), Needs: true}, nil
 			}
-			gave[want.Want] = value
+			field := want.Want
+			if field == "iconPicture" {
+				field = "iconPictures"
+			}
+			gave[field] = value
 		}
 	}
 }

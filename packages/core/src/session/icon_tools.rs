@@ -227,26 +227,71 @@ fn holds(ws: &Workspace, prefix: &str, name: &str) -> bool {
     sets.any(|set| set.prefix == prefix && set.icons.contains_key(name))
 }
 
-fn unknown_icon<T>() -> Result<T, Fault> {
-    let said = "Unknown icon. Use search_icons to find its name.";
-    Err(Fault::Refused(said.into()))
+fn unknown_icon<T>(near: &[&str]) -> Result<T, Fault> {
+    let mut said = String::from("Unknown icon. Use search_icons to find its name.");
+    if !near.is_empty() {
+        said = format!("{said} The nearest are: {}.", near.join(", "));
+    }
+    Err(Fault::Refused(said))
+}
+
+/// How many letters are to be put in, taken out or changed to make one name of the other (Levenshtein).
+fn letters_apart(one: &str, other: &str) -> usize {
+    let (one, other) = (one.as_bytes(), other.as_bytes());
+    let mut row: Vec<usize> = (0..=other.len()).collect();
+    for (i, a) in one.iter().enumerate() {
+        let mut before = row[0];
+        row[0] = i + 1;
+        for (j, b) in other.iter().enumerate() {
+            let changed = before + usize::from(a != b);
+            before = row[j + 1];
+            row[j + 1] = changed.min(before + 1).min(row[j] + 1);
+        }
+    }
+    row[other.len()]
+}
+
+/// The names an agent may have meant by one that is none, the nearest first, five at most: a name that is
+/// part of it, or it of the name, or one a few letters off. A server's session says them; the app does not.
+fn nearest<'n>(
+    session: &Session,
+    asked: &str,
+    names: impl Iterator<Item = &'n str>,
+) -> Vec<&'n str> {
+    if !session.guesses {
+        return Vec::new();
+    }
+    let part = |one: &str, of: &str| one.len() >= 3 && of.contains(one);
+    let mut near: Vec<(usize, &str)> = names
+        .filter(|name| *name != asked)
+        .filter_map(|name| {
+            if part(name, asked) || part(asked, name) {
+                return Some((name.len().abs_diff(asked.len()), name));
+            }
+            let apart = letters_apart(asked, name);
+            (apart <= asked.len() / 3).then_some((apart, name))
+        })
+        .collect();
+    near.sort_unstable();
+    near.into_iter().take(5).map(|(_, name)| name).collect()
 }
 
 /// `appIconsKnown`: an icon without a prefix has to be one of the app's.
-fn app_icon_known(icon: &str) -> Result<(), Fault> {
+fn app_icon_known(session: &Session, icon: &str) -> Result<(), Fault> {
     let app = wanted(app_icons(), want_app_icons())?;
-    if app.iter().any(|known| known.name == icon) {
+    let mut names = app.iter().map(|known| known.name.as_str());
+    if names.clone().any(|name| name == icon) {
         Ok(())
     } else {
-        unknown_icon()
+        unknown_icon(&nearest(session, icon, &mut names))
     }
 }
 
 /// `iconsKnown`: the icon a box is added or becomes another kind with (J76), one of the app's or a
 /// custom one the workspace holds.
-pub(super) fn icon_known(ws: &Workspace, icon: &str) -> Result<(), Fault> {
+pub(super) fn icon_known(session: &Session, ws: &Workspace, icon: &str) -> Result<(), Fault> {
     match icon.split_once(':') {
-        None => app_icon_known(icon),
+        None => app_icon_known(session, icon),
         Some((prefix, name)) if holds(ws, prefix, name) => Ok(()),
         Some(_) => Err(Fault::Refused(format!(
             "This workspace holds no icon {icon}. set_box_icons brings one in from a library."
@@ -266,7 +311,7 @@ fn set_box_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> 
     let brought = (icon.split_once(':')).filter(|(prefix, name)| !holds(&ws, prefix, name));
     let Some((prefix, name)) = brought else {
         if !icon.is_empty() && !icon.contains(':') {
-            app_icon_known(icon)?;
+            app_icon_known(session, icon)?;
         }
         return Ok(changed(session.commit(&set, given.at)?));
     };
@@ -274,15 +319,23 @@ fn set_box_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> 
     let libraries = wanted(given.client.icon_sets.as_ref(), want_icon_sets())?;
     let sets = catalogue_sets(&ws, libraries.as_deref().unwrap_or_default());
     let from = sets.iter().find(|set| set.prefix == prefix);
+    let whole = |set: &CatalogueSet| -> Vec<String> {
+        let names = set.names.iter();
+        names.map(|name| format!("{}:{name}", set.prefix)).collect()
+    };
+    let unknown = || {
+        let there: Vec<String> = sets.iter().flat_map(whole).collect();
+        unknown_icon(&nearest(session, icon, there.iter().map(String::as_str)))
+    };
     let Some(from) = from.filter(|set| set.names.iter().any(|known| known == name)) else {
-        return unknown_icon();
+        return unknown();
     };
     let picture = given.client.icon_pictures.get(icon);
     let in_space = from.places.iter().any(|place| place == "space");
     let place = if in_space { "space" } else { "browser" };
     let want = json!({ "want": "iconPicture", "place": place, "prefix": prefix, "name": name });
     let Some(svg) = wanted(picture, want)? else {
-        return unknown_icon();
+        return unknown();
     };
     let (details, icons) = (from.details(), json!({ name: svg }));
     if let Some(problem) = import_problem(&ws, &details, &icons) {

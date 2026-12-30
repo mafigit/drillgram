@@ -80,12 +80,7 @@ func (s *server) runOnce(c fiber.Ctx, user store.User, token store.AccessToken, 
 	answer, err := s.core.Run(c.Context(), core.Call{
 		Person: user.ID, Name: workspace.Name, View: where.view, Tool: tool, Args: args, At: time.Now(), Own: own,
 		Titles: func() json.RawMessage { return s.icons.known().titles },
-		Give: func(_ context.Context, want core.Want) (any, error) {
-			if want.Want == "iconUrls" {
-				return s.icons.urls(want.Names), nil
-			}
-			return nil, nil
-		},
+		Give:   func(ctx context.Context, want core.Want) (any, error) { return s.give(ctx, user, workspace, want) },
 		Log: func(ctx context.Context) ([]json.RawMessage, error) {
 			entries, err := s.store.LogWithin(ctx, workspace.ID, s.cfg.AgentWork.LogBytes)
 			if err != nil {
@@ -136,6 +131,83 @@ func (s *server) runOnce(c fiber.Ctx, user store.User, token store.AccessToken, 
 		return at(where, answer.Value)
 	}
 	return answer.Value, nil
+}
+
+// give gives a tool what it wants of its client: the app's icons, and what this person has now.
+func (s *server) give(ctx context.Context, user store.User, workspace store.Workspace, want core.Want) (any, error) {
+	switch want.Want {
+	case "iconUrls":
+		return s.icons.urls(want.Names), nil
+	case "appIcons":
+		if list := s.icons.known().list; list != nil {
+			return list, nil
+		}
+		return nil, noIcons
+	case "iconSets":
+		sets, err := s.spaceIcons(ctx, user, workspace)
+		if sets == nil || err != nil {
+			return []any{}, err
+		}
+		return []any{map[string]any{"place": "space", "sets": sets}}, nil
+	case "iconPicture":
+		return s.spaceIcon(ctx, user, workspace, want.Prefix, want.Name)
+	}
+	return nil, nil
+}
+
+const noIcons = refusal("This server has no list of the app's icons, which comes with the build of the web app, so it cannot look one up." + nothingChanged + " Custom icons can be brought in with import_icons.")
+
+// librarySet is a set of a library as the core takes it.
+type librarySet struct {
+	Prefix  string   `json:"prefix"`
+	Name    string   `json:"name"`
+	Licence string   `json:"licence"`
+	Author  string   `json:"author,omitempty"`
+	Names   []string `json:"names"`
+}
+
+// inItsSpace says whether a person is a member of the space a workspace is in, as reading its icons through
+// the API asks for: who is a member of the workspace alone may not see them.
+func (s *server) inItsSpace(ctx context.Context, user store.User, workspace store.Workspace) (string, error) {
+	if workspace.SpaceID == nil {
+		return "", nil
+	}
+	space, err := s.store.Space(ctx, user.ID, *workspace.SpaceID)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	return space.ID, err
+}
+
+// spaceIcons are the sets of the library of a workspace's space; none for who is no member of that.
+func (s *server) spaceIcons(ctx context.Context, user store.User, workspace store.Workspace) ([]librarySet, error) {
+	space, err := s.inItsSpace(ctx, user, workspace)
+	if space == "" || err != nil {
+		return nil, err
+	}
+	held, err := s.store.IconSets(ctx, space)
+	sets := make([]librarySet, len(held))
+	for i, set := range held {
+		sets[i] = librarySet{Prefix: set.Prefix, Name: set.Name, Licence: set.Licence, Author: set.Author, Names: set.Names}
+	}
+	return sets, err
+}
+
+// spaceIcon is the picture of an icon of that library, by its whole name; null for one that is gone.
+func (s *server) spaceIcon(ctx context.Context, user store.User, workspace store.Workspace, prefix, name string) (map[string]*string, error) {
+	picture := map[string]*string{prefix + ":" + name: nil}
+	space, err := s.inItsSpace(ctx, user, workspace)
+	if space == "" || err != nil {
+		return picture, err
+	}
+	held, err := s.store.Icons(ctx, space, prefix, []string{name})
+	if errors.Is(err, store.ErrNotFound) {
+		return picture, nil
+	}
+	if svg, is := held[name]; is {
+		picture[prefix+":"+name] = &svg
+	}
+	return picture, err
 }
 
 // writeForAgent writes what a tool changed to the end of the log, all of it or nothing, and tells who has the

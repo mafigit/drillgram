@@ -470,7 +470,7 @@ fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Meas
     uml_names_known(&opened.workspace, args.get("uml"))?;
     let icons = args.get("icons").and_then(Value::as_array);
     for icon in icons.into_iter().flatten().filter_map(Value::as_str) {
-        icon_known(&opened.workspace, icon)?;
+        icon_known(session, &opened.workspace, icon)?;
     }
     let given = text(&args, "name").unwrap_or_default().to_string();
     let kind = text(&args, "kind").unwrap_or("box").to_string();
@@ -1924,7 +1924,7 @@ fn change_box_kind(session: &mut Session, args: Option<&Value>, at: &str) -> Ans
     let object_id = text(&args, "box_id").unwrap_or_default();
     let was = box_of(&ws, object_id)?.clone();
     if let Some(icon) = text(&args, "icon") {
-        icon_known(&ws, icon)?;
+        icon_known(session, &ws, icon)?;
     }
     let metaclass = uml.as_ref().and_then(|u| u.get("metaclass")).cloned();
     let pseudostate = uml.as_ref().and_then(|u| u.get("kind")).cloned();

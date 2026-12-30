@@ -140,8 +140,12 @@ names). Everything else is a tab's agent (J7), as before.
 - **An agent undoes its own changes and no others** (`move_history`): every change it would go over has to be made with the same token, else it
   is refused. A label typed right after a line is drawn joins the line's change in the history: `ownBy` sees to it that somebody else's
   label on the agent's line is not undone with it.
-- **What needs a browser is refused before it begins** (`NeedsATab`): the icon libraries, gathering from other workspaces, the courses. So is what a tool
-  asks a client for on the way (`Answer.Needs`: an icon of the app in `add_box`).
+- **What needs a browser is refused before it begins** (`NeedsATab`): gathering from other workspaces, the courses.
+- **What a tool wants of its client the server gives** (`give` in `agent_runs.go`): the core asks before it changes anything, and is asked again with
+  what it wanted, six rounds at most (`given` in `core/runner.go`), all in the one turn and time of the call. Then it says in words what it was still without.
+- **Custom icons are the workspace's and those of its space's library**, for who is a member of that space now, as `/api/spaces/<id>/icons` has it: who
+  shares the workspace alone finds none of them and learns of none. A browser's library is never among them, which the server's description of
+  `search_icons` says (`onTheServer`; `tools.json` is a tab's too).
 - **Signs the core has no font for** (→, ✓, Greek, Japanese, emoji) have no width here, where no browser measures: the server
   opens its session with `guess`, and the core guesses them, a share of the font's size for each kind of sign
   (`packages/core/src/text/guess.rs` has the table and where it comes from). A card may be one step (20 px; in Burmese two) too tall or too short for its text until it is resized or its
@@ -150,7 +154,9 @@ names). Everything else is a tab's agent (J7), as before.
 - **The app's icons are files of the web build** (`DRILLGRAM_WEB_DIR`), read from there and never from another site (`tech_icons.go`): beside the
   pictures lies `tech-icons/icons.json`, the same list the app has in its code (`tech-icons.vite.ts`; the app never fetches it, and the installed
   app does not keep it). An SVG has the pictures of its diagram's icons and no others: the core asks for the app's (`iconUrls`), and the
-  workspace has its own. A server without the web app leaves the app's out. Past 16 MB of them the SVG is refused in words.
+  workspace has its own. A server without the web app, or with a build from before that list, starts and says so once in its log: its SVGs
+  leave the app's icons out, and a tool that is to find one is refused in words. A name that is none is refused with the nearest ones (`nearest` in the core's
+  `icon_tools.rs`, for a server's session alone). Past 16 MB of them the SVG is refused in words.
 - **An SVG of the server is the app's own** but for two things: it carries no fonts, and its lines run straight, as nothing here lays them (in a tab
   the page's layout engine does), with each label on the middle of its line.
 - **No call knows of another.** `open_workspace` finds a workspace by its name, its id or a pasted link, and answers `diagram`

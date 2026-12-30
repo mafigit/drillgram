@@ -241,6 +241,7 @@ import { movedWords } from './canvas/movedWords'
 import type { Standing } from './canvas/movedWords'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
+import type { Wanted } from '../session/boxes'
 import { hintsMenu } from '../session/hintMenu'
 import { boxShownAt, modelViewsMenu, requirementsShown } from '../session/modelViews'
 import { connectTargets as connectTargetsOf, lineDrawn } from '../session/connect'
@@ -767,8 +768,8 @@ const addingKind = ref<ElementKind | null>(null)
 const newName = ref('')
 const newDetails = ref(boxFormOf({ kind: 'box' }))
 
-/** Where the next card is wanted: the point the quick menu was opened at. The usual place without. */
-const addingAt = ref<Point>()
+/** Where the next card is wanted: a new one by its middle, the point the quick menu was opened at. The usual place without. */
+const addingAt = ref<Wanted>()
 /** The icon the new box starts with: a shape of a cloud's library is its icon (J76). */
 const addingIcon = ref<string>()
 /** The point of the diagram a button of the toolbar was dragged to: the new card's middle. */
@@ -808,7 +809,7 @@ function constrainLabelled() {
   addingConstraintOn.value = { connection }
 }
 
-function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass, pin?: 'in' | 'out') {
+function startAdding(kind: ElementKind, at?: Wanted, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass, pin?: 'in' | 'out') {
   addingPortOn.value = undefined
   addingConstraintOn.value = undefined
   if (!at) floatAt.value = undefined
@@ -1331,6 +1332,7 @@ function stopAdding() {
   addingPortOn.value = undefined
   addingConstraintOn.value = undefined
   pickingExisting.value = false
+  existingAt.value = undefined
   addingAt.value = undefined
   droppedAt.value = undefined
   floatAt.value = undefined
@@ -1344,14 +1346,13 @@ function onQuickMenuPick(key: string, at: Point) {
   }
   floatAt.value = quickMenuAt.value
   quickMenuAt.value = undefined
-  const corner = freePlaceNear({ x: at.x - CARD.width / 2, y: at.y - CARD.height / 2 })
   const shape = quickMenuShapes.value[Number(key)]
   if (key === 'existing') {
-    addingAt.value = corner
+    existingAt.value = freePlaceNear({ x: at.x - CARD.width / 2, y: at.y - CARD.height / 2 })
     pickingExisting.value = true
   } else if (shape) {
     rememberShape(shape)
-    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate, shape.sysml, shape.pin)
+    startAdding(shape.kind, { middle: at }, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate, shape.sysml, shape.pin)
   }
 }
 
@@ -1416,8 +1417,8 @@ const opened = (): Opened => ({ workspace: workspace.value, view: view.value })
 /** How this page measures a card's text and places it. */
 const placing = () => ({ cardRoom, engine: engine.value })
 
-function addBoxEvent(kind: ElementKind, given: string, details: ObjectDetails, wanted?: Point, middle?: Point): WorkspaceEvent {
-  return addBoxOf(opened(), placing(), kind, given, details, wanted, middle)
+function addBoxEvent(kind: ElementKind, given: string, details: ObjectDetails, wanted?: Wanted, dropped?: Point): WorkspaceEvent {
+  return addBoxOf(opened(), placing(), kind, given, details, wanted, dropped)
 }
 
 /** "Sticky note" in the toolbar: a note's name, then it is on the diagram, shown. */
@@ -1527,12 +1528,14 @@ async function markArrived(id: string) {
 
 // Adding an object that is already in the model: pick it from a list.
 const pickingExisting = ref(false)
+/** The corner it is wanted at: the quick menu's point. The usual place without. */
+const existingAt = ref<Point>()
 // Every object of the model that is not here yet, from any depth, and where each is from: the
 // Overview first, then box by box as they come (session/offers.ts, which the core answers alike).
 const existing = computed(() => placeableOffers(workspace.value, viewId.value))
 
 function placeExisting(objectId: string) {
-  const id = addToView({ type: 'objectPlaced', view: viewId.value, object: objectId, at: addingAt.value })
+  const id = addToView({ type: 'objectPlaced', view: viewId.value, object: objectId, at: existingAt.value })
   stopAdding()
   if (id) void focusCard(id)
 }

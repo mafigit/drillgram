@@ -2533,16 +2533,19 @@ the core is compared with.
   it is picked**: `{line, form, changed: "uml.kind"}` → that change alone, with the `form`, the `fields` and `open` as they
   are then. What else was typed waits in the `form`, but the ends go with the kind. A kind in the `form` without `changed`
   is not saved.
-- `boxSaved` `{box, form}` or `{new, form, at?}`, the `form` of `boxForm`: `{event}`, as with `details` below, or `{missing}`:
+- `boxSaved` `{box, form}` or `{new, form, at? | middle?}`, the `form` of `boxForm`: `{event}`, as with `details` below, or `{missing}`:
   what is to be said first, by the field (`{name: "Give it a name."}`, of a new box alone). What the form does not hold stays as
   the box has it, and so does what is another workspace's, whatever the form says.
-- `boxSaved` `{name, details, box}` or `{name, details, kind, at?}` (`addBoxEvent`, `editBoxEvent` of apps/web
+- `boxSaved` `{name, details, box}` or `{name, details, kind, at? | middle?}` (`addBoxEvent`, `editBoxEvent` of apps/web
   `session/boxes.ts`; `edit.rs`, which the tools use too): what a person's form of a box saves, the `event` to give
   `session_event`, with the room its card needs and its place. `details` are the form's, tidied as the event is applied.
   A new box may have `icons` among them (J76): for a shape of a cloud's library, whose `add` in `shapes` says
   `{kind, shape: 'icon', icons}`, the form's details with those `icons`, as the web's form does. An edit takes none: a
   box that is there gets its icons by `objectIconsSet`.
-  **No limits**: a pasted table of 300 columns is kept, as on the web. A new box without `at` has no place:
+  **No limits**: a pasted table of 300 columns is kept, as on the web. **Where a new box goes** is said
+  with either form in the diagram's px: `middle`, the point pressed in the quick menu (J34), and the card, as large as its text
+  needs, lies with its middle there, on the grid, or in the free place nearest to that; the client works out nothing. `at` is
+  the corner itself, kept as it is for a card of the usual size. Without either it has no place:
   `session_look`'s `placeNew` puts it in sight. It measures text: where a run's width is lacking it answers `{needs}` and
   is asked again with the `widths`, as a tool is. The client offers no form while the workspace is locked.
 - **"Model views"** (J98, J88; `session/model_views.rs`, apps/web `session/modelViews.ts`), five questions, all but the
@@ -2697,7 +2700,7 @@ lines of the corpus by seed, half of them made an association first (335 forms o
 times and a kind picked 185 times), each change on both sides; one opened and saved with nothing typed changes nothing.
 `LINE_FIELDS_COUNTS=<file>` writes the counts.
 `js/__tests__/boxForm.spec.ts` holds `boxSaved` to apps/web's `session/boxes.ts` as JSON text, on views of the corpus with
-forms by seed (406 added and 494 edited on 2026-12-29, 552 of them tables, 132 with an icon), and by hand that the form keeps what the
+forms by seed (406 added, 128 of them where a point was pressed, and 494 edited on 2026-12-30, 552 of them tables, 132 with an icon), and by hand that the form keeps what the
 tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.
 
 `js/__tests__/hintMenu.spec.ts` holds `hints` to apps/web's `session/hintMenu.ts` as JSON text, on a tenth of the

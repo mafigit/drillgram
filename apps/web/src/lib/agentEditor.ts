@@ -96,6 +96,7 @@ import type { Landscapes } from './landscapes'
 import { loadD2Reader, readDiagramText } from './pastedKind'
 import { runTutorialTool } from './agentTutorials'
 import { constraintCalled } from '../session/boxes'
+import type { Wanted } from '../session/boxes'
 import { landed, landingPlace } from '../session/landing'
 import { resizedCard } from '../components/canvas/cardResize'
 import type { Fits } from '../components/canvas/cardResize'
@@ -110,7 +111,7 @@ export interface AgentEditor {
   workspace: () => Workspace
   view: () => View
   navigate: (viewId: string) => Promise<void>
-  addBox: (kind: ElementKind, name: string, details: ObjectDetails, at?: Point) => WorkspaceEvent
+  addBox: (kind: ElementKind, name: string, details: ObjectDetails, at?: Wanted) => WorkspaceEvent
   editBox: (id: string, name: string, details: ObjectDetails) => WorkspaceEvent
   showAdded: (before: Set<string>) => string | undefined
   copies: (ids: string[]) => { object: string; at: Point }[]

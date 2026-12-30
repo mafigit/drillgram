@@ -32,18 +32,27 @@ export function constraintCalled(given: string, specification: string, was?: Pic
   return name === '' || taken ? constraintName(specification) : given
 }
 
+/** Where a new card is wanted: its corner, or the point it was asked for at, as in the quick menu (J34), its `middle` as large as it is. */
+export type Wanted = Point | { middle: Point }
+
 /**
- * The change that adds a box to the open view: `wanted` its corner, `middle` where it was dropped.
+ * The change that adds a box to the open view: `wanted` where it was asked for, `dropped` where it was let go, its middle too.
  * Asked for nowhere, it has no place: the model puts it, or the editor puts it in sight (`placeSeen`).
  */
-export function addBoxEvent(opened: Opened, { cardRoom, engine }: Placing, kind: ElementKind, given: string, details: ObjectDetails, wanted?: Point, middle?: Point): WorkspaceEvent {
+export function addBoxEvent(opened: Opened, { cardRoom, engine }: Placing, kind: ElementKind, given: string, details: ObjectDetails, wanted?: Wanted, dropped?: Point): WorkspaceEvent {
   // An OCL constraint goes by its OCL where it is given no name (J113), a sticky note always by its text (J69).
   const { uml } = details
   const name = uml?.metaclass === 'Constraint' ? constraintCalled(given, uml.specification ?? '') : details.shape === 'stickyNote' ? noteTitle(details.description ?? '') : given
   // The card is as tall as its text needs (Markdown): measured here, kept with the change.
   const room = cardRoom({ name, kind, ...details, uml: tidyUmlElement(details.uml), sysml: tidySysmlElement(details.sysml), icons: 0 })
   const size = room === CARD ? undefined : room
-  const at = middle ? droppedPlace(opened, engine, middle, room, details.shape === 'stickyNote') : wanted && size ? freePlaceNear(opened, engine, wanted, size) : wanted
+  const place = () => {
+    if (dropped) return droppedPlace(opened, engine, dropped, room, details.shape === 'stickyNote')
+    // Pressed on the empty canvas: a note goes beside a card too, not onto it.
+    if (wanted && 'middle' in wanted) return droppedPlace(opened, engine, wanted.middle, room, false)
+    return wanted && size ? freePlaceNear(opened, engine, wanted, size) : wanted
+  }
+  const at = place()
   return { type: 'objectAdded', view: opened.view.id, kind, name, details, at, ...(size && { size }) }
 }
 

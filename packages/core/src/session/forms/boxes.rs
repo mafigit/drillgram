@@ -6,7 +6,7 @@
 use serde_json::{Map, Value, json};
 
 use super::super::box_menus::box_asked;
-use super::super::edit::{add_box_event, edit_box_event, point_of};
+use super::super::edit::{Wanted, add_box_event, edit_box_event};
 use super::super::read::Stereotype;
 use super::super::{Fault, Session};
 use super::choices::{
@@ -512,7 +512,7 @@ pub(in super::super) fn form(ws: &Workspace, view: &View, asked: &Value) -> Resu
     Ok(BoxForm::asked(ws, view, asked)?.told(ws))
 }
 
-/// `{box, form}` or `{new, form, at?}` → `{event}`, or `{missing}`: what is to be said first, by its field.
+/// `{box, form}` or `{new, form, at? | middle?}` → `{event}`, or `{missing}`: what is to be said first, by its field.
 pub(in super::super) fn saved(
     session: &mut Session,
     asked: &Value,
@@ -533,8 +533,14 @@ pub(in super::super) fn saved(
         if !form.is_note() && !form.is_constraint() && trim(&form.name).is_empty() {
             return Ok(json!({ "missing": { "name": "Give it a name." } }));
         }
-        let at = asked.get("at").filter(|at| at.is_object()).map(point_of);
-        add_box_event(&opened, measure, &form.kind, form.name, said, at)?
+        add_box_event(
+            &opened,
+            measure,
+            &form.kind,
+            form.name,
+            said,
+            Wanted::of(asked),
+        )?
     };
     Ok(json!({ "event": event }))
 }

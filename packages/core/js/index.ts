@@ -1144,12 +1144,12 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
    * What a person's form of a box saves (apps/web session/boxes.ts, `addBoxEvent` and `editBoxEvent`): the `event` to
    * give `event`, with the room its card needs and its place; of `box`, else a new one of a `kind`, `at` where it is
    * wanted. It takes what the web's form keeps: more columns and longer names than the tools `add_box` and `edit_box`.
-   * Without `at` a new one has no place: `placeNew` puts it in sight. With the `form` of `boxForm` in place of `name` and
+   * Without `at` and `middle` a new one has no place: `placeNew` puts it in sight. With the `form` of `boxForm` in place of `name` and
    * `details`, `missing` says what is to be filled in first, by the field.
    */
   boxSaved(
     handle: number,
-    form: ({ name: string; details: object } & ({ box: string } | { kind: string; at?: Point })) | (BoxFormOf & { form: FormHeld; at?: Point }),
+    form: ({ name: string; details: object } & ({ box: string } | ({ kind: string } & NewCardAt))) | (BoxFormOf & { form: FormHeld } & NewCardAt),
     measure?: ClientMeasure,
   ): { event: unknown } | { missing: Record<string, string> } | { refused: string } | { unported: string }
   /**
@@ -1656,6 +1656,12 @@ export interface RequirementsShown {
   rows: { id: string; depth: number; shortName: string; name: string; text: string; satisfiedBy: string; verifiedBy: string; about: string }[]
   none?: string
 }
+
+/**
+ * Where a new card is wanted, in the diagram: `at` its corner, or `middle` the point pressed, as in the quick menu (J34): the
+ * card, as large as its text needs, then lies with its middle there, on the grid, or in the nearest free place.
+ */
+export type NewCardAt = { at?: Point; middle?: never } | { at?: never; middle?: Point }
 
 /** The model's graph as its dialog draws it (J98; `GraphDrawn`, apps/web session/modelGraph.ts). */
 export interface GraphDrawn {

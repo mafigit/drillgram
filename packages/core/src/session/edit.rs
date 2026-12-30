@@ -490,7 +490,7 @@ fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Meas
         &kind,
         given.clone(),
         details,
-        args.get("at").map(point_of),
+        args.get("at").map(point_of).map(Wanted::Corner),
     )?;
     let before = cards(view);
     if !session.commit(&change, at)? {
@@ -555,6 +555,24 @@ pub(super) fn constraint_called(
     Ok(given)
 }
 
+/// Where a new card is wanted (`Wanted`): its corner, or the point it was asked for at, its middle as large as it is.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Wanted {
+    Corner(Point),
+    #[cfg_attr(not(feature = "full"), expect(dead_code, reason = "a form's alone"))]
+    Middle(Point),
+}
+
+impl Wanted {
+    /// What a form is saved with: `middle`, else `at`.
+    #[cfg(feature = "full")]
+    pub(super) fn of(asked: &Value) -> Option<Wanted> {
+        let point = |key| asked.get(key).filter(|at| at.is_object()).map(point_of);
+        let corner = || point("at").map(Wanted::Corner);
+        point("middle").map(Wanted::Middle).or_else(corner)
+    }
+}
+
 /// `addBoxEvent`: the change that adds a box to the open view, its card as large as its text needs, at a
 /// free place near the one `wanted` (session/boxes.ts).
 pub(crate) fn add_box_event(
@@ -563,7 +581,7 @@ pub(crate) fn add_box_event(
     kind: &str,
     given: String,
     details: Map<String, Value>,
-    wanted: Option<Point>,
+    wanted: Option<Wanted>,
 ) -> Result<Value, Fault> {
     // An OCL constraint goes by its OCL where it is given no name (J113), a sticky note always by its
     // text (J69).
@@ -593,9 +611,13 @@ pub(crate) fn add_box_event(
     )?;
     let size = (room != CARD).then_some(room);
     let place = match (wanted, size) {
-        (Some(wanted), Some(size)) => Some(free_place_near(opened, wanted, size, &[])?),
-        (wanted, None) => wanted,
-        (None, Some(_)) => None,
+        (Some(Wanted::Middle(at)), _) => {
+            let (x, y) = (at.x - room.width / 2.0, at.y - room.height / 2.0);
+            Some(free_place_near(opened, Point { x, y }, room, &[])?)
+        }
+        (Some(Wanted::Corner(at)), Some(size)) => Some(free_place_near(opened, at, size, &[])?),
+        (Some(Wanted::Corner(at)), None) => Some(at),
+        (None, _) => None,
     };
     Ok(event(vec![
         ("type", Some(json!("objectAdded"))),
@@ -723,7 +745,8 @@ pub(crate) fn edit_box_event(
 }
 
 /// What a person's form of a box saves: the event the web's form makes, for `session_event`. A form has
-/// no limits as the tools have. `box`, else `kind` and where the card is wanted (`at`).
+/// no limits as the tools have. `box`, else `kind` and where the card is wanted
+/// (`at` its corner, `middle` the point pressed).
 #[cfg(feature = "full")]
 pub(super) fn box_saved(
     session: &mut Session,
@@ -736,8 +759,7 @@ pub(super) fn box_saved(
     let event = match (asked["box"].as_str(), asked["kind"].as_str()) {
         (Some(id), _) => edit_box_event(&opened, measure, id, given, details)?,
         (None, Some(kind)) => {
-            let at = asked.get("at").filter(|at| at.is_object()).map(point_of);
-            add_box_event(&opened, measure, kind, given, details, at)?
+            add_box_event(&opened, measure, kind, given, details, Wanted::of(asked))?
         }
         _ => return refused("A form is of a box or of a kind."),
     };

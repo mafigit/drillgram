@@ -42,7 +42,7 @@ import { lessonShown } from '../../../../apps/web/src/session/lessonShown'
 import type { LessonOpen, LessonPress, LessonShown } from '../../../../apps/web/src/session/lessonShown'
 import { quizAnswer, quizDraft, quizPressed } from '../../../../apps/web/src/session/quizShown'
 import type { QuizDraft, QuizPress } from '../../../../apps/web/src/session/quizShown'
-import { bookmarkOf } from '../../../../apps/web/src/tutorials/bookmark'
+import { bookmarkOf, lessonClosed } from '../../../../apps/web/src/tutorials/bookmark'
 import { courseAfter } from '../../../../apps/web/src/tutorials/catalogue'
 
 // What the lesson's modules ask of the page as they load.
@@ -278,6 +278,7 @@ const shownCount = { panels: 0, presses: 0, answers: 0, parts: {} as Record<stri
 const counting = (shown: LessonShown) => {
   const there = (what: string, is: unknown) => is && count(shownCount.parts, what)
   const { outline, end, step, foot } = shown
+  there('folded', shown.folded)
   there('outline', outline)
   there('a jump asked', outline?.asks)
   for (const [words, name] of [[' opens a new', 'jump: new'], [' opens your workspace', 'jump: own there'], [" opens the course's", 'jump: there'], [' replaces your own', 'jump: own here'], [' replaces the diagram', 'jump: here']] as const) there(name, outline?.asks?.says.includes(words))
@@ -297,6 +298,9 @@ const counting = (shown: LessonShown) => {
   if (foot && 'asks' in foot) there(foot.asks.about, true)
   else there('finish', foot?.buttons.some((button) => button.key === 'finish'))
 }
+
+/** What a client hands in, the course's lesson folded to its rail. */
+const foldedIn = <T extends { bookmarks: Bookmarks }>(tutorials: T, course: string): T => ({ ...tutorials, bookmarks: { ...tutorials.bookmarks, [course]: { ...tutorials.bookmarks[course]!, folded: true } } })
 
 /** Both, side by side. */
 class Both {
@@ -326,6 +330,20 @@ class Both {
     this.reference.fits = 0
     if (fit !== fits) throw new Error(`after ${after} the core ${fit ? 'shows' : 'does not show'} the diagram whole, and the reference does${fits ? '' : ' not'}`)
     if (difference) throw new Error(`after ${after} the core and the reference differ: ${JSON.stringify(difference).slice(0, 1500)}`)
+    this.closed(after)
+  }
+
+  /** A lesson that is closed is offered again (J168), and a workspace of no course has none. */
+  private closed(after: string) {
+    const kept = this.reference.lesson.bookmark.value
+    if (kept?.open) return
+    const said = core.sessions.lesson(this.client.handle, { tutorials: this.client.tutorials(), workspaces: plain(others.value) }, clientCounting(measured).measure)
+    // Before the course file is there.
+    if (said && 'wants' in said) return
+    const closed = lessonClosed(kept)
+    const difference = firstDifference(plain(said), closed ? { closed } : null)
+    if (difference) throw new Error(`after ${after} the lesson closed: the core and the web differ: ${JSON.stringify(difference)}`)
+    count(shownCount.parts, closed ? 'closed' : 'no lesson')
   }
 
   /** A tool called on both: what it says. */
@@ -376,6 +394,7 @@ class Both {
         ...(chance(0.2) && { lit: true }),
       }
       const touch = chance(0.4)
+      const folded = chance(0.2)
       const ws = store.workspace.value
       const next = courseAfter(course.id)
       const theirs = (quiz?: QuizDraft): LessonShown =>
@@ -384,7 +403,7 @@ class Both {
             entry: lesson.entry.value,
             course,
             place: lesson.place.value,
-            bookmark: lesson.bookmark.value,
+            bookmark: { ...lesson.bookmark.value!, ...(folded && { folded }) },
             checks: lesson.checks.value,
             result: lesson.result.value,
             done: lesson.done,
@@ -401,7 +420,7 @@ class Both {
         core.sessions.lesson(
           client.handle,
           {
-            tutorials: client.tutorials(),
+            tutorials: folded ? foldedIn(client.tutorials(), course.id) : client.tutorials(),
             workspaces: others.value,
             open,
             touch,
@@ -931,13 +950,13 @@ describe('the lesson as its panel shows it (J118, J119, J159, J166)', () => {
       await both.shown(60)
     }, startHistory(start!.reduce((ws, event) => applyEvent(ws, event), emptyWorkspace())))
   })
-  it('is none in a workspace of no course, and where the lesson is closed', () => played(async (both) => {
+  it('is none in a workspace of no course, and offered again where the lesson is closed (J168)', () => played(async (both) => {
     const shown = () => core.sessions.lesson(both.client.handle, { tutorials: { workspace: HERE, bookmarks: plain(both.client.bookmarks) }, workspaces: [] }, clientCounting(measured).measure)
     expect(shown()).toBeNull()
     await at(both, 'fixture')
     expect(shown()).toMatchObject({ where: { module: 'Module 1 of 3' }, step: { id: both.step.id } })
     both.client.bookmarks.fixture = { ...both.client.bookmarks.fixture!, open: false }
-    expect(shown()).toBeNull()
+    expect(shown()).toEqual({ closed: lessonClosed(both.client.bookmarks.fixture) })
   }))
   it('wants the course file once, and says which quiz is none', async () => {
     const other = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
@@ -1370,7 +1389,7 @@ describe('what was compared', () => {
     for (const words of refusals) expect([...counted.refused.keys()].some((one) => words.test(one)), String(words)).toBe(true)
     expect(fileAsked).toBe(1)
     const parts = {
-      outline: 1_600, 'a jump asked': 800, 'jump: here': 700, 'jump: own here': 60, 'jump: there': 5, 'jump: own there': 20, 'jump: new': 50, end: 380, 'end, all done': 20, 'end, the next course': 100, 'pair again': 20, why: 600, 'all passed': 680, clues: 750,
+      closed: 20, 'no lesson': 20, folded: 1_050, outline: 1_600, 'a jump asked': 800, 'jump: here': 700, 'jump: own here': 60, 'jump: there': 5, 'jump: own there': 20, 'jump: new': 50, end: 380, 'end, all done': 20, 'end, the next course': 100, 'pair again': 20, why: 600, 'all passed': 680, clues: 750,
       remember: 260, choose: 1_200, sort: 550, order: 70, pick: 60, feedback: 270, 'feedback, a last line': 150, found: 1, finish: 140, 'Continue anyway?': 700, 'Back to the module before': 800,
     }
     for (const [part, least] of Object.entries(parts)) expect(shownCount.parts[part] ?? 0, part).toBeGreaterThanOrEqual(least)

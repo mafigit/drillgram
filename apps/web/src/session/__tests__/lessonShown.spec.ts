@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CheckStatus, Tutorial } from '@drillgram/model'
-import { newBookmark } from '../../tutorials/bookmark'
-import { lessonShown } from '../lessonShown'
+import { lessonClosed, newBookmark } from '../../tutorials/bookmark'
+import { LESSON_WORDS, lessonShown } from '../lessonShown'
 import type { JumpPlace, LessonNow, LessonShown } from '../lessonShown'
 
 const work = { solve: () => [], checks: [] }
@@ -32,6 +32,24 @@ describe('a lesson as its panel shows it (J118, J159, J166)', () => {
     const now = shown({ checks: [passing('a'), failing('b', 'No.')], bookmark: { ...newBookmark('t', 'w'), finished: ['r', 'gone'] } })
     expect(now).toMatchObject({ where: { module: 'Module 2 of 2', title: 'Draw', step: 'Step 1 of 2' }, brief: 'Step 1 of 2 · 1 of 2 checks', passed: false, progress: 33 })
     expect(shown().brief).toBe('Step 1 of 2')
+  })
+
+  it('says whether it is folded to its rail, as the bookmark keeps it', () => {
+    expect(shown({ bookmark: { ...newBookmark('t', 'w'), folded: true } }).folded).toBe(true)
+    expect(shown({ bookmark: { ...newBookmark('t', 'w'), folded: false } })).not.toHaveProperty('folded')
+    expect(shown()).not.toHaveProperty('folded')
+  })
+
+  it('has the words of the panel itself with it, at a step and at the end', () => {
+    expect(shown().words).toBe(LESSON_WORDS)
+    expect(shown({ open: { ended: true } }).words).toMatchObject({ lesson: 'Lesson', progress: 'Course progress', checks: 'Checks', clues: 'Clues for this step', close: { says: 'Close the lesson' } })
+  })
+
+  it('offers a closed lesson again, and none where it is open or there is none (J168)', () => {
+    const kept = newBookmark('t', 'w')
+    expect(lessonClosed({ ...kept, open: false })).toEqual({ key: 'reopen', says: 'Resume lesson', about: 'Resume lesson: the course of this workspace, where you left it' })
+    expect(lessonClosed(kept)).toBeUndefined()
+    expect(lessonClosed(undefined)).toBeUndefined()
   })
 
   it('says a reason that several open checks share once', () => {
@@ -68,9 +86,9 @@ describe('a lesson as its panel shows it (J118, J159, J166)', () => {
   it('has an outline in parts, folds one that is done, and says what a jump does before it is made', () => {
     const entry = { id: 't', name: 'Trains', about: '', minutes: 1, parts: [{ title: 'One', from: 0 }, { title: 'Two', from: 1 }] }
     const outline = (more: Partial<LessonNow> = {}) => shown({ entry, done: (step) => step.id === 'r', open: { outline: true }, ...more }).outline!
-    expect(outline().parts).toMatchObject([{ title: 'One', open: false, modules: [{ number: '1', done: true }] }, { title: 'Two', open: true, modules: [{ at: 1, here: 'You are here', done: false }] }])
+    expect(outline().parts).toMatchObject([{ title: 'One', about: 'Modules: One', open: false, modules: [{ number: '1', done: true }] }, { title: 'Two', open: true, modules: [{ at: 1, here: 'You are here', done: false }] }])
     expect(outline({ open: { outline: true, unfolded: { One: true } } }).parts[0]!.open).toBe(true)
-    expect(outline({ entry: undefined }).parts).toMatchObject([{ title: '', modules: [{}, {}] }])
+    expect(outline({ entry: undefined }).parts).toMatchObject([{ title: '', about: 'Modules', modules: [{}, {}] }])
     const says = (place: JumpPlace) => outline({ open: { outline: true, jump: 0 }, jumpPlace: () => place }).asks!.says
     expect(says({ kind: 'new', name: 'Mine' })).toBe('Jumping to "Start" opens a new, empty workspace for it, "Mine". This workspace keeps its diagram.')
     expect(says({ kind: 'there', name: 'Mine', own: true, here: 'Here' })).toContain('opens your workspace "Mine" again')

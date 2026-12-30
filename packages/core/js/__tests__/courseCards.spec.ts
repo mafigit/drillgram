@@ -1,5 +1,6 @@
 // The catalogue of courses (J159, J166) for a native app (#105): what the card of each says and offers, and what its
-// press opens or makes, against what the web app shows and does (apps/web session/courseCards.ts), as JSON text. On
+// press opens or makes, and what the workspace of a course says on Home and before it is deleted (J161), against what the web
+// app shows and does (apps/web session/courseCards.ts, tutorials/bookmark.ts), as JSON text. On
 // seeded bookmarks and workspaces: the bookmarks are read by the web's own reader, from its storage.
 // `COURSE_CARDS_COUNTS=<file>` writes what was compared there, from which the floors are set.
 import { writeFileSync } from 'node:fs'
@@ -8,7 +9,7 @@ import { checkpointEvent } from '@drillgram/model'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { COURSES_ABOUT, COURSES_TITLE, coursePressed, courseShown } from '../../../../apps/web/src/session/courseCards'
 import type { WorkspaceThere } from '../../../../apps/web/src/session/courseCards'
-import { bookmarkOf } from '../../../../apps/web/src/tutorials/bookmark'
+import { bookmarkOf, courseOfWorkspace } from '../../../../apps/web/src/tutorials/bookmark'
 import { COURSES } from '../../../../apps/web/src/tutorials/catalogue'
 import type { CourseEntry } from '../../../../apps/web/src/tutorials/catalogue'
 import { firstDifference } from '../canonical'
@@ -38,6 +39,7 @@ vi.stubGlobal('window', { localStorage: { getItem: () => kept } })
 afterAll(() => vi.unstubAllGlobals())
 
 const FLOORS = { catalogues: 4000, done: 1200, finished: 200, steps: 1150, modules: 1300, lengths: 9000, start: 3500, resume: 2200, review: 620, both: 150, none: 8000, opened: 4200, begun: 690, outlined: 2200, made: 3500, after: 3500, nothing: 4200 }
+const PLACE_FLOORS = { asked: 4000, none: 5300, place: 630, module: 680, bare: 1250, courses: 240 }
 const IDS = ['w1', 'w2', 'w3', 'w4', 'w5']
 
 /** The workspaces there are: some of a course's name, some of them shared by somebody else. */
@@ -82,7 +84,31 @@ describe('the courses as they are offered (J159, J166)', () => {
     expect(core.courses.cards(ask)).toEqual({ wants: [{ want: 'courses' }] })
     expect(core.courses.press({ ...ask, course: 'c4' })).toEqual({ wants: [{ want: 'courses' }] })
     expect(core.courses.cards({ ...ask, courses: file })).toMatchObject({ title: COURSES_TITLE, about: COURSES_ABOUT })
+    expect(core.courses.places(ask)).toEqual([])
     expect(() => core.courses.press({ ...ask, course: 'cobol' })).toThrow('no course cobol')
+  })
+
+  it('says of the workspaces of a course what Home and the question before a delete say, by seed (J159, J161)', () => {
+    const counts = { asked: 0, none: 0, place: 0, module: 0, bare: 0, courses: 0 }
+    for (let start = 0; start < 4000; start++) {
+      const random = drawnFor(`course places ${start}`)
+      const workspaces = workspacesOf(random)
+      // One of a course that is no more, too: the first that names a workspace counts, its course there or not.
+      const ids = ['gone', ...COURSES.map(({ id }) => id)].sort(() => random() - 0.5)
+      const bookmarks = Object.fromEntries(ids.filter(() => random() < 0.7).map((id) => [id, bookmarkBy(random, id)]))
+      kept = JSON.stringify(bookmarks)
+      const theirs = workspaces.flatMap(({ id }) => {
+        const said = courseOfWorkspace(id)
+        counts[!said ? 'none' : said.says.endsWith('steps done') ? 'place' : said.says.includes('Module') ? 'module' : 'bare']++
+        return said ? [{ id, ...said }] : []
+      })
+      const difference = same(core.courses.places({ bookmarks, workspaces }), theirs)
+      if (difference) expect.fail(`start ${start}: ${JSON.stringify(difference)}\n${kept}\n${JSON.stringify(workspaces)}`)
+      counts.asked++
+      if (new Set(theirs.map(({ goes }) => goes)).size > 1) counts.courses++
+    }
+    if (process.env.COURSE_CARDS_COUNTS) writeFileSync(`${process.env.COURSE_CARDS_COUNTS}.places`, JSON.stringify(counts))
+    for (const [what, floor] of Object.entries(PLACE_FLOORS)) expect(counts[what as keyof typeof counts], what).toBeGreaterThanOrEqual(floor)
   })
 
   it('says and does what the web does, by seed', () => {

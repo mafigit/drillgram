@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_LOG, ROOT_VIEW_ID, checkpointEvent, emptyWorkspace, record, resumeAt, startHistory, undo } from '@drillgram/model'
 import type { History, WorkspaceEvent } from '@drillgram/model'
-import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark, partsOf, placeSaid, progressOf } from '../bookmark'
+import { bookmarkInWorkspace, bookmarkOf, courseOfWorkspace, keepBookmark, loadedIn, newBookmark, partsOf, placeSaid, progressOf } from '../bookmark'
 import type { Bookmark } from '../bookmark'
 import { fixtureTutorial } from '../fixture/course'
 
@@ -70,6 +70,23 @@ describe('the place a bookmark says in words (J166)', () => {
   it('says the module for a bookmark kept before the course\'s count, and nothing without a place', () => {
     expect(placeSaid({ ...newBookmark('fixture', 'w1'), at: { module: 1, modules: 3 } })).toBe('Module 2 of 3')
     expect(placeSaid(newBookmark('fixture', 'w1'))).toBeUndefined()
+  })
+})
+
+describe('the workspace of a course (J159, J161)', () => {
+  const at = { module: 2, modules: 3, step: 0, steps: 1, total: 7 }
+  it('says where the learner is in the one the lesson is in, and that it is a course\'s in one of another part', () => {
+    keepBookmark({ ...newBookmark('fixture', 'w2'), finished: ['add-platform'], at, parts: { 0: 'w1', 2: 'w2' } })
+    expect(courseOfWorkspace('w2')).toEqual({ says: 'Course · 1 of 7 steps done', goes: 'Your place in "How courses work" goes with it.' })
+    expect(courseOfWorkspace('w1')).toEqual({ says: 'Course', goes: 'Your place in "How courses work" goes with it.' })
+    expect(courseOfWorkspace('w3')).toBeUndefined()
+  })
+
+  it('says no place before there is one, and nothing of a course that is no more', () => {
+    keepBookmark(newBookmark('fixture', 'w4'))
+    expect(courseOfWorkspace('w4')?.says).toBe('Course')
+    keepBookmark(newBookmark('gone', 'w5'))
+    expect(courseOfWorkspace('w5')).toBeUndefined()
   })
 })
 

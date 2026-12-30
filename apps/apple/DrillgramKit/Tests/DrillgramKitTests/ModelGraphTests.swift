@@ -26,4 +26,23 @@ import Testing
     }
     for (i, a) in boxes.enumerated() { for b in boxes[(i + 1)...] { #expect(!a.intersects(b), "\(a) on \(b)") } }
   }
+
+  /// The graph's file (J98, `graphFile`): an SVG with each box where the layout put it, its title and
+  /// key; JSON of the nodes and edges for a graph database; named after the workspace.
+  @Test func theGraphIsSavedAsSVGAndJSON() async throws {
+    let example = try Core.loadExample()
+    let session = try await Session.open(example)
+    try await session.name("Shop")
+    let graph = try await session.modelGraph()
+    let placed = try Core.graphLayout(graph.layout)
+    let places = Dictionary(uniqueKeysWithValues: zip(graph.nodes.map(\.id), placed.places))
+    let svg = try await session.graphFile(.svg, places: places)
+    #expect(svg.name.hasSuffix(".svg") && svg.name.contains("Shop"), svg.name)
+    #expect(svg.text.hasPrefix("<svg") && svg.text.contains("Web Shop"))
+    let json = try await session.graphFile(.json)
+    #expect(json.name.hasSuffix(".json"), json.name)
+    let read = try #require(try JSONSerialization.jsonObject(with: Data(json.text.utf8)) as? [String: Any])
+    #expect((read["nodes"] as? [Any])?.count == example.model.objects.count, "\(read.keys)")
+    #expect(read["edges"] != nil)
+  }
 }

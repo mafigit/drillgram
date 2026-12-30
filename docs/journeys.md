@@ -3509,7 +3509,7 @@ gathers and updates with a tab, and without one too (J201, step 11): from the wo
 
 ## J100 Containers from a Docker Compose file, and what differs
 
-Test: `apps/web/e2e/j100-docker-compose.spec.ts`; iPad and iPhone (step 3's comparison: a service not in the model added, a file opened into the field): `apps/apple/DrillgramUITests/ComposeJourney.swift`
+Test: `apps/web/e2e/j100-docker-compose.spec.ts`; iPad and iPhone (step 3's comparison: a file opened into the field, a service not in the model added): `apps/apple/DrillgramUITests/ComposeJourney.swift`
 
 1. Open the app and import a Docker Compose file (File menu, "Import", then "Docker Compose",
    paste, "Import diagram") of the project "shop" with the services "web" (built from `./web`),

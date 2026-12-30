@@ -26,8 +26,13 @@ import XCTest
     XCTAssertTrue(app.textViews["Docker Compose"].waitForExistence(timeout: Journey.patience), "its panel")
   }
 
-  /// A Compose file opened from Files into the field (given by its path, as the picker would).
-  func testAComposeFileIsOpenedIntoTheField() throws {
+  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
+
+  /// A Compose file opened from Files into the field (given by its path, as the picker would): a
+  /// service not in the model is added. Not typed: on iOS 27.2 typing took the keyboard to the
+  /// hardware one's bar, the sheet came down, and the touch on Compare brought the keyboard back,
+  /// the sheet up under the finger, and Compare was never pressed.
+  func testAServiceNotInTheModelIsAdded() throws {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).yaml")
     try Data("services:\n  mailer:\n    image: acme/mailer:2\n".utf8).write(to: file)
     app.launchEnvironment["DRILLGRAM_IMPORT_FILE"] = file.path
@@ -36,24 +41,6 @@ import XCTest
     app.buttons["Open a file"].tap()
     let compare = app.buttons["Compare"]
     XCTAssertTrue(compare.waitForEnabled(), "the file in the field")
-    compare.tap()
-    XCTAssertTrue(app.buttons["Add mailer"].waitForExistence(timeout: Journey.patience), "compared")
-  }
-
-  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
-
-  func testAServiceNotInTheModelIsAdded() {
-    launch()
-    openThePanel()
-    let file = app.textViews["Docker Compose"]
-    file.tap()
-    file.typeText("services:\n  mailer:\n    image: acme/mailer:2\n")
-    // Pressed once the field holds all of the file: its text comes after the keys, and Compare is
-    // pressable from the first letter on.
-    let whole = Expected(predicate: NSPredicate(format: "value CONTAINS 'acme/mailer:2'"), object: file)
-    XCTAssertEqual(Waiter().wait(for: [whole], timeout: Journey.patience), .completed, "the file typed")
-    let compare = app.buttons["Compare"]
-    XCTAssertTrue(compare.waitForEnabled(), "Compare, the file typed")
     compare.tap()
     let add = app.buttons["Add mailer"]
     XCTAssertTrue(add.waitForExistence(timeout: Journey.patience), "not in the model")

@@ -111,7 +111,6 @@ import {
   stereotypesAvailable,
   sysmlDiagramOfView,
   inheritedChangeProblem,
-  inheritedFrom,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
@@ -119,6 +118,7 @@ import { endsFormOf, relationshipKindOf, umlOfForm } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind } from './canvas/umlForm'
 import { sysmlOfForm } from './canvas/sysmlForm'
 import { sysmlLineFormOf } from './canvas/sysmlLineForm'
+import { inheritedOf } from '../session/boxFormMenu'
 import { lineKindPicked, lineSaved, lineSaysNow, lineSysmlKindPicked } from '../session/lineFormMenu'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { MAX_ZOOM } from './canvas/camera'
@@ -1813,14 +1813,10 @@ function startEditing(objectId: string, at: Point) {
  * What the card being edited has from its definition (J152): its form shows it read-only and
  * offers that definition (J172), where it offered Save and the change was then refused.
  */
-const editingFrom = computed(() => (editing.value === undefined ? undefined : inheritedFrom(workspace.value, editing.value.id)))
-const editingInherited = computed(() => {
-  const from = editingFrom.value
-  return from && { usage: from.usage?.name ?? from.copy.name, ...(from.definition && { definition: from.definition.name }) }
-})
+const editingInherited = computed(() => (editing.value === undefined ? undefined : inheritedOf(workspace.value, editing.value.id)))
 /** "Open Sensing" in the form of what a part has from it: the view inside the definition, where it is changed. */
 function openEditedDefinition() {
-  const definition = editingFrom.value?.definition
+  const definition = editingInherited.value?.definition
   editing.value = undefined
   if (definition) open(definition.id)
 }

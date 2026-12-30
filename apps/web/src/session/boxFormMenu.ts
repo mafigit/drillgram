@@ -1,5 +1,5 @@
-import { BOX_SHAPES, elementHas, isClassifier, isStateVertex, kindDetails, umlShape } from '@drillgram/model'
-import type { ElementKind } from '@drillgram/model'
+import { BOX_SHAPES, SYSML_DIRECTIONS, elementHas, inheritedFrom, isClassifier, isStateVertex, kindDetails, sysmlElementHas, sysmlShape, umlShape } from '@drillgram/model'
+import type { ElementKind, Workspace } from '@drillgram/model'
 import type { BoxFormDetails } from '../components/canvas/boxForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE } from '../components/canvas/codeLanguages'
 import type { ColumnRow } from '../components/canvas/columns'
@@ -9,7 +9,7 @@ import { SYSML_LABEL, sysmlFormGroups } from '../components/canvas/sysmlForm'
 
 // What the form of a box asks (J127): its title, its fields in their order, each with its words and what
 // it offers, and what a pick in one changes in the others. AddObjectForm.vue shows it; what kinds of UML other
-// than a class diagram's and those of SysML ask beside them it still knows itself. The core says the same (`session_editor`,
+// than a class diagram's ask beside them it still knows itself. The core says the same (`session_editor`,
 // packages/core/src/session/forms/), for the native apps.
 
 export interface FormChoice {
@@ -21,7 +21,8 @@ export interface FormChoice {
 /** One field of a form. */
 export interface FormField {
   id: string
-  as: 'text' | 'markdown' | 'check' | 'choice' | 'rows' | 'columns'
+  /** `lines`: a text over several lines, as it is. */
+  as: 'text' | 'lines' | 'markdown' | 'check' | 'choice' | 'rows' | 'columns'
   label: string
   /** What an empty field shows. */
   hint?: string
@@ -52,6 +53,8 @@ export interface BoxFormAsked {
   sysmlShown?: boolean
   /** What it was in SysML when the form opened. */
   sysmlWas?: BoxFormDetails['sysml']['metaclass']
+  /** What it is a part's from its definition (J152): the part that has it, and the definition that says it. */
+  inherited?: { usage: string; definition?: { id: string; name: string } }
 }
 
 export interface BoxFormMenu {
@@ -59,6 +62,8 @@ export interface BoxFormMenu {
   fields: FormField[]
   /** What is another workspace's (J99): why, and the fields shown and not changed. */
   linked?: { says: string; fixed: string[] }
+  /** Nothing of it is changed here (J172): why, and what opens the `definition` that says it, by its id. */
+  inherited?: { says: string; opens: string; definition?: string }
   /** The parts of the form that are open at the start, or once a pick makes them appear. */
   open: string[]
 }
@@ -117,6 +122,56 @@ function saysInUml({ uml }: BoxFormDetails): FormField[] {
   ]
 }
 
+const DIRECTION_CHOICES: readonly FormChoice[] = [{ value: '', label: 'None' }, ...named(SYSML_DIRECTIONS)]
+
+/** What a kind of SysML says beside its name (J140, J176), each its own parts: a feature or a constraint a row as SysML writes it. */
+function saysInSysml({ sysml }: BoxFormDetails): FormField[] {
+  const { metaclass } = sysml
+  if (metaclass === '') return []
+  const asks = (part: Parameters<typeof sysmlElementHas>[1], ...fields: FormField[]) => (sysmlElementHas(metaclass, part) ? fields : [])
+  const text = (part: string, label: string, hint: string): FormField => ({ id: `sysml.${part}`, as: 'text', label, hint })
+  const lines = (part: string, label: string, hint: string): FormField => ({ id: `sysml.${part}`, as: 'lines', label, hint })
+  const rows = (part: Parameters<typeof sysmlElementHas>[1], label: string, row: string, hint: string) => asks(part, { id: `sysml.${part}`, as: 'rows', label, row, hint })
+  return [
+    ...asks(
+      'type',
+      text('type', 'Type', sysmlElementHas(metaclass, 'isConjugated') ? 'e.g. FuelPort or ~FuelPort' : 'e.g. Engine'),
+      text('multiplicity', 'Multiplicity', '1..*'),
+      { id: 'sysml.direction', as: 'choice', label: 'Direction', choices: DIRECTION_CHOICES },
+    ),
+    // A parameter of the action it stands in, drawn as a pin on its border (#103).
+    ...asks('isParameter', { id: 'sysml.isParameter', as: 'check', label: 'Parameter: a pin on its action' }),
+    ...rows('attributes', 'attributes', 'Attribute', 'mass : Real'),
+    ...rows('ports', 'ports', 'Port', 'in fuel : ~FuelPort'),
+    // A requirement's subject and constraints, its stakeholders and concerns and those it frames, a constraint's expression (SysML 5/10).
+    ...asks('subject', text('subject', 'Subject', 'e.g. v : Vehicle')),
+    ...rows('require', 'require constraints', 'Require constraint', '{ v.mass <= 2000 }'),
+    ...rows('assume', 'assume constraints', 'Assume constraint', '{ v.fuel > 0 }'),
+    ...rows('stakeholders', 'stakeholders', 'Stakeholder', "se : 'Systems Engineer'"),
+    ...rows('concerns', 'concerns', 'Concern', 'noise : Noise'),
+    ...rows('frames', 'frames', 'Frame', 'A concern it frames, e.g. modularity'),
+    ...asks('expression', lines('expression', 'Expression', 'e.g. mass <= 2000')),
+    // Behaviour (SysML 6/10): an action's parameters, drawn as pins; a state's entry, do and exit; what a send or an accept says; what a perform performs.
+    ...rows('parameters', 'parameters', 'Parameter', 'in fuel : Fuel'),
+    ...asks('entry', text('entry', 'Entry action', 'e.g. action ignite'), text('do', 'Do action', 'e.g. action ignite'), text('exit', 'Exit action', 'e.g. action ignite')),
+    ...asks('payload', text('payload', 'Payload', sysmlElementHas(metaclass, 'receiver') ? 'What it sends, e.g. Stop()' : 'What it accepts, e.g. sig : Signal'), text('via', 'Via', 'A port, e.g. p')),
+    ...asks('receiver', text('receiver', 'Receiver', 'e.g. driver')),
+    ...asks('performs', text('performs', 'Performs', 'The action it performs, e.g. steer')),
+    // A case's (SysML 7/10).
+    ...asks('objective', lines('objective', 'Objective', 'What the case is for')),
+    text('shortName', 'Short name', 'e.g. V1'),
+    lines('doc', 'Doc', 'What it is, as its doc comment says'),
+  ]
+}
+
+/** Beside its kind: whether it is abstract, and a state's whether its states run side by side. */
+function besideItsKind({ sysml: { metaclass } }: BoxFormDetails): FormField[] {
+  return [
+    ...(sysmlElementHas(metaclass, 'isAbstract') ? [{ id: 'sysml.isAbstract', as: 'check', label: 'Abstract', title: 'SysML abstract' } as const] : []),
+    ...(sysmlElementHas(metaclass, 'isParallel') ? [{ id: 'sysml.isParallel', as: 'check', label: 'Parallel', title: 'SysML parallel' } as const] : []),
+  ]
+}
+
 function describes({ details, linked }: BoxFormAsked, isCode: boolean): FormField[] {
   if (isConstraint(details) || (linked && !details.description)) return []
   if (isNote(details)) return [{ id: 'description', as: 'markdown', label: 'Note', hint: 'What to remember. Markdown works; Ctrl or Cmd with Enter adds it.' }]
@@ -134,7 +189,7 @@ function says({ language }: BoxFormAsked['code']): FormField[] {
 
 /** What the form of a box asks, as it stands. */
 export function boxFormMenu(asked: BoxFormAsked): BoxFormMenu {
-  const { kind, edit, details, code, linked, umlShown, sysmlShown, sysmlWas = '' } = asked
+  const { kind, edit, details, code, linked, umlShown, sysmlShown, sysmlWas = '', inherited } = asked
   const { shape, uml, sysml } = details
   const takes = kindDetails(kind)
   const note = isNote(details)
@@ -150,8 +205,9 @@ export function boxFormMenu(asked: BoxFormAsked): BoxFormMenu {
     // "Title", not "Name": iOS Safari offers a contact for any field called "Name".
     ...(note ? [] : [{ id: 'name', as: 'text', label: 'Title' } as const]),
     // First after its title (J176): it decides the fields under it.
-    ...(!note && sysmlShown ? [{ id: 'sysml.metaclass', as: 'choice', label: 'SysML kind', title: 'What it is in SysML v2', choices: sysmlChoices(sysmlWas), asks: 'form' } as const] : []),
+    ...(!note && sysmlShown ? [{ id: 'sysml.metaclass', as: 'choice', label: 'SysML kind', title: 'What it is in SysML v2', choices: sysmlChoices(sysmlWas), asks: 'form' } as const, ...besideItsKind(details)] : []),
     ...saysInUml(details),
+    ...saysInSysml(details),
     ...describes(asked, takes.language),
     ...(isTable(kind, details) ? [{ id: 'columns', as: 'columns', label: 'Columns' } as const] : []),
     ...(takes.language ? says(code) : []),
@@ -166,6 +222,13 @@ export function boxFormMenu(asked: BoxFormAsked): BoxFormMenu {
     fields,
     ...(linked !== undefined && {
       linked: { says: `From ${linked}: change its name and description there. "Update from sources" on the Overview brings them here.`, fixed: ['name', 'description', 'external'] },
+    }),
+    ...(inherited && {
+      inherited: {
+        says: `"${inherited.usage}" has this from its definition${inherited.definition?.name ? ` "${inherited.definition.name}"` : ''}: change it there.`,
+        opens: `Open ${inherited.definition?.name || 'its definition'}`,
+        ...(inherited.definition && { definition: inherited.definition.id }),
+      },
     }),
     // Open where a look was picked.
     open: shape !== '' || uml.metaclass !== '' ? [STYLE] : [],
@@ -205,6 +268,26 @@ export function umlMade(kind: ElementKind, { shape, uml }: BoxFormDetails, picke
       ...(elementHas(metaclass, 'applied') && uml.applied === undefined && { applied: true }),
     },
   }
+}
+
+/**
+ * A box that is something in SysML, `picked` just now or as its form opened: its outline where it was picked, a folder for a
+ * package, most none, as a definition and a usage are told apart by their corners; and the rows of its compartments to type into.
+ */
+export function sysmlMade(kind: ElementKind, { shape, sysml }: BoxFormDetails, picked: boolean): Pick<BoxFormDetails, 'shape' | 'sysml'> {
+  const { metaclass } = sysml
+  if (metaclass === '') return { shape, sysml }
+  const rows = (part: 'attributes' | 'ports' | 'require' | 'parameters') => (sysmlElementHas(metaclass, part) && sysml[part].length === 0 ? [''] : sysml[part])
+  return {
+    shape: picked ? ((kindDetails(kind).shape && sysmlShape({ metaclass })) || '') : shape,
+    sysml: { ...sysml, attributes: rows('attributes'), ports: rows('ports'), require: rows('require'), parameters: rows('parameters') },
+  }
+}
+
+/** Where a box is from that a part has from its definition (J152, J172); none for a box of its own. */
+export function inheritedOf(ws: Workspace, id: string): BoxFormAsked['inherited'] {
+  const from = inheritedFrom(ws, id)
+  return from && { usage: from.usage?.name ?? from.copy.name, ...(from.definition && { definition: { id: from.definition.id, name: from.definition.name } }) }
 }
 
 /**

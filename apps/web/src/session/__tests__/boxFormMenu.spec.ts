@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { BOX_SHAPES, ELEMENT_KINDS } from '@drillgram/model'
-import type { ElementKind } from '@drillgram/model'
+import { BOX_SHAPES, ELEMENT_KINDS, SYSML_ELEMENT_PARTS, emptyWorkspace } from '@drillgram/model'
+import type { ElementKind, ModelObject, SysmlMetaclass } from '@drillgram/model'
 import { boxFormOf } from '../../components/canvas/boxForm'
 import { codeOf } from '../../components/canvas/codeLanguages'
 import type { Shape } from '../../components/canvas/kinds'
-import { boxFormMenu, codePicked, nameProblem, rowsPasted, rowsToType, umlMade } from '../boxFormMenu'
+import { boxFormMenu, codePicked, inheritedOf, nameProblem, rowsPasted, rowsToType, sysmlMade, umlMade } from '../boxFormMenu'
 import type { BoxFormAsked } from '../boxFormMenu'
 
 // What the form of a box asks (J2, J46, J56, J69, J82, J84, J99, J127): its title, its fields in their order,
@@ -131,6 +131,57 @@ describe('what the form of a box asks', () => {
     const typed = boxFormOf({ kind: 'box', uml: 'Class' })
     typed.uml.attributes = ['-id: UUID']
     expect(umlMade('box', typed, true).uml).toMatchObject({ attributes: ['-id: UUID'], operations: [''] })
+  })
+
+  it('asks a SysML box for the parts its kind has, each as SysML writes it, before what it is for (J140, J176)', () => {
+    const sysml = (kind: SysmlMetaclass) => ids(asked('box', { sysml: kind }, { sysmlShown: true })).filter((id) => id.startsWith('sysml.')).map((id) => id.slice('sysml.'.length))
+    expect(ids(asked('box', { sysml: 'PartUsage' }, { sysmlShown: true }))).toEqual([
+      'name', 'sysml.metaclass', 'sysml.isAbstract', 'sysml.type', 'sysml.multiplicity', 'sysml.direction', 'sysml.attributes', 'sysml.ports', 'sysml.shortName', 'sysml.doc', 'description',
+    ])
+    expect(sysml('StateDefinition')).toEqual(['metaclass', 'isAbstract', 'isParallel', 'parameters', 'entry', 'do', 'exit', 'shortName', 'doc'])
+    expect(sysml('RequirementDefinition')).toEqual(['metaclass', 'isAbstract', 'attributes', 'subject', 'require', 'assume', 'stakeholders', 'concerns', 'frames', 'shortName', 'doc'])
+    expect(sysml('ConstraintDefinition')).toEqual(['metaclass', 'isAbstract', 'attributes', 'expression', 'shortName', 'doc'])
+    expect(sysml('UseCaseDefinition')).toEqual(['metaclass', 'isAbstract', 'attributes', 'subject', 'concerns', 'frames', 'objective', 'shortName', 'doc'])
+    expect(sysml('PerformActionUsage')).toEqual(['metaclass', 'type', 'multiplicity', 'direction', 'parameters', 'performs', 'shortName', 'doc'])
+    expect(sysml('ItemUsage')).toContain('isParameter')
+    expect(sysml('Package')).toEqual(['metaclass', 'shortName', 'doc'])
+    // Whatever part a kind has is asked for, but what an import or the model alone gives it.
+    for (const [kind, parts] of Object.entries(SYSML_ELEMENT_PARTS)) {
+      expect(sysml(kind as SysmlMetaclass), kind).toEqual(expect.arrayContaining(parts.filter((part) => !['origin', 'unmapped', 'inherited', 'isConjugated', 'flows'].includes(part))))
+    }
+    const part = (kind: SysmlMetaclass, id: string) => field(asked('box', { sysml: kind }, { sysmlShown: true }), `sysml.${id}`)
+    expect(part('PartUsage', 'attributes')).toEqual({ id: 'sysml.attributes', as: 'rows', label: 'attributes', row: 'Attribute', hint: 'mass : Real' })
+    expect(part('PartUsage', 'direction').choices!.map((one) => one.label)).toEqual(['None', 'in', 'out', 'inout'])
+    expect([part('PartUsage', 'type').hint, part('PortUsage', 'type').hint]).toEqual(['e.g. Engine', 'e.g. FuelPort or ~FuelPort'])
+    expect([part('SendActionUsage', 'payload').hint, part('AcceptActionUsage', 'payload').hint]).toEqual(['What it sends, e.g. Stop()', 'What it accepts, e.g. sig : Signal'])
+    expect(part('ConstraintUsage', 'expression')).toEqual({ id: 'sysml.expression', as: 'lines', label: 'Expression', hint: 'e.g. mass <= 2000' })
+    expect(part('StateUsage', 'isParallel')).toEqual({ id: 'sysml.isParallel', as: 'check', label: 'Parallel', title: 'SysML parallel' })
+  })
+
+  it('gives what is picked in SysML its outline and rows to type into, and leaves the outline of a box that is there', () => {
+    const made = (sysml: Shape['sysml'], kind: ElementKind = 'box', picked = true) => {
+      const { shape, sysml: of } = sysmlMade(kind, boxFormOf({ kind, sysml, shape: 'cloud' }), picked)
+      return [shape, of.attributes, of.ports, of.require, of.parameters]
+    }
+    expect(made('PartUsage')).toEqual(['', [''], [''], [], []])
+    expect(made('PartUsage', 'box', false)).toEqual(['cloud', [''], [''], [], []])
+    expect(made('RequirementUsage')).toEqual(['', [''], [], [''], []])
+    expect(made('Package')).toEqual(['folder', [], [], [], []])
+    expect(made('Package', 'person')).toEqual(['', [], [], [], []])
+    expect(made('SendActionUsage')).toEqual(['tag', [], [], [], []])
+    expect(made('ActionDefinition')).toEqual(['', [], [], [], ['']])
+    // Nothing in SysML: what it has stays, its outline too.
+    expect(made(undefined)).toEqual(['cloud', [], [], [], []])
+  })
+
+  it('says of what a part has from its definition where it is changed, and what opens that (J152, J172)', () => {
+    const box = (id: string, name: string, metaclass: SysmlMetaclass, more: Partial<ModelObject> = {}, inherited?: string): ModelObject => ({ id, kind: 'box', name, sysml: { metaclass, ...(inherited && { inherited }) }, ...more })
+    const ws = emptyWorkspace()
+    ws.model.objects = [box('def', 'Sensing', 'PartDefinition'), box('in', 'lens', 'PartUsage', { parent: 'def' }), box('part', 'sensor', 'PartUsage'), box('copy', 'lens', 'PartUsage', { parent: 'part' }, 'in'), box('lost', 'iris', 'PartUsage', { parent: 'part' }, 'gone')]
+    const said = (id: string) => boxFormMenu(asked('box', { sysml: 'PartUsage' }, { edit: true, sysmlShown: true, inherited: inheritedOf(ws, id) })).inherited
+    expect(said('copy')).toEqual({ says: '"sensor" has this from its definition "Sensing": change it there.', opens: 'Open Sensing', definition: 'def' })
+    expect(said('lost')).toEqual({ says: '"sensor" has this from its definition: change it there.', opens: 'Open its definition' })
+    expect(said('in')).toBeUndefined()
   })
 
   it('makes of several lines pasted into a row a row each, in its place while it is empty', () => {

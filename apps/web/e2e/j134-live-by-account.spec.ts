@@ -5,6 +5,9 @@ import { Home } from './pages/home.ts'
 // With a server, working together is by account (#86): who opens a workspace they are a member
 // of is in it with everybody else who has it open. No link, no name to type, no host.
 
+// What the browsers said to each other is kept of a journey that fails, or whose direct way was silent (support/said.ts).
+test.use({ keepsWhatWasSaid: true })
+
 test('J134 Members who open a workspace are in it together, as their accounts', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
   test.skip(!server, 'Without a server there are no accounts: the app shares by a link (J19).')
   await page.request.patch('/api/me', { data: { name: 'Ada' } })

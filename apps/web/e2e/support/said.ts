@@ -1,7 +1,7 @@
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 
-// What the browsers of a shared session said to each other (J19), for a test that failed, and for one that passed
+// What the browsers of a shared session said to each other (J19, J134), for a test that failed, and for one that passed
 // though a direct way was silent. Once on GitHub one heard nothing back, and a trace does not show a data channel. Nothing here listens on a channel
 // or knows of one before the app uses it: a fault of a millisecond is to stay as it is.
 
@@ -62,8 +62,11 @@ const noting = () => {
   }
 }
 
-/** How the app begins what it says in the console of a direct way that opened and brought nothing (src/collab/sharing.ts). */
-const SILENT_WAY = 'The direct connection to the one who shares opened, '
+/**
+ * How the app begins what it says in the console of a direct way that opened and brought nothing: to the one who
+ * shares (src/collab/sharing.ts), and by account to anybody (src/collab/mesh.ts).
+ */
+const SILENT_WAY = /^The direct connection to (the one who shares|somebody in this workspace) opened, /
 
 /** The browsers of a test, by who sits at them, and the notes being taken as a way was silent. */
 interface Noted {
@@ -83,7 +86,7 @@ export async function noteWhatIsSaid(context: BrowserContext, who: string, test:
   const of = notedIn(test)
   of.browsers.set(who, context)
   context.on('console', (message) => {
-    if (message.type() === 'warning' && message.text().startsWith(SILENT_WAY) && !of.onPurpose) of.silent.push(keepSilentWay(of, `${who}: ${message.text()}`, test))
+    if (message.type() === 'warning' && SILENT_WAY.test(message.text()) && !of.onPurpose) of.silent.push(keepSilentWay(of, `${who}: ${message.text()}`, test))
   })
   await context.addInitScript(noting)
 }

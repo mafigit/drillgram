@@ -1176,6 +1176,19 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
   lineSaved(handle: number, asked: { line: string; form: FormHeld }): { events: unknown[] } | { refused: string } | { unported: string }
   lineSaved(handle: number, asked: { line: string; form: FormHeld; changed: string }): ({ events: unknown[] } & LineFormShown) | { refused: string } | { unported: string }
   /**
+   * What "Model views" offers (J98; apps/web session/modelViews.ts, `modelViewsMenu`), each entry with what a press
+   * `opens`: a dialog, a panel, or a form. `asked`: whether the panels of the tags and of the decisions are open.
+   */
+  modelViews(handle: number, asked?: { tags?: boolean; decisions?: boolean }): ModelViewsMenu | { unported: string }
+  /** The model's tree (J98; `treeShown`): of its lines those whose name or type has the word of the `filter`, and what they are in. */
+  modelTree(handle: number, asked?: { filter?: string }): TreeShown | { unported: string }
+  /** The dependency matrix of the box that is open, or of the Overview (J88; `matrixShown`); `hideEmpty`: without the rows and the columns that have no cell. */
+  dependencyMatrix(handle: number, asked?: { hideEmpty?: boolean }): MatrixShown | { unported: string }
+  /** The grid of SysML's requirements (`requirementsShown`). */
+  requirements(handle: number): RequirementsShown | { unported: string }
+  /** The view a box pressed in one of them, or in the graph, opens on, its card selected (`boxShownAt`); `null` for no box. */
+  boxShownAt(handle: number, box: string): { view: string; card: string } | null | { refused: string } | { unported: string }
+  /**
    * The whole model as a graph (J98; apps/web session/modelGraph.ts, `graphDrawn`): each box with its size, what each edge
    * says, the key and what `graphLayout` is asked. The same for every view.
    */
@@ -1585,6 +1598,58 @@ export interface LinesLaid {
   frameRoutes: Record<string, { route: Point[]; labelAt?: Point }>
 }
 
+/** What "Model views" offers (J98; apps/web session/modelViews.ts). */
+export interface ModelViewsMenu {
+  title: string
+  about: string
+  /** The button stands out: a panel is open, or what is set in one changes what is seen. */
+  on: boolean
+  /** `open`, `marked` of a panel: it is open, it has a dot. `apart`: a line stands above it. */
+  entries: { key: 'matrix' | 'graph' | 'tree' | 'requirements' | 'tags' | 'decisions' | 'sequence'; says: string; opens: 'dialog' | 'panel' | 'form'; open?: boolean; marked?: boolean; apart?: true }[]
+}
+
+/** A line of the model's tree, and those under it: its `key` is its own among all, `says` all of it in words, `about` its tooltip. */
+export interface ShownLine {
+  key: string
+  id: string
+  name: string
+  type: string
+  /** Deployed in the node above, not a part of it. */
+  deployed: boolean
+  says: string
+  about: string
+  children: ShownLine[]
+}
+/** The model's tree as its dialog shows it; `none`: what is said where there are no lines. */
+export interface TreeShown {
+  title: string
+  about: string
+  filter: { says: string; placeholder: string }
+  lines: ShownLine[]
+  none?: string
+}
+
+/** The dependency matrix as its dialog shows it (J88). */
+export interface MatrixShown {
+  title: string
+  about: string
+  /** The switch over it. */
+  hides: string
+  columns: { id: string; name: string }[]
+  /** Each with the place of its `own` column, which is tinted, and its cells that are not empty; a press on one lists its `lines` under its `title`. */
+  rows: { id: string; name: string; own?: number; cells: { column: number; to: string; count: number; says: string; title: string; lines: string[] }[] }[]
+  none?: string
+}
+
+/** The grid of requirements as its dialog shows it: `depth`, so far a name is indented; `about`, what a press on it does. */
+export interface RequirementsShown {
+  title: string
+  about: string
+  columns: string[]
+  rows: { id: string; depth: number; shortName: string; name: string; text: string; satisfiedBy: string; verifiedBy: string; about: string }[]
+  none?: string
+}
+
 /** The model's graph as its dialog draws it (J98; `GraphDrawn`, apps/web session/modelGraph.ts). */
 export interface GraphDrawn {
   /** Each box with its `type` as its card says it ("Container: Go") and its size. */
@@ -1972,6 +2037,11 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       boxForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'boxForm' })),
       lineForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'lineForm' })),
       lineSaved: (handle: number, asked: object) => answered(ask(core.session_editor, { ...asked, handle, do: 'lineSaved' })),
+      modelViews: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'modelViews' })),
+      modelTree: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'modelTree' })),
+      dependencyMatrix: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'dependencyMatrix' })),
+      requirements: (handle) => answered(ask(core.session_editor, { handle, do: 'requirements' })),
+      boxShownAt: (handle, box) => answered(ask(core.session_editor, { handle, do: 'boxShownAt', box })),
       modelGraph: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'modelGraph', widths: [] } as object, measure) as GraphDrawn | { unported: string },
       graphFile: (handle, asked, measure) => measuredRounds(core.session_editor, { ...asked, handle, do: 'graphFile', widths: [] } as object, measure) as { name: string; text: string } | { refused: string } | { unported: string },
       linesAsked: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'linesAsked', widths: [] } as object, measure) as LinesAsked | null | { unported: string },

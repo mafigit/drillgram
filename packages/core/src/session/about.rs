@@ -7,7 +7,7 @@
 //! What only the client has is the client's to give: the fresh ids of a comment
 //! (`crypto.randomUUID()`) and the day of a decision (`dayOf(new Date())`, the client's own date).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
@@ -15,7 +15,7 @@ use super::client::Given;
 use super::schema::{Schema, id, object, parse_args, position};
 use super::{Answered, Fault, Opened, Session, refused};
 use crate::boxes::{card_size, is_placed};
-use crate::model::{Decision, ModelObject, Workspace};
+use crate::model::{Connection, Decision, ModelObject, Workspace};
 use crate::text::Measure;
 use crate::uml_data::js_object;
 
@@ -203,6 +203,35 @@ fn boxes_in<'w>(ws: &'w Workspace, scope: Option<&str>) -> Vec<&'w ModelObject> 
         .collect()
 }
 
+/// A dependency matrix: its boxes, and the connections of its cells by `from`, `to`, in the order they were first met.
+pub(super) struct Matrix<'w> {
+    pub boxes: Vec<&'w ModelObject>,
+    pub cells: indexmap::IndexMap<(&'w str, &'w str), Vec<&'w Connection>>,
+}
+
+/// `dependencyMatrix`: of the boxes in a box, or of the Overview.
+pub(super) fn matrix_of<'w>(ws: &'w Workspace, scope: Option<&str>) -> Matrix<'w> {
+    let boxes = boxes_in(ws, scope);
+    let rows: HashSet<&str> = boxes.iter().map(|o| o.id.as_str()).collect();
+    let deployments = crate::opened::Deployments::of(ws);
+    let box_for = |end: &str| {
+        super::edit::cards_for(ws, &deployments, end)
+            .into_iter()
+            .find(|o| rows.contains(o.id.as_str()))
+            .map(|o| o.id.as_str())
+    };
+    let mut cells: indexmap::IndexMap<_, Vec<&Connection>> = indexmap::IndexMap::new();
+    for c in ws.model.connections.iter().map(|c| &**c) {
+        let (Some(from), Some(to)) = (box_for(&c.from), box_for(&c.to)) else {
+            continue;
+        };
+        if from != to {
+            cells.entry((from, to)).or_default().push(c);
+        }
+    }
+    Matrix { boxes, cells }
+}
+
 fn dependency_matrix(session: &mut Session, args: Option<&Value>) -> Answered {
     let schema = object(vec![("inside_box_id", id().optional())]);
     let args = parse_args("read_dependency_matrix", &schema, args)?;
@@ -213,26 +242,7 @@ fn dependency_matrix(session: &mut Session, args: Option<&Value>) -> Answered {
         None => "Overview".to_string(),
         Some(scope) => box_of(ws, scope)?.name.clone(),
     };
-    let boxes = boxes_in(ws, scope);
-    let rows: HashSet<&str> = boxes.iter().map(|o| o.id.as_str()).collect();
-    let deployments = crate::opened::Deployments::of(ws);
-    let box_for = |end: &str| {
-        super::edit::cards_for(ws, &deployments, end)
-            .into_iter()
-            .find(|o| rows.contains(o.id.as_str()))
-            .map(|o| o.id.clone())
-    };
-    // The cells by `from to`, in the order they were first met.
-    let mut cells: indexmap::IndexMap<(String, String), Vec<String>> = indexmap::IndexMap::new();
-    for c in &ws.model.connections {
-        let (Some(from), Some(to)) = (box_for(&c.from), box_for(&c.to)) else {
-            continue;
-        };
-        if from == to {
-            continue;
-        }
-        cells.entry((from, to)).or_default().push(c.id.clone());
-    }
+    let Matrix { boxes, cells } = matrix_of(ws, scope);
     let named = |o: &ModelObject| json!({ "box_id": o.id, "name": o.name });
     let columns: Vec<Value> = boxes.iter().map(|o| named(o)).collect();
     let rows: Vec<Value> = boxes
@@ -242,16 +252,16 @@ fn dependency_matrix(session: &mut Session, args: Option<&Value>) -> Answered {
                 .iter()
                 .map(|to| {
                     cells
-                        .get(&(from.id.clone(), to.id.clone()))
+                        .get(&(from.id.as_str(), to.id.as_str()))
                         .map_or(0, Vec::len)
                 })
                 .collect();
-            let relationships = js_object(
-                cells
-                    .iter()
-                    .filter(|((f, _), _)| *f == from.id)
-                    .map(|((_, to), ids)| (to.clone(), json!(ids))),
-            );
+            let relationships = js_object(cells.iter().filter(|((f, _), _)| *f == from.id).map(
+                |((_, to), found)| {
+                    let ids: Vec<&str> = found.iter().map(|c| c.id.as_str()).collect();
+                    (to.to_string(), json!(ids))
+                },
+            ));
             json!({
                 "box_id": from.id,
                 "name": from.name,
@@ -275,76 +285,99 @@ fn is_requirement(o: &ModelObject) -> bool {
     )
 }
 
-fn requirements(session: &mut Session, args: Option<&Value>) -> Answered {
-    parse_args("read_requirements", &object(vec![]), args)?;
-    let opened = session.opened()?;
-    let ws = &opened.workspace;
+/// A requirement of the grid: what it is nested in, and the boxes that satisfy and that verify it.
+pub(super) struct Requirement<'w> {
+    pub object: &'w ModelObject,
+    pub parent: Option<&'w str>,
+    pub depth: usize,
+    pub satisfied_by: Vec<&'w ModelObject>,
+    pub verified_by: Vec<&'w ModelObject>,
+}
+
+/// `sysmlRequirements`: every requirement, an owner before what is nested in it.
+pub(super) fn requirements_of(ws: &Workspace) -> Result<Vec<Requirement<'_>>, Fault> {
     let objects = &ws.model.objects;
-    let by_id = |id: &str| objects.iter().find(|o| o.id == id);
+    let by_id: HashMap<&str, &ModelObject> =
+        objects.iter().map(|o| (o.id.as_str(), &**o)).collect();
+    let around = |o: &ModelObject| o.parent.as_deref().and_then(|id| by_id.get(id).copied());
     // The requirements by the requirement each is nested in, however far up.
-    let mut children: indexmap::IndexMap<Option<String>, Vec<&ModelObject>> =
-        indexmap::IndexMap::new();
-    for o in objects.iter().filter(|o| is_requirement(o)) {
+    let mut children: HashMap<Option<&str>, Vec<&ModelObject>> = HashMap::new();
+    for o in objects.iter().map(|o| &**o).filter(|o| is_requirement(o)) {
         let mut seen = HashSet::new();
-        let mut owner = o.parent.as_deref().and_then(by_id);
+        let mut owner = around(o);
         while let Some(up) = owner.filter(|up| !is_requirement(up)) {
             if !seen.insert(up.id.as_str()) {
                 return Err(Fault::Unported(
                     "a requirement in boxes that hold each other".into(),
                 ));
             }
-            owner = up.parent.as_deref().and_then(by_id);
+            owner = around(up);
         }
-        children
-            .entry(owner.map(|up| up.id.clone()))
-            .or_default()
-            .push(o);
+        let key = owner.map(|up| up.id.as_str());
+        children.entry(key).or_default().push(o);
     }
-    let ends = |to: &str, metaclass: &str| -> Vec<Value> {
+    let ends = |to: &str, metaclass: &str| -> Vec<&ModelObject> {
         ws.model
             .connections
             .iter()
             .filter(|c| {
                 c.to == to && crate::sysml_data::metaclass(c.sysml.as_ref()) == Some(metaclass)
             })
-            .filter_map(|c| by_id(&c.from))
-            .map(|from| json!({ "box_id": from.id, "name": from.name }))
+            .filter_map(|c| by_id.get(c.from.as_str()).copied())
             .collect()
     };
     let mut rows = Vec::new();
     // Depth first, an owner before what is nested in it, as the reference walks.
-    let mut stack: Vec<&ModelObject> = children
-        .get(&None)
-        .map(|list| list.iter().rev().copied().collect())
-        .unwrap_or_default();
+    let nested = |parent: Option<&'_ str>, depth: usize| {
+        let inner = children.get(&parent).into_iter().flatten().rev();
+        inner.map(move |o| (*o, depth)).collect::<Vec<_>>()
+    };
+    let mut stack: Vec<(&ModelObject, usize)> = nested(None, 0);
+    let mut parents: Vec<&str> = Vec::new();
     let mut visited = HashSet::new();
-    while let Some(o) = stack.pop() {
+    while let Some((o, depth)) = stack.pop() {
         if !visited.insert(o.id.as_str()) {
             return Err(Fault::Unported("requirements nested in each other".into()));
         }
-        let sysml = o.sysml.as_ref();
-        let field = |key: &str| sysml.and_then(|s| s.get(key)).cloned();
-        let parent = {
-            let mut owner = o.parent.as_deref().and_then(by_id);
-            while let Some(up) = owner.filter(|up| !is_requirement(up)) {
-                owner = up.parent.as_deref().and_then(by_id);
-            }
-            owner.map(|up| up.id.clone())
-        };
-        rows.push(event(vec![
-            ("box_id", Some(json!(o.id))),
-            ("id", field("shortName")),
-            ("name", Some(json!(o.name))),
-            ("metaclass", field("metaclass")),
-            ("text", field("doc")),
-            ("parent_box_id", parent.map(Value::from)),
-            ("satisfied_by", Some(json!(ends(&o.id, "Satisfy")))),
-            ("verified_by", Some(json!(ends(&o.id, "Verify")))),
-        ]));
-        if let Some(inner) = children.get(&Some(o.id.clone())) {
-            stack.extend(inner.iter().rev().copied());
-        }
+        parents.truncate(depth);
+        rows.push(Requirement {
+            object: o,
+            parent: parents.last().copied(),
+            depth,
+            satisfied_by: ends(&o.id, "Satisfy"),
+            verified_by: ends(&o.id, "Verify"),
+        });
+        parents.push(&o.id);
+        stack.extend(nested(Some(&o.id), depth + 1));
     }
+    Ok(rows)
+}
+
+fn requirements(session: &mut Session, args: Option<&Value>) -> Answered {
+    parse_args("read_requirements", &object(vec![]), args)?;
+    let opened = session.opened()?;
+    let ends = |of: &[&ModelObject]| -> Vec<Value> {
+        of.iter()
+            .map(|from| json!({ "box_id": from.id, "name": from.name }))
+            .collect()
+    };
+    let rows: Vec<Value> = requirements_of(&opened.workspace)?
+        .iter()
+        .map(|row| {
+            let o = row.object;
+            let field = |key: &str| o.sysml.as_ref().and_then(|s| s.get(key)).cloned();
+            event(vec![
+                ("box_id", Some(json!(o.id))),
+                ("id", field("shortName")),
+                ("name", Some(json!(o.name))),
+                ("metaclass", field("metaclass")),
+                ("text", field("doc")),
+                ("parent_box_id", row.parent.map(Value::from)),
+                ("satisfied_by", Some(json!(ends(&row.satisfied_by)))),
+                ("verified_by", Some(json!(ends(&row.verified_by)))),
+            ])
+        })
+        .collect();
     Ok(json!({ "requirements": rows }))
 }
 

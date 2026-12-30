@@ -2363,7 +2363,7 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`, `quickMenu.ts`,
-`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `boxFormMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
+`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `boxFormMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `modelViews.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
 the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
@@ -2536,6 +2536,25 @@ the core is compared with.
   **No limits**: a pasted table of 300 columns is kept, as on the web. A new box without `at` has no place:
   `session_look`'s `placeNew` puts it in sight. It measures text: where a run's width is lacking it answers `{needs}` and
   is asked again with the `widths`, as a tool is. The client offers no form while the workspace is locked.
+- **"Model views"** (J98, J88; `session/model_views.rs`, apps/web `session/modelViews.ts`), five questions, all but the
+  last with their `title`, what they are `about` and, where there is nothing, what is said instead (`none`):
+  - `modelViews` `{tags?, decisions?}` (`modelViewsMenu`; whether those panels are open, which the client knows): the
+    entries in their order, each with what a press `opens`, a `dialog`, a `panel` (`open`, and `marked` with a dot) or a
+    `form`. "Requirements" is there where the workspace uses SysML, "New sequence diagram" where it uses UML and the
+    session is not locked (J117), `apart` from the others. `on`: the button stands out, as the lens or a panel says.
+  - `modelTree` `{filter?}` (`treeShown`): the boxes as they stand in each other, in a node also what is deployed in it, as a
+    line of its own without its parts. Each line has its `key`, its `type` as its card says it, what it `says` and its tooltip
+    (`about`). The filter keeps the lines whose name or type has the word, and those that hold one that does.
+  - `dependencyMatrix` `{hideEmpty?}` (`matrixShown`): of the box the open view is of, or of the Overview. `columns`, and
+    `rows` with their `own` column and the `cells` that are not empty, by the place of their `column`; what a press on one
+    lists (`title`, `lines`) is with it.
+  - `requirements` (`requirementsShown`): SysML's grid, an owner before what is nested in it (`depth`), with the names of
+    what satisfies and verifies each in one text.
+  - `boxShownAt` `{box}` (`boxShownAt`): the `view` a box pressed in the tree, the graph or the grid opens on and the `card`
+    selected there: the first it stands on as itself, else the inside of the box it is in, though it was never opened. `null` for no box.
+
+  Agents read the same with `read_model_graph` (each box with its `parent`), `read_dependency_matrix`, `read_requirements` and
+  `find_usages`; the matrix and the requirements are worked out once for both (`matrix_of`, `requirements_of` in `session/about.rs`).
 - `modelGraph` (`graphDrawn` of apps/web `session/modelGraph.ts`; `session/graph_view.rs`): the whole model as a graph
   (J98), the same on every view. `nodes` as `read_model_graph` has them, each with its `type` as its card says it
   ("Container: Go", a plain box "Box"), `width` and `height`; `edges`, each with what it `says` ("Reads from [SQL]", `''`
@@ -2546,7 +2565,7 @@ the core is compared with.
   (`null` for a link to no node), both in the order asked. It is `forceLayout` step by step: the same places as in the
   web app. Its time grows with the square of the nodes: the client asks it off the thread its canvas is on and shows
   that it runs. What stands in focus with its neighbours (every edge either way), zoom and "Fit" are the client's; a
-  box opens where `find_usages` says it stands.
+  box opens where `boxShownAt` says.
 - `graphFile` `{format, places?}` (`graphFile` of the same `session/modelGraph.ts`, `graphSvg` of `export/graphSvg.ts`;
   `session/graph_file.rs`): the file the graph's dialog saves, `{name, text}`, named after the workspace as the client
   told it (else after the open view, as Markdown is). `svg`: a drawing with its title and its key; `places` says where
@@ -2689,6 +2708,12 @@ the model's `forceLayout` and apps/web's `graphEdgeEnds` to the last digit: on 1
 twice, to themselves and to no node) and one of 160 nodes. `GRAPH_COUNTS=<file>` writes the counts.
 And it holds `graphFile` to the web's to the letter, all three formats: on 1,956 workspaces with more said of their boxes
 and awkward names, the boxes at whole places or any, over each other, some without one (`GRAPH_FILE_COUNTS=<file>`).
+
+`js/__tests__/modelViews.spec.ts` holds the five of "Model views" to apps/web's `session/modelViews.ts` as JSON text, on up
+to four views of each workspace, with a lens, locked or not: every one of the corpus with a deployment and a part of the
+others, and 1,500 seeded ones of C4, UML and SysML, most with more said of their boxes and requirements in each other. On
+2026-12-30 8,924 menus, 26,743 trees (8,636 filtered to some of their lines), 17,848 matrices with 9,556 cells and 134,413
+rows of requirements. `MODEL_VIEWS_COUNTS=<file>` writes the counts.
 
 `js/__tests__/exports.spec.ts` holds `exports` to apps/web's `session/exportMenu.ts` as JSON text: on three views each
 of a fifth of the corpus's workspaces, with notations, tags the reader hides and awkward names by seed (3,704

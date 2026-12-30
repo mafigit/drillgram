@@ -93,7 +93,6 @@ import {
   isClassifier,
   isViewNotation,
   stateDiagramOfView,
-  sysmlRequirements,
   driftView,
   linkedFrom,
   workspaceSources,
@@ -192,7 +191,6 @@ import { keyOfView, perspectiveFadedOf } from '../scene/key'
 import { drawnViewOf, sceneOfView } from '../scene/scene'
 import { routeRequestOfView } from '../scene/routes'
 import type { LabelObstacles, LaidLines } from '../scene/routes'
-import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
 import InteractionPanel from './InteractionPanel.vue'
 import type { ShownFragment, ShownMessage } from './InteractionPanel.vue'
@@ -248,6 +246,7 @@ import type { Standing } from './canvas/movedWords'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
 import { hintsMenu } from '../session/hintMenu'
+import { boxShownAt, modelViewsMenu, requirementsShown } from '../session/modelViews'
 import { connectTargets as connectTargetsOf, lineDrawn } from '../session/connect'
 import { cardUnderNote, droppedCards, notesAlong } from '../session/drag'
 import type { Held, Placed } from '../session/drag'
@@ -657,6 +656,8 @@ function refGates(ref: string): string | undefined {
 }
 /** What the panel of the open interaction offers for its messages and fragments (session/menus.ts); none on a view of no interaction. */
 const interactionOffered = computed(() => interactionMenu(workspace.value, viewId.value))
+/** What "Model views" offers (session/modelViews.ts). */
+const viewsMenu = computed(() => modelViewsMenu(workspace.value, { locked: frozen.value, lens: tagLens.value, tags: showTags.value, decisions: showDecisions.value }))
 /** An entry of "Model views" (ModelViewsMenu.vue): a dialog opens, a panel opens or closes. */
 function openModelView(view: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions' | 'requirements') {
   if (view === 'matrix') matrixOpen.value = true
@@ -1249,21 +1250,11 @@ function goToCard(on: string, objectId: string | undefined) {
 
 // The dependency matrix (J88) of the box that is open, or of the Overview: read-only.
 const matrixOpen = ref(false)
-const matrix = computed(() => {
-  if (!matrixOpen.value) return undefined
-  const ws = workspace.value
-  const scope = view.value.scope
-  const of = dependencyMatrix(ws, scope)
-  return {
-    title: scope === undefined ? 'Overview' : objectName(scope),
-    boxes: of.boxes.map((id) => ({ id, name: objectName(id) })),
-    cells: of.cells.map<MatrixCellShown>((cell) => ({ from: cell.from, to: cell.to, lines: cell.connections.map((c) => saysConnection(c).says) })),
-  }
-})
+const matrix = computed(() => (matrixOpen.value ? dependencyMatrix(workspace.value, view.value.scope) : undefined))
 
 // The grid of SysML's requirements (SysML 5/10), read-only, where the workspace uses SysML.
 const requirementsOpen = ref(false)
-const requirementRows = computed(() => (requirementsOpen.value ? sysmlRequirements(workspace.value) : []))
+const requirements = computed(() => (requirementsOpen.value ? requirementsShown(workspace.value) : undefined))
 
 // Other views of the model (J98): the whole of it as a force-directed graph and as a tree.
 // Read-only, also when locked and in the viewer. A box pressed there opens on its diagram.
@@ -1272,15 +1263,10 @@ const treeOpen = ref(false)
 const EMPTY_GRAPH = { nodes: [], edges: [] }
 const graphShown = computed(() => (graphOpen.value ? modelGraph(workspace.value) : EMPTY_GRAPH))
 const treeShown = computed(() => (treeOpen.value ? modelTree(workspace.value) : []))
-/**
- * Open a box on its diagram, selected: the first view it stands on as itself (`findUsages`, J88),
- * or else the inside of the box it is in.
- */
+/** Open a box on its diagram, selected (`boxShownAt`). */
 function showOnItsDiagram(id: string) {
-  const object = workspace.value.model.objects.find((o) => o.id === id)
-  if (!object) return
-  const at = findUsages(workspace.value, id)?.views.find((use) => use.as === 'card')
-  goToCard(at?.view ?? (object.parent === undefined ? ROOT_VIEW_ID : `inside-${object.parent}`), id)
+  const at = boxShownAt(workspace.value, id)
+  if (at) goToCard(at.view, at.card)
 }
 
 // The quick menu: a right-click on the empty canvas offers the shapes picked last (the plain box
@@ -4543,11 +4529,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                  over the labels of connectors near the top of the canvas (J37, J85); the header
                  has no room left on a tablet. -->
             <ModelViewsMenu
-              :sequence="!frozen && !readOnly && umlUsed"
-              :tags="showTags"
-              :tagged="tagLens.focus.length > 0 || tagLens.hidden.length > 0 || perspectiveGroup !== undefined"
-              :decisions="showDecisions"
-              :requirements="sysmlUsed"
+              :menu="viewsMenu"
               @open="openModelView"
               @sequence="addInteraction"
             />
@@ -4613,9 +4595,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         @update="updateFromCompose"
         @close="driftOf = undefined"
       />
-      <DependencyMatrix v-if="matrix" v-model:open="matrixOpen" :title="matrix.title" :boxes="matrix.boxes" :cells="matrix.cells" />
+      <DependencyMatrix v-if="matrix" v-model:open="matrixOpen" :workspace="workspace" :matrix="matrix" />
       <ModelGraph v-if="graphOpen" v-model:open="graphOpen" :name="viewerFile().name" :graph="graphShown" @show="showOnItsDiagram" />
-      <RequirementsGrid v-if="requirementsOpen" v-model:open="requirementsOpen" :rows="requirementRows" @show="showOnItsDiagram" />
+      <RequirementsGrid v-if="requirements" v-model:open="requirementsOpen" :shown="requirements" @show="showOnItsDiagram" />
       <ModelTree v-if="treeOpen" v-model:open="treeOpen" :lines="treeShown" :objects="workspace.model.objects" @show="showOnItsDiagram" />
       <!-- A delete that takes more than what is on screen asks first (J88). -->
       <Dialog :open="deleting !== undefined" @update:open="(open: boolean) => open || (deleting = undefined)">

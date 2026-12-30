@@ -1994,6 +1994,25 @@ pub(crate) fn cards_for<'w>(
     found
 }
 
+/// How a box that is placed on a view stands there (`ViewUse`): itself, around the frame of another, or
+/// deployed in the node the view is inside.
+fn stands_as(ws: &Workspace, view: &View, id: &str) -> &'static str {
+    let found = crate::boxes::find_view(ws, &view.id);
+    let held = found.is_some_and(|v| crate::opened::holds(ws, v, id));
+    match &view.scope {
+        Some(scope) if crate::opened::deployed_in(ws, scope, id) => "deployed",
+        Some(_) if !held => "around",
+        _ => "card",
+    }
+}
+
+/// The first view a box stands on as itself, no flow.
+#[cfg(feature = "full")]
+pub(super) fn first_as_card<'w>(ws: &'w Workspace, id: &str) -> Option<&'w View> {
+    let mut views = ws.views.iter().map(|v| &**v);
+    views.find(|v| v.flow.is_none() && is_placed(v, id) && stands_as(ws, v, id) == "card")
+}
+
 fn find_usages(session: &mut Session, args: Option<&Value>) -> Answered {
     let args = parse_args("find_usages", &object(vec![("box_id", id())]), args)?;
     let ws = session.opened()?.workspace;
@@ -2046,13 +2065,7 @@ fn find_usages(session: &mut Session, args: Option<&Value>) -> Answered {
         }
         let title = crate::sysml_layout::view_title(&ws, view);
         if is_placed(view, object_id) {
-            let found_view = crate::boxes::find_view(&ws, &view.id);
-            let held = found_view.is_some_and(|v| crate::opened::holds(&ws, v, object_id));
-            let as_ = match &view.scope {
-                Some(scope) if crate::opened::deployed_in(&ws, scope, object_id) => "deployed",
-                Some(_) if !held => "around",
-                _ => "card",
-            };
+            let as_ = stands_as(&ws, view, object_id);
             views.push(
                 json!({ "view_id": view.id, "title": title, "as": as_, "card_id": object_id }),
             );

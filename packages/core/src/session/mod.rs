@@ -58,6 +58,8 @@ mod landing;
 mod lay;
 mod lesson;
 pub mod look;
+#[cfg(feature = "full")]
+mod model_views;
 mod offers;
 pub(crate) mod places;
 #[cfg(feature = "full")]

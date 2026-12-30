@@ -857,7 +857,9 @@ Project started 2026-11-03.
   `session/modelGraph.ts`). The tree
   (`ModelTree.vue`, `modelTree`) nests the boxes as `boxesIn` (the rows of the dependency
   matrix) has them, so under a deployment node also what is deployed in it, with a filter and
-  the description as a tooltip. Agents: `read_model_graph`; the tree is `read_workspace`.
+  the description as a tooltip. What the menu, the tree, the matrix and SysML's grid of requirements
+  offer and say, and where a box pressed in them opens, is `session/modelViews.ts`; the core says the same
+  to the native apps (`session/model_views.rs`). Agents: `read_model_graph`; the tree is `read_workspace`.
   The matrix, graph, tree, tags, decisions and, where UML is in use (J117), "New sequence
   diagram" are one menu, "Model
   views" (`ModelViewsMenu.vue`; its name in words from lg up, an icon below), each entry its

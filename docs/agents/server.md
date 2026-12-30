@@ -167,7 +167,10 @@ names). Everything else is a tab's agent (J7), as before.
 - **Who made a change is the server's word** (`vouched` in `agent_runs.go`), as the app has it.
 - **A call is held to its size and time** (`config.AgentWork`, no settings): 32 MiB of log, 16 MB of changes, 20 seconds, 256 MiB of memory; one call at a
   time for a person and two for everybody, and who waits 10 seconds for a turn is told to try again. Each has a fresh
-  instance of the module, which goes with it. A change takes what reading takes (500 boxes 0.2 s, 2,000 boxes 1.6 s); `arrange_diagram` grows much
+  instance of the module, which goes with it, and its memory at once: it is the system's and not Go's (`core/memory.go`), which copied it whole each
+  time it grew and kept the copies for a while. The log goes into it an entry at a time and stands nowhere else as one text. With a log of 20 MB the
+  process takes some 320 MB more while it runs (960 before, 2026-12-30), two at once 630, and near the 32 MiB both together 710. What has no room
+  in the 256 MiB is refused in words (`ErrNoRoom`). A change takes what reading takes (500 boxes 0.2 s, 2,000 boxes 1.6 s); `arrange_diagram` grows much
   faster (60 boxes without connections 3.5 s, 100 more than the 20), and is then stopped with nothing changed. The lines of an SVG took 3.9 s at most
   just below their limit (2026-12-30, 111 lines among three of 12 boxes, on a desktop machine; 90 lines spread over 40 boxes 0.4 s), two such calls
   at once as long with a core each and 7.8 s on one core. The module is compiled once, at the first call: about 3 seconds.

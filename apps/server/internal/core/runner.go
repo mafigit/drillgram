@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
+	"github.com/tetratelabs/wazero/experimental"
 )
 
 // built holds the module once it is built, and else a file that says so: Go takes in a folder that has
@@ -33,9 +34,6 @@ func module() []byte {
 	}
 	return module
 }
-
-// memoryPages is the most memory a call may take, in pages of 64 KiB: 256 MiB. 2,000 boxes take 32.
-const memoryPages = 4096
 
 // atOnce is how many calls run at a time, for everybody together.
 const atOnce = 2
@@ -56,7 +54,7 @@ var (
 	ErrNoModule = errors.New("this server was built without the core (packages/core/bin/build server)")
 	// ErrUnread: the log holds what this version of the core does not know.
 	ErrUnread = errors.New("the log cannot be read")
-	// ErrNoRoom: it needs more memory than a call may take, which is memoryPages.
+	// ErrNoRoom: it needs more memory than a call may take, which is memoryBytes.
 	ErrNoRoom = errors.New("the core has no room for it")
 )
 
@@ -140,7 +138,7 @@ func compiled() (wazero.Runtime, wazero.CompiledModule, error) {
 	// Not the caller's context: what is compiled is for everybody. That a call ends with its context makes
 	// it up to five times as slow, and is what holds it to its time.
 	ctx := context.Background()
-	run := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithMemoryLimitPages(memoryPages).WithCloseOnContextDone(true))
+	run := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithCloseOnContextDone(true))
 	made, err := run.CompileModule(ctx, code)
 	if err != nil {
 		return nil, nil, errors.Join(err, run.Close(ctx))
@@ -228,18 +226,20 @@ func (r *Runner) Run(ctx context.Context, call Call) (Answer, error) {
 	return answer, err
 }
 
-func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, call Call) (Answer, error) {
+func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, call Call) (answer Answer, err error) {
 	entries, err := call.Log(ctx)
 	if err != nil {
 		return Answer{}, err
 	}
-	module, err := run.InstantiateModule(ctx, code, wazero.NewModuleConfig().WithName(""))
+	i, err := start(ctx, run, code)
 	if err != nil {
 		return Answer{}, err
 	}
-	// Not the call's context, which may be over.
-	defer func() { _ = module.Close(context.Background()) }()
-	i := instance{ctx: ctx, module: module}
+	defer func() { err = i.end(err) }()
+	var titles json.RawMessage
+	if call.Titles != nil && slices.ContainsFunc(entries, namesAnIcon) {
+		titles = call.Titles()
+	}
 
 	var opened struct {
 		Handle   *int   `json:"handle"`
@@ -247,7 +247,7 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 		Odd      string `json:"odd"`
 		Error    string `json:"error"`
 	}
-	if err := i.ask("session_open", map[string]any{"entries": entries, "notes": true, "guess": true, "lines": true}, &opened); err != nil {
+	if err := i.askOf("session_open", entries, map[string]any{"notes": true, "guess": true, "lines": true}, &opened); err != nil {
 		return Answer{}, err
 	}
 	if opened.Handle == nil {
@@ -255,10 +255,8 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 	}
 	session := *opened.Handle
 	settings := map[string]any{"handle": session, "name": call.Name}
-	if call.Titles != nil && slices.ContainsFunc(entries, namesAnIcon) {
-		if titles := call.Titles(); titles != nil {
-			settings["platform"] = map[string]any{"iconTitles": titles}
-		}
+	if titles != nil {
+		settings["platform"] = map[string]any{"iconTitles": titles}
 	}
 	if err := i.ask("session_set", settings, &struct{}{}); err != nil {
 		return Answer{}, err
@@ -281,7 +279,7 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 			return Answer{}, err
 		}
 	}
-	answer, err := i.given(session, call)
+	answer, err = i.given(session, call)
 	if err != nil || answer.Value == nil {
 		// Refused, it changed nothing, whatever the session has of it: that goes with it.
 		return answer, err
@@ -348,6 +346,31 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 type instance struct {
 	ctx    context.Context
 	module api.Module
+	memory *memory
+}
+
+func start(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule) (instance, error) {
+	memory, err := reserve()
+	if err != nil {
+		return instance{}, err
+	}
+	module, err := run.InstantiateModule(experimental.WithMemoryAllocator(ctx, memory), code, wazero.NewModuleConfig().WithName(""))
+	if err != nil {
+		memory.Free()
+		return instance{}, err
+	}
+	return instance{ctx: ctx, module: module, memory: memory}, nil
+}
+
+// end gives its memory back, and says of what broke in it whether that was for want of room.
+func (i instance) end(broke error) error {
+	// Not the call's context, which may be over.
+	_ = i.module.Close(context.Background())
+	i.memory.Free()
+	if broke != nil && i.memory.full {
+		return fmt.Errorf("%w: %w", ErrNoRoom, broke)
+	}
+	return broke
 }
 
 // namesAnIcon says whether an entry of a log may name one, of a box or of a frame.
@@ -446,14 +469,47 @@ func (i instance) ask(name string, asked, answer any) error {
 	if err != nil {
 		return err
 	}
-	at, err := i.call("alloc", uint64(len(text)))
+	return i.said(name, answer, text)
+}
+
+// askOf asks it of the entries of a log, beside the fields of asked. A log may be large: it is written into the
+// core's memory an entry at a time, and stands nowhere else as one text. It is the core's then, and entries is empty.
+func (i instance) askOf(name string, entries []json.RawMessage, asked map[string]any, answer any) error {
+	rest, err := json.Marshal(asked)
 	if err != nil {
 		return err
 	}
-	if !i.module.Memory().Write(uint32(at), text) {
-		return errors.New("the core gave no room")
+	text := make([][]byte, 0, 2*len(entries)+3)
+	text = append(text, []byte(`{"entries":[`))
+	for n, entry := range entries {
+		if n > 0 {
+			text = append(text, []byte{','})
+		}
+		text = append(text, entry)
 	}
-	where, err := i.call(name, at, uint64(len(text)))
+	clear(entries)
+	return i.said(name, answer, append(text, []byte("],"), rest[1:])...)
+}
+
+// said gives a function the parts of one text, and reads its answer.
+func (i instance) said(name string, answer any, text ...[]byte) error {
+	length := 0
+	for _, part := range text {
+		length += len(part)
+	}
+	at, err := i.call("alloc", uint64(length))
+	if err != nil {
+		return err
+	}
+	to := uint32(at)
+	for n, part := range text {
+		if !i.module.Memory().Write(to, part) {
+			return errors.New("the core gave no room")
+		}
+		to += uint32(len(part))
+		text[n] = nil
+	}
+	where, err := i.call(name, at, uint64(length))
 	if err != nil {
 		return err
 	}

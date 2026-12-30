@@ -428,7 +428,8 @@ the lines are drawn with one bend at most and may cross a card: the agent is tol
 A proxy that signs people in must let `/mcp` through to the server with its `Authorization` header as it came.
 
 The first call after a start takes some 3 seconds longer, and the server needs about 0.15 GB of memory more from then on. A
-call may take 256 MB on top, two at a time.
+call may take some 350 MB on top for a workspace with a very long history (20 to 30 MB), two at a time; a usual one takes far less. The whole server took 0.9 GB at most,
+so a memory limit of 1 GiB holds; one that also syncs workspaces with git needs more (the chart's README).
 Two at a time also keep up to two processor cores busy. An SVG with very many lines takes some 4 to 5 seconds of a core on a desktop machine, and a
 call is stopped after 20 seconds. So on a machine with a single slow core, or a container held to less than half a core, such an SVG may be refused as too long, and others who
 ask meanwhile are told after 10 seconds that the server is busy. Smaller diagrams are not affected. Give the server a whole core, better two, if agents make many pictures.

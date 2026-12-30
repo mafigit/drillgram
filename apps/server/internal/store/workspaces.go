@@ -345,6 +345,12 @@ func (s *Store) LogWithin(ctx context.Context, workspaceID string, most int64) (
 	return entries, rows.Err()
 }
 
+// LogSize is how much the entries of a workspace's log weigh, in bytes, as LogWithin counts them.
+func (s *Store) LogSize(ctx context.Context, workspaceID string) (size int64, err error) {
+	err = s.pool.QueryRow(ctx, "SELECT coalesce(sum(octet_length(entry::text)), 0) FROM workspace_log WHERE workspace_id = $1", workspaceID).Scan(&size)
+	return size, err
+}
+
 // Append adds entries to a workspace's log, after the entry numbered after. It gives the new
 // head. When the log has newer entries than that, it gives ErrStale with the log's head, unless
 // it holds the first of the entries already right after after, and nothing beyond those it

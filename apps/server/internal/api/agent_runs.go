@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -100,8 +101,8 @@ func (s *server) runOnce(c fiber.Ctx, user store.User, token store.AccessToken, 
 		return nil, refusal("The server is busy with other calls. Try again in a moment, one call after the other.")
 	case errors.Is(err, core.ErrTooLong):
 		return nil, refusal("This took too long, so it was stopped: the workspace is large." + nothingChanged + " " + inTheBrowser)
-	case errors.Is(err, store.ErrTooLarge):
-		return nil, refusal("This workspace is too large for the server to work in by itself. " + inTheBrowser)
+	case errors.Is(err, store.ErrTooLarge), errors.Is(err, core.ErrNoRoom):
+		return nil, s.tooLarge(c.Context(), workspace.ID, err)
 	case errors.Is(err, core.ErrNoModule):
 		return nil, refusal("This server was built without what reads a diagram. " + inTheBrowser)
 	case errors.Is(err, core.ErrUnread):
@@ -210,6 +211,20 @@ func (s *server) spaceIcon(ctx context.Context, user store.User, workspace store
 	return picture, err
 }
 
+// tooLarge says how long the history of a workspace is that the server has no room for, and what is left to do.
+func (s *server) tooLarge(ctx context.Context, workspace string, why error) error {
+	size, err := s.store.LogSize(ctx, workspace)
+	if err != nil {
+		return err
+	}
+	most := fmt.Sprintf("it takes at most %d MB of history", s.cfg.AgentWork.LogBytes>>20)
+	if errors.Is(why, core.ErrNoRoom) {
+		most = "this one does not fit into the memory it has for a call"
+	}
+	return refusal(fmt.Sprintf("This workspace is too large for the server to work in by itself: its history, every change ever made in it, has %.1f MB, and %s.%s Trying again does not help. %s",
+		float64(size)/(1<<20), most, nothingChanged, inTheBrowser))
+}
+
 // writeForAgent writes what a tool changed to the end of the log, all of it or nothing, and tells who has the
 // workspace open.
 func (s *server) writeForAgent(c fiber.Ctx, workspace, user, token string, after int64, entries []json.RawMessage) error {
@@ -308,6 +323,7 @@ func nameOf(one store.LogEntry) string {
 func vouched(entries []store.LogEntry, by func(store.LogEntry) string) ([]json.RawMessage, error) {
 	said := make([]json.RawMessage, len(entries))
 	for i, one := range entries {
+		entries[i].Entry = nil // Each is in memory once: a log may be large.
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal(one.Entry, &fields); err != nil {
 			return nil, err

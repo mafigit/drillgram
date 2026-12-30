@@ -442,7 +442,6 @@ func TestWhatAnAgentCannotChangeWithoutAClientIsSaidInWords(t *testing.T) {
 	a := agentOf{t, s.listen(), makeChangingToken(ada, "Laptop").Token}
 	offered := a.offered()
 	for tool, args := range map[string]obj{
-		"gather_workspaces": {"workspaces": []string{"Shop"}}, "update_from_sources": {},
 		"start_tutorial": {"tutorial_id": "c4"}, "list_tutorials": {}, "tutorial_status": {}, "check_tutorial_step": {},
 		"solve_tutorial_step": {}, "load_tutorial_checkpoint": {"module": 1},
 	} {
@@ -616,6 +615,10 @@ func TestEveryChangingToolRunsOnTheServer(t *testing.T) {
 	do("deeper", "set_enclosing_boundary", `{"shown":false}`)
 	do(o, "move_box_into", `{"box_id":"$note","into_box_id":"$billing"}`)
 	do(o, "change_box_kind", `{"box_id":"$billing","kind":"box"}`)
+	shop(ada)
+	do(o, "gather_workspaces", `{"workspaces":["Shop"]}`)
+	writes(ada, newest(ada, "Shop"), drawnBox("Warehouse", 800))
+	do(o, "update_from_sources", `{}`)
 
 	// UML.
 	do(o, "create_interaction", `{"name":"Pay","lifeline_box_ids":["$shop","$billing"]}`, "pay=diagram", "interaction=interaction_id")

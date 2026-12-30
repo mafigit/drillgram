@@ -65,8 +65,10 @@ type Config struct {
 type AgentWork struct {
 	// LogBytes is how large the log of a workspace may be, ChangeBytes what a call may add to it (as much as
 	// the app does at once, LARGEST_CHANGE of the web app's largeChange.ts), Wait how long a call waits for its turn, and
-	// Timeout how long it may take then.
+	// Timeout how long it may take then. SourceBytes is how large the logs of the workspaces a landscape is
+	// gathered from may be together.
 	LogBytes    int64
+	SourceBytes int64
 	ChangeBytes int64
 	Wait        time.Duration
 	Timeout     time.Duration
@@ -154,7 +156,7 @@ func Default() Config {
 		LoginTriesPerMinute: 10,
 		AgentLife:           time.Hour,
 		AgentTimeout:        30 * time.Second,
-		AgentWork:           AgentWork{LogBytes: 32 << 20, ChangeBytes: 16_000_000, Wait: 10 * time.Second, Timeout: 20 * time.Second},
+		AgentWork:           AgentWork{LogBytes: 32 << 20, SourceBytes: 32 << 20, ChangeBytes: 16_000_000, Wait: 10 * time.Second, Timeout: 20 * time.Second},
 		PingEvery:           25 * time.Second,
 		Password:            Password{Enabled: true},
 		OIDC:                OIDC{Scopes: []string{"openid", "email", "profile"}, Name: "Single sign-on", AutoSignUp: true},

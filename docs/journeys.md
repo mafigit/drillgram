@@ -3489,7 +3489,8 @@ the rename (the same box, its id kept) and the new system in, and deletes what n
 more; the history says "Updated from 2 workspaces: 1 added, 1 changed", and one undo takes the
 whole update back. All of it stays over a reload. A workspace that cannot be read any more is
 said on a card and left as it was; the card stays beside what the others gave. On a card too small
-for its text, "from Payments team" stays whole under the name: the text gives way.
+for its text, "from Payments team" stays whole under the name: the text gives way. An agent
+gathers and updates with a tab, and without one too (J201, step 11): from the workspaces its person may open at that moment, each read by itself.
 
 ## J100 Containers from a Docker Compose file, and what differs
 
@@ -6994,7 +6995,7 @@ host does not take the token any more, and the File menu that it needs a new one
 Test: `apps/web/e2e/j201-an-agent-without-a-tab.spec.ts`, with a server only: without one no server has the
 workspaces. What each tool answers, who may read what and what a call is held to are the server's own tests
 (`apps/server/internal/api/tokens_test.go`, `agent_workspaces_test.go`, `agent_reads_test.go`, `agent_changes_test.go`,
-`agent_icons_test.go`).
+`agent_icons_test.go`, `agent_gathers_test.go`).
 
 1. Draw "Online Shop", open it, draw "Checkout API" in it and copy the address. Make the workspaces "Payments team" and
    "Payments archive". Under "Account", open "Access tokens" and make one named "Laptop".
@@ -7011,6 +7012,9 @@ workspaces. What each tool answers, who may read what and what a call is held to
    "PostgreSQL" and export the diagram as SVG. Have the agent export it as SVG too.
 10. In the space "Platform", whose library has the set "Demo Icons" with "leaf", make the workspace "Checkout" with "Ledger" and "Garden". Have the
     agent search for "postgresql" and for "demo:", put the first on "Ledger" and the second on "Garden", put "Ledger" into a frame "Cloud" of AWS, export the diagram, and undo twice.
+11. Make the workspaces "Payments team" ("Customer" connected to "Ride Platform") and "Core team" ("Fleet Registry"), and an empty "Landscape". Ben,
+    who shares nothing, has "Acquisition". In "Landscape", have the agent gather from "Payments team" and "Acquisition", then from "Payments team" and "Core
+    team". Rename "Fleet Registry" to "Bikes" in its team, have the agent update "Landscape" from its sources, and undo.
 
 Expected: 1. The cursor is in the name, and 90 days are filled in. The URL and the masked token are there to copy; the
 list has "Laptop", never used. 2. It is asked back which of the two is meant. 3. It reads "Checkout API", in the view the address
@@ -7021,4 +7025,6 @@ the person, whose view stays where it is. 7. "Payments" is there, and so are bot
 and the agent reads it as it wrote it; it goes too. After
 the reload all of it is as it was. 9. Both files are the same, but for the fonts the app's carries: the icon is on its card and in the key, with its title, and the lines run round the cards in their way, with their labels in the same places. 10. It
 finds "PostgreSQL" in the app and "leaf" in the space, each with its set and licence. Both show on their cards at once, each as one step of the
-history. The files are the same again, and undone twice "leaf" is off.
+history. The files are the same again, and undone twice "leaf" is off. 11. "Acquisition" is answered as any name that is
+none, among the names of the workspaces the person has. Then the three boxes come in as one change, each saying which team it is from (J99). The update
+brings "Bikes", and the undo "Fleet Registry" back.

@@ -287,3 +287,46 @@ test('J201 An agent finds icons of the app and of the space, and puts them on bo
   }
   expect(consoleErrors).toEqual([])
 })
+
+test('J201 An agent gathers a landscape from the workspaces of the teams, and brings it up to date', async ({ editor, page, newAccount, browserOf, consoleErrors }) => {
+  await editor.open()
+  await editor.newWorkspace('Payments team')
+  await editor.addElement('Person', 'Customer')
+  await editor.addElement('Software System', 'Ride Platform')
+  await editor.connect('Customer', 'Ride Platform', 'Uses')
+  await editor.newWorkspace('Core team')
+  await editor.addElement('Software System', 'Fleet Registry')
+  // Somebody else's, which this person may not open.
+  const ben = await browserOf(await newAccount('Ben'))
+  expect((await ben.page.request.post('/api/workspaces', { data: { name: 'Acquisition' } })).ok()).toBe(true)
+  await editor.newWorkspace('Landscape')
+  await editor.openHistory()
+  const client = await agentOf(page)
+  try {
+    const diagram = new URL(page.url()).pathname
+    const call = (name: string, args: object = {}) => client.callTool({ name, arguments: { diagram, ...args } })
+    const refused = await call('gather_workspaces', { workspaces: ['Payments team', 'Acquisition'] })
+    expect(refused).toMatchObject({ isError: true })
+    const [asked, others] = JSON.stringify(refused.content).split('The others are')
+    expect(asked).toContain('Unknown workspace: Acquisition')
+    expect(others).toMatch(/Payments team.*Core team/)
+    expect(others).not.toContain('Acquisition')
+
+    answer(await call('gather_workspaces', { workspaces: ['Payments team', 'Core team'] }))
+    for (const name of ['Customer', 'Ride Platform', 'Fleet Registry']) await expect(editor.element(name)).toBeVisible()
+    await expect(editor.element('Customer')).toContainText('from Payments team')
+    await expect(editor.changes).toHaveText([/^Agent: Gathered from "Payments team" and "Core team": 3 added/])
+
+    await editor.openWorkspace('Core team')
+    await editor.rename('Fleet Registry', 'Bikes')
+    await editor.openWorkspace('Landscape')
+    answer(await call('update_from_sources'))
+    await expect(editor.element('Bikes')).toContainText('from Core team')
+    await expect(editor.element('Fleet Registry')).toHaveCount(0)
+    answer(await call('move_history', { action: 'undo' }))
+    await expect(editor.element('Fleet Registry')).toBeVisible()
+  } finally {
+    await client.close()
+  }
+  expect(consoleErrors).toEqual([])
+})

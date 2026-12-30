@@ -12,21 +12,27 @@ import (
 
 // J201: what the calls of agents without a tab take of the server, all of them together.
 
+// longHistory adds what makes a history of 46 MB that the core has no room for: numbers are small in a text and
+// large in a memory.
+func (s *server) longHistory(workspace string) {
+	s.t.Helper()
+	if _, err := s.database().Exec(context.Background(), `
+		WITH added AS (UPDATE workspaces SET head = head + 4 WHERE id = $1 RETURNING id, head)
+		INSERT INTO workspace_log (workspace_id, seq, user_id, entry)
+		SELECT id, head - 4 + n, NULL, jsonb_build_object('id', 'long' || n, 'type', 'change', 'at', '2026-12-30T10:00:00.000Z', 'event',
+			jsonb_build_object('type', 'somethingOfALaterVersion', 'numbers', (SELECT jsonb_agg(0) FROM generate_series(1, 4000000))))
+		FROM added, generate_series(1, 4) AS n`, workspace); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
 // An agent is told what is too large, by how much, and what is left to do.
 func TestAHistoryTheServerHasNoRoomForIsRefusedWithItsSize(t *testing.T) {
 	s := startWithCore(t, func(cfg *config.Config) { cfg.AgentWork.LogBytes = 64 << 20 })
 	ada := s.user("ada@example.org")
 	id := shop(ada)
 	a := agentOf{t, s.listen(), makeChangingToken(ada, "Laptop").Token}
-	// Within the size of a history, but numbers are small in a text and large in a memory.
-	if _, err := s.database().Exec(context.Background(), `
-		WITH added AS (UPDATE workspaces SET head = head + 4 WHERE id = $1 RETURNING id, head)
-		INSERT INTO workspace_log (workspace_id, seq, user_id, entry)
-		SELECT id, head - 4 + n, NULL, jsonb_build_object('id', 'long' || n, 'type', 'change', 'at', '2026-12-30T10:00:00.000Z', 'event',
-			jsonb_build_object('type', 'somethingOfALaterVersion', 'numbers', (SELECT jsonb_agg(0) FROM generate_series(1, 4000000))))
-		FROM added, generate_series(1, 4) AS n`, id); err != nil {
-		t.Fatal(err)
-	}
+	s.longHistory(id)
 	head := headOf(ada, id)
 	for tool, args := range map[string]obj{"read_diagram": {}, "add_box": {"name": "Mailer", "kind": "softwareSystem"}} {
 		args["diagram"] = "/w/" + id

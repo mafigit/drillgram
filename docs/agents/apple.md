@@ -591,11 +591,16 @@ one simulator, shut down after use.
   as the web's ColumnsField: a row each, its key by the core's signs (`session_editor`'s
   `columns`), its name, its type (the core's offered in a menu beside it, any typed) and a button
   that removes it; a row to start with, "Add column" one more. Return in a type, or in a name,
-  saves and starts the next row; a name's text with a line break goes to the core first
-  (`columnsPasted`): lines it reads as columns take the row's place, the last one gets the cursor,
-  else it was a Return. Saved with `edit_box` as the core takes the rows (`take`: none without a
-  name), when a field is left, a key picked or a row removed. Backspace in an empty row does not
-  take it away yet. `DatabaseColumn`, not `TableColumn`: SwiftUI has one.
+  saves and starts the next row. A name is a vertical field shown on one line, so that a line break
+  comes to the app: only what came in (`DatabaseColumn.typedIn`, the text against the name before,
+  as the web's paste gives the core what was pasted) goes to the core (`columnsPasted`); lines it
+  reads as columns take the row's place, the last one gets the cursor; a line break alone is Return,
+  taken once though the field sets it twice. Saved with `edit_box` as the core takes the rows
+  (`take`: none without a name; a key or type not said left out, as the tools refuse an empty one),
+  when a field is left, a key picked or a row removed, once a deed (the last saved kept); rows typed
+  and left by a tap on another card the app saves for their table as the selection moves (the
+  section is gone by then). A row's reads are safe once it is removed. Backspace in an empty row
+  does not take it away yet. `DatabaseColumn`, not `TableColumn`: SwiftUI has one.
 - A line drawn by hand (J194): the one card selected while editing has a dot where the core puts
   its handle (`session_look`'s `connect`, its `from`: the middle of the right side), reaching 22
   points round it but never more than a quarter of the card, as a corner's handle. A drag from it

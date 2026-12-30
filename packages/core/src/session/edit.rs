@@ -510,6 +510,51 @@ fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Meas
     ]))
 }
 
+/// A sticky note that is nothing in UML or SysML is its text alone, named by its first line (J69).
+fn is_plain_note(shape: Option<&str>, uml: Option<&Value>, sysml: Option<&Value>) -> bool {
+    shape == Some("stickyNote") && uml.is_none() && sysml.is_none()
+}
+
+/// The UML of a box that is an OCL constraint.
+fn constraint_of(uml: Option<&Value>) -> Option<&Value> {
+    uml.filter(|uml| uml.get("metaclass").and_then(Value::as_str) == Some("Constraint"))
+}
+
+/// What a constraint says in OCL, nothing where it has none.
+fn ocl_of(constraint: &Value) -> Result<&str, Fault> {
+    match constraint.get("specification") {
+        None | Some(Value::Null) => Ok(""),
+        Some(Value::String(said)) => Ok(said),
+        Some(_) => Err(Fault::Unported("a constraint whose OCL is no text".into())),
+    }
+}
+
+/// `constraintCalled`: what a constraint is called whose OCL is `specification` now (J113), `given` a
+/// name: that one, unless it says nothing or is still the one the box (`was`) had from its text.
+pub(super) fn constraint_called(
+    given: String,
+    specification: &str,
+    was: Option<&ModelObject>,
+) -> Result<String, Fault> {
+    let name = crate::js::trim(&given);
+    let taken = match was.filter(|was| was.name == name) {
+        None => false,
+        Some(was) if is_plain_note(was.shape.as_deref(), was.uml.as_ref(), was.sysml.as_ref()) => {
+            true
+        }
+        Some(was) => match constraint_of(was.uml.as_ref()) {
+            None => false,
+            // One cut within a character is nobody's name here.
+            Some(old) => crate::constraint::constraint_name(ocl_of(old)?)
+                .is_ok_and(|from_ocl| crate::js::trim(&from_ocl) == name),
+        },
+    };
+    if name.is_empty() || taken {
+        return Ok(crate::constraint::constraint_name(specification)?);
+    }
+    Ok(given)
+}
+
 /// `addBoxEvent`: the change that adds a box to the open view, its card as large as its text needs, at a
 /// free place near the one `wanted` (session/boxes.ts).
 pub(crate) fn add_box_event(
@@ -520,10 +565,13 @@ pub(crate) fn add_box_event(
     details: Map<String, Value>,
     wanted: Option<Point>,
 ) -> Result<Value, Fault> {
-    // A sticky note is its text alone, named by its first line (J69).
+    // An OCL constraint goes by its OCL where it is given no name (J113), a sticky note always by its
+    // text (J69).
     let note = details.get("shape").and_then(Value::as_str) == Some("stickyNote");
     let description = opt_text(details.get("description"));
-    let name = if note {
+    let name = if let Some(constraint) = constraint_of(details.get("uml")) {
+        constraint_called(given, ocl_of(constraint)?, None)?
+    } else if note {
         note_title(description.as_deref().unwrap_or(""))?
     } else {
         given
@@ -615,21 +663,12 @@ pub(crate) fn edit_box_event(
         .and_then(Value::as_str)
         .map(str::to_string)
         .or_else(|| old.shape.clone());
-    // An OCL constraint's note (UML 10/15) is named by its OCL, of the UML given, as it was given; a
-    // note that is nothing in UML or SysML by its text. A class drawn as one keeps its name.
-    let constraint = match details.get("uml") {
-        None => old.uml.as_ref(),
-        given => given,
-    }
-    .filter(|u| u.get("metaclass").and_then(Value::as_str) == Some("Constraint"));
-    let name = if let Some(constraint) = constraint {
-        let specification = match constraint.get("specification") {
-            None | Some(Value::Null) => "",
-            Some(Value::String(s)) => s,
-            Some(_) => return Err(Fault::Unported("a constraint whose OCL is no text".into())),
-        };
-        crate::constraint::constraint_name(specification)?
-    } else if shape.as_deref() == Some("stickyNote") && uml_now.is_none() && sysml_now.is_none() {
+    // An OCL constraint's note (UML 10/15) is named by its OCL, of the UML given, as it was given, while
+    // it has no name of its own; a note that is nothing in UML or SysML always by its text. A class drawn
+    // as one keeps its name.
+    let name = if let Some(constraint) = constraint_of(details.get("uml").or(old.uml.as_ref())) {
+        constraint_called(given, ocl_of(constraint)?, Some(old))?
+    } else if is_plain_note(shape.as_deref(), uml_now.as_ref(), sysml_now.as_ref()) {
         note_title(&description)?
     } else {
         given

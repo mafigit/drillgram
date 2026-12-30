@@ -590,7 +590,8 @@ Project started 2026-11-03.
   stereotype's OCL constraints are checked on each box it is applied to (J113).
 - OCL constraints (J113, 2026-12-02; UML 10/15, issue #35): "Add constraint" in a card's "More
   actions" puts an OCL constraint on the box, a note stuck on its card, `{inv: self.age >= 0}`;
-  its form says where the text does not parse while it is typed. On a class it is checked against
+  its form says where the text does not parse while it is typed. It is called by its OCL until it is
+  given a title, which then stays whatever the OCL becomes. On a class it is checked against
   the objects of the object diagrams (their slots, their links), on a metaclass box (or `context
   Component`) against each box of that metaclass ("every component provides an interface"), on a
   stereotype against each box with it; a derivation against the slots that give the attribute.

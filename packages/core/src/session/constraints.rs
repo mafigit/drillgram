@@ -8,7 +8,7 @@
 
 use serde_json::{Map, Value, json};
 
-use super::edit::{box_of, event, relationship, text};
+use super::edit::{box_of, constraint_called, event, relationship, text};
 use super::schema::{Schema, id, object, parse_args};
 use super::{Answered, Fault, Session, refused};
 use crate::boxes::is_placed;
@@ -184,11 +184,10 @@ fn edit_constraint(session: &mut Session, args: Option<&Value>, at: &str) -> Ans
         None => specification_of(old)?,
     };
     problem_of(specification)?;
-    let name = match (text(&args, "name"), given) {
-        (Some(name), _) => name.to_string(),
-        // Named by its text again, whatever it was called.
-        (None, Some(given)) => crate::constraint::constraint_name(given)?,
-        (None, None) => old.name.clone(),
+    let name = match text(&args, "name") {
+        Some(name) => name.to_string(),
+        // Named by its text while it has no name of its own (J113).
+        None => constraint_called(old.name.clone(), specification, Some(old))?,
     };
     let mut uml = old.uml.clone().unwrap_or_else(|| json!({}));
     uml["specification"] = specification.into();

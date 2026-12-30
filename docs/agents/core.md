@@ -2517,7 +2517,8 @@ the core is compared with.
   the kind: a press puts the offer's `value` into the field, all it says then. Each stereotype the box has asks for the
   values of its tags, a text each under the heading of its `group`; its id is an opaque one, as any text can be in both
   names. An OCL constraint (J113) has its text and no description; while that does not parse the field says the
-  `problem`, to stand under it, and is saved all the same.
+  `problem`, to stand under it, and is saved all the same. Its title may stay empty: `boxSaved` names it by its OCL
+  then, and again when that is changed, until it has a title of its own (`constraint_called`).
 - `rowsPasted` `{text, at, rows}` → `{rows, focus}` or `null` (`rowsPasted` of `boxFormMenu.ts`): what lines pasted into the
   row `at` of a compartment make of its `rows`, and the one that gets the cursor: a line each, in place of the row while it
   is empty, else after it. `null` for a single line, which the field takes itself.

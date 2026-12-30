@@ -64,7 +64,6 @@ import {
   messageNumbers,
   stateDiagramOfView,
   profilesOf,
-  constraintName,
   framePorts,
   workspaceAsMarkdown,
   sysmlDiagramOfView,
@@ -96,6 +95,7 @@ import type { AgentTool } from './agentProtocol'
 import type { Landscapes } from './landscapes'
 import { loadD2Reader, readDiagramText } from './pastedKind'
 import { runTutorialTool } from './agentTutorials'
+import { constraintCalled } from '../session/boxes'
 import { landed, landingPlace } from '../session/landing'
 import { resizedCard } from '../components/canvas/cardResize'
 import type { Fits } from '../components/canvas/cardResize'
@@ -1454,7 +1454,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const old = constraintBox(id)
       const said = specification ?? old.uml!.specification ?? ''
       const uml: UmlElement = { ...old.uml!, specification: said }
-      const result = await commit({ type: 'objectEdited', object: id, name: name ?? (specification !== undefined ? constraintName(said) : old.name), details: { uml } })
+      const result = await commit({ type: 'objectEdited', object: id, name: name ?? constraintCalled(old.name, said, old), details: { uml } })
       return { ...result, ...constraintNow(id) }
     }
     case 'delete_constraint':

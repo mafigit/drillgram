@@ -1,5 +1,5 @@
 import { CARD, cardSize, constraintName, noteTitle, sameUml, tidySysmlElement, tidyUmlElement } from '@drillgram/model'
-import type { ElementKind, ObjectDetails, Point, Size, WorkspaceEvent } from '@drillgram/model'
+import type { ElementKind, ModelObject, ObjectDetails, Point, Size, WorkspaceEvent } from '@drillgram/model'
 import type { LayoutEngine } from 'tidy-layout'
 import type { CardText } from '../components/canvas/cardRoom'
 import { droppedPlace, freePlaceNear, placeForSize } from './places'
@@ -18,13 +18,28 @@ export interface Placing {
   engine: LayoutEngine | undefined
 }
 
+/** A sticky note that is nothing in UML or SysML is its text alone, named by its first line (J69). */
+const isPlainNote = ({ shape, uml, sysml }: ObjectDetails) => shape === 'stickyNote' && uml === undefined && sysml === undefined
+
+/**
+ * What a constraint is called whose OCL is `specification` now (J113), `given` a name: that one, unless
+ * it says nothing or is still the one the box (`was`) had from its text, its OCL or a note's. A name of
+ * its own stays, whoever gave it one: a person, an agent or a file.
+ */
+export function constraintCalled(given: string, specification: string, was?: Pick<ModelObject, 'name' | keyof ObjectDetails>): string {
+  const name = given.trim()
+  const taken = was !== undefined && name === was.name && (isPlainNote(was) || (was.uml?.metaclass === 'Constraint' && name === constraintName(was.uml.specification ?? '').trim()))
+  return name === '' || taken ? constraintName(specification) : given
+}
+
 /**
  * The change that adds a box to the open view: `wanted` its corner, `middle` where it was dropped.
  * Asked for nowhere, it has no place: the model puts it, or the editor puts it in sight (`placeSeen`).
  */
 export function addBoxEvent(opened: Opened, { cardRoom, engine }: Placing, kind: ElementKind, given: string, details: ObjectDetails, wanted?: Point, middle?: Point): WorkspaceEvent {
-  // A sticky note is its text alone, named by its first line (J69).
-  const name = details.shape === 'stickyNote' ? noteTitle(details.description ?? '') : given
+  // An OCL constraint goes by its OCL where it is given no name (J113), a sticky note always by its text (J69).
+  const { uml } = details
+  const name = uml?.metaclass === 'Constraint' ? constraintCalled(given, uml.specification ?? '') : details.shape === 'stickyNote' ? noteTitle(details.description ?? '') : given
   // The card is as tall as its text needs (Markdown): measured here, kept with the change.
   const room = cardRoom({ name, kind, ...details, uml: tidyUmlElement(details.uml), sysml: tidySysmlElement(details.sysml), icons: 0 })
   const size = room === CARD ? undefined : room
@@ -47,11 +62,10 @@ export function editBoxEvent(opened: Opened, { cardRoom, engine }: Placing, obje
   const uml = details.uml === undefined ? object?.uml : tidyUmlElement(details.uml)
   // And those of a SysML element (J140).
   const sysml = details.sysml === undefined ? object?.sysml : tidySysmlElement(details.sysml)
-  // An OCL constraint's note (UML 10/15) is named by its OCL, a note that is nothing in UML or SysML by
-  // its text; a class drawn as one keeps its name.
+  // An OCL constraint's note (UML 10/15) is named by its OCL while it has no name of its own, a note that
+  // is nothing in UML or SysML always by its text; a class drawn as one keeps its name.
   const constraint = details.uml === undefined ? object?.uml : details.uml
-  const isNote = shape === 'stickyNote' && uml === undefined && sysml === undefined
-  const name = constraint?.metaclass === 'Constraint' ? constraintName(constraint.specification ?? '') : isNote ? noteTitle(description) : given
+  const name = constraint?.metaclass === 'Constraint' ? constraintCalled(given, constraint.specification ?? '', object) : isPlainNote({ shape, uml, sysml }) ? noteTitle(description) : given
   const rowsChanged = shape === 'table' || object?.shape === 'table' || !sameUml(uml, object?.uml) || uml !== undefined || !sameUml(sysml, object?.sysml) || sysml !== undefined
   if (object && Object.hasOwn(view.positions, objectId) && ((object.description ?? '') !== description.trim() || rowsChanged)) {
     const size = cardRoom({

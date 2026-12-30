@@ -1459,7 +1459,9 @@ function commitAdding() {
   if (kind && constrained) {
     const specification = newDetails.value.uml.specification?.trim() ?? ''
     if (specification === '') return
-    addToView({ type: 'constraintAdded', view: viewId.value, ...constrained, specification })
+    // Without a title it goes by its OCL (J113).
+    const name = newName.value.trim()
+    addToView({ type: 'constraintAdded', view: viewId.value, ...constrained, specification, ...(name && { name }) })
     stopAdding()
     return
   }

@@ -1289,7 +1289,9 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   (Apache-2.0, `uml/ocl.ts`), and so is the evaluator (`uml/oclEvaluate.ts`).
 - **A constraint is a box**: a sticky note (`stickyNote`) with the metaclass `Constraint`
   (`UML_CONSTRAINTS` in `UML_METACLASSES`), its OCL in `uml.specification` (`ELEMENT_PARTS`; as
-  written, its lines kept), named by its first clause's name or else its text (`constraintName`).
+  written, its lines kept). Until it is given a title it is named by its first clause's name or else
+  its text (`constraintName`), and by the next one once that is changed; a title of its own, typed
+  or read from a file, stays until it is emptied (`constraintCalled` in apps/web `session/boxes.ts`).
   Its note says the OCL in braces, `{inv: self.age >= 0}` (`constraintText`), as plain text. Its
   context is the box it stands in (`parent`, as a port's box): "Add constraint" on a card, or
   `add_constraint`, makes it there and sticks its note on that card (`addConstraint`, the event
@@ -1456,7 +1458,7 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
 - **Off the main thread, once per model**: the hints run in the worker of the hints;
   `checkConstraints` keeps its answer for the model (the object, and through the worker one
   alike, `modelVersion`), so moving cards asks nothing again; a text is parsed once.
-- **The form** of a constraint has one field, "Constraint", OCL in a monospaced font; what does not
+- **The form** of a constraint has its title, which may stay empty, and one field, "Constraint", OCL in a monospaced font; what does not
   parse is said under it as it is typed ("Does not parse at line 1, column 17: …") and kept as
   typed when saved, its hint on the note. The key says "Constraint: {OCL} in a note".
 - **MCP**: `add_constraint` (`box_id` or `relationship_id`), `edit_constraint`,

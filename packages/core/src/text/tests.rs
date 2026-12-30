@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use super::card;
 use super::fonts::{embedded_files, fonts};
 use super::itemise::{Source, blanks, clusters, runs};
@@ -1267,4 +1269,44 @@ fn a_name_far_out_is_measured_in_a_few_rounds() {
             assert!(far.lines.iter().all(|(_, width)| width.is_finite()));
         }
     }
+}
+
+/// As apps/web `textFlow.spec.ts` has it: a canvas lays a table's cell out on the page's main thread, one of
+/// an agent's longest text (20,000 characters) too, so the work grows with the text, not with its square.
+#[test]
+fn a_long_text_is_laid_out_by_measuring_each_letter_a_few_times() {
+    let letters = Cell::new(0);
+    let measure = |_: Font, _: bool, text: &str| {
+        letters.set(letters.get() + text.len());
+        let of = |what: &str| text.matches(what).count() as f64;
+        Ok(text.len() as f64 * 6.0 - of("AV") * 2.0 + of("W") * 4.0)
+    };
+    let words = "pay the AV Web shop ".repeat(1000);
+    for (text, widest) in [(words.trim(), 10.0), (&"payAVshop".repeat(2200), 6.0)] {
+        let runs = [flow::Run::plain(text, Role::Description.font())];
+        assert_eq!(flow::widest_cluster(&runs, &measure), Ok(widest));
+        assert!(letters.take() < 100 * text.len());
+        let lines = flow::flow(&runs, f64::INFINITY, &measure).unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].parts[0].text, text);
+        assert!(letters.take() < 10 * text.len());
+    }
+}
+
+/// As apps/web `text.spec.ts` has it, by a client's widths of two letters drawn closer together.
+#[test]
+fn a_long_text_is_cut_to_its_room_by_measuring_it_a_few_times() {
+    let letters = Cell::new(0);
+    let measure = |text: &str, _: Role| {
+        letters.set(letters.get() + text.chars().count());
+        text.chars().count() as f64 * 6.0 - text.matches("AV").count() as f64 * 3.0
+    };
+    let measure: &dyn Fn(&str, Role) -> f64 = &measure;
+    let text = "payAVshop".repeat(2200);
+    let cut = truncate(measure, Role::Description, &text, 200.0);
+    assert_eq!(cut.chars().count(), 35);
+    assert!(letters.take() < 3 * text.len());
+    let lines = wrap(measure, Role::Description, &text, 200.0, None);
+    assert_eq!(lines.concat(), text);
+    assert!(letters.take() < 300 * text.len());
 }

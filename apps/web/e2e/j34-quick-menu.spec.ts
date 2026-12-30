@@ -67,6 +67,33 @@ test('J34 A box larger than most lies with its own middle where the menu was ope
   expect(consoleErrors).toEqual([])
 })
 
+test('J34 A box of the model picked in the menu lies with its own middle where it was opened', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.drillDown('Online Shop')
+  await editor.addElement('Container', 'Web App')
+  await page.getByRole('toolbar', { name: 'Diagram tools' }).getByRole('button', { name: 'Add sticky note' }).click()
+  await page.getByRole('textbox', { name: 'Note' }).fill('Ask legal')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(editor.element('Ask legal')).toBeVisible()
+  await editor.backTo('Overview')
+  // A note is narrower and taller than a box. Both clear of the key and the buttons: the view would fit itself again.
+  for (const [name, x] of [['Ask legal', 0.8], ['Web App', 0.2]] as const) {
+    const at = await editor.canvasPoint(x, 0.5)
+    await editor.openQuickMenu(at)
+    await editor.quickMenu.getByRole('menuitem', { name: 'Add existing object' }).click()
+    await page.getByRole('option', { name }).click()
+    const card = editor.element(name)
+    // On the grid: at most half a step of it off, each way.
+    const off = async () => {
+      const box = (await card.boundingBox())!
+      return Math.max(Math.abs(box.x + box.width / 2 - at.x), Math.abs(box.y + box.height / 2 - at.y)) / (await editor.zoom())
+    }
+    await expect.poll(off, name).toBeLessThanOrEqual(11)
+  }
+  expect(consoleErrors).toEqual([])
+})
+
 test('J34 The menu offers the last six shapes picked, the latest first', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   const at = await editor.canvasPoint(0.3, 0.35)

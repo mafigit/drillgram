@@ -2309,7 +2309,7 @@ writes the counts), and by hand.
 
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
-own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`,
+own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`, `quickMenu.ts`,
 `iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
 the core is compared with.
 
@@ -2379,7 +2379,17 @@ the core is compared with.
   `now` for what the box is, the `problem` a person is told who picks one it cannot become (the tool's
   refusal is an agent's), and **`to`: what `change_box_kind` takes for it beside the box**. `null` for a
   sticky note and a port.
-- These three make the clouds' libraries of the app's icons (`{name, title, set, licence}`). Where the core
+- `quickMenu` `{recent?, card?}` (apps/web `session/quickMenu.ts`, `session/quick_menu.rs`): what the quick
+  menu offers (J34), as `items`, each with its `key` and what it `says`. On the empty canvas: the shapes this
+  reader picked last, which the client keeps (`recent`, `{library, label}`, the latest first; the web keeps
+  six, each once), one its library has no more left out, the plain box before any. Such an item's `shape` is
+  the library's with its `library` and `add`, what `add_box` takes for it beside a name. Then `existing`,
+  `disabled` where the view can take no box of the model (`session_look`'s `placeable`). On a `card`: `open`
+  where it opens, `edit`, `icons` (not on a sticky note), `connect` and `delete` (`destructive`). While
+  locked: nothing on the canvas, `open` alone on a card. A card that is not on the view has no items; with
+  none, no menu opens. It wants the app's icons only where a shape of a library that is not ours was picked.
+  `js/__tests__/quickMenu.spec.ts` compares both rings on every view of the scene corpus.
+- `shapes`, `shapesFound` and `kinds` make the clouds' libraries of the app's icons (`{name, title, set, licence}`). Where the core
   has not had them it answers `{wants: [{want: "appIcons"}]}`, as a tool does (`kinds` only where an icon is
   on a box): they are given as `appIcons` with any of the editor's questions, once, and kept for every
   session. With 1,729 clouds' icons all shapes are 450 KB in 13 ms (43 KB without), a search 3 to 12 ms, the

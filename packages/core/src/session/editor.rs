@@ -3,7 +3,7 @@
 //! and the connections "Add step" offers, what the panel of an interaction (J107) and the form of a
 //! SysML view (J147) offer (apps/web `session/menus.ts`), what "Examples" and "From other workspaces"
 //! say (`bring_menus.rs`), where "Move into…" can put a box (`box_menus.rs`), what "Add shape" and
-//! "Change kind…" offer (`shape_menus.rs`), what the icon picker of a card finds (`icon_menu.rs`),
+//! "Change kind…" offer (`shape_menus.rs`), what the quick menu offers (J34, `quick_menu.rs`), what the icon picker of a card finds (`icon_menu.rs`),
 //! what "Import icons…" says of files (`icon_import.rs`),
 //! what the key asks where a meaning is written (J92, `shape_menus.rs`), the panel of decisions (J101,
 //! `decision_menu.rs`), the columns of a table's form (J56, `column_menu.rs`),
@@ -20,7 +20,7 @@ use super::edit::box_saved;
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
     Fault, Session, box_menus, bring_menus, client, column_menu, decision_menu, error, export_menu,
-    graph_view, hint_menu, icon_import, icon_menu, lay, shape_menus, with,
+    graph_view, hint_menu, icon_import, icon_menu, lay, quick_menu, shape_menus, with,
 };
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
@@ -404,6 +404,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
         Some("gatherSaid") => bring_menus::gather_said(asked)?,
         Some("moveInto") => box_menus::move_into(ws, asked)?,
         Some("shapes") => shape_menus::shapes(ws, view, asked)?,
+        Some("quickMenu") => quick_menu::quick_menu(session, &opened, asked)?,
         Some("shapesFound") => shape_menus::shapes_found(asked)?,
         Some("kinds") => shape_menus::kinds(ws, view, asked)?,
         Some("exports") => export_menu::exports(session, ws, view)?,
@@ -436,7 +437,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "boxSaved" | "decisions" |
+/// "gatherSaid" | "moveInto" | "shapes" | "quickMenu" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "boxSaved" | "decisions" |
 /// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
 /// "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,

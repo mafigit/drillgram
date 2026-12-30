@@ -656,7 +656,7 @@ fn at_once(look: &Look, what: &str, o: &mut Said) -> Result<Option<Change>, Stri
 }
 
 /// The cards of the open view as its reader sees them, but where a sequence puts them.
-fn cards_seen(session: &Session, opened: &Opened) -> Result<Vec<ViewCard>, Fault> {
+pub(super) fn cards_seen(session: &Session, opened: &Opened) -> Result<Vec<ViewCard>, Fault> {
     let reader = read::reader_of(session, &opened.workspace);
     Ok(cards_of_view(
         &opened.workspace,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
+import type { Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { until, useElementSize, useEventListener, useMediaQuery, useRafFn, useResizeObserver, watchDebounced } from '@vueuse/core'
 import {
@@ -276,6 +277,7 @@ import { startToolDrag } from '../composables/useToolDrag'
 import type { DragTool } from '../composables/useToolDrag'
 import { useNarrow, useTouch } from '../composables/useTouch'
 import { boxDetailsOf, boxFormOf, boxSaid } from './canvas/boxForm'
+import { canvasQuickMenu, cardQuickMenu, ringShapes } from '../session/quickMenu'
 import { kindMenu, kindOfShape } from '../session/shapeMenus'
 import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES, cardType } from './canvas/kinds'
 import type { Shape } from './canvas/kinds'
@@ -1301,21 +1303,16 @@ function openQuickMenu(at: Point, card?: string) {
   quickMenuCard.value = card
   if (card !== undefined || !frozen.value) quickMenuAt.value = at
 }
+/** The icons of a card's entries. */
+const CARD_ENTRY_ICON: Record<string, Component> = { open: ZoomInIcon, edit: PencilIcon, icons: ImagePlusIcon, connect: SplineIcon, delete: Trash2Icon }
 const cardMenuItems = computed<QuickMenuItem[]>(() => {
   const card = nodes.value.find((node) => node.id === quickMenuCard.value)
-  if (!card) return []
-  const data = card.data as { opens?: boolean; shape?: BoxShape }
-  return [
-    ...(data.opens ? [{ key: 'open', label: 'Open', icon: ZoomInIcon }] : []),
-    ...(frozen.value
-      ? []
-      : [
-          { key: 'edit', label: 'Edit', icon: PencilIcon },
-          ...(data.shape === 'stickyNote' ? [] : [{ key: 'icons', label: 'Icons', icon: ImagePlusIcon }]),
-          { key: 'connect', label: 'Connect to…', icon: SplineIcon },
-          { key: 'delete', label: 'Delete', icon: Trash2Icon, tint: 'var(--destructive)' },
-        ]),
-  ]
+  return cardQuickMenu(card?.data as { opens?: boolean; shape?: BoxShape } | undefined, frozen.value).map(({ key, says, destructive }) => ({
+    key,
+    label: says,
+    icon: CARD_ENTRY_ICON[key]!,
+    ...(destructive && { tint: 'var(--destructive)' }),
+  }))
 })
 async function runCardAction(id: string, key: string) {
   if (key === 'open') return open(id)
@@ -1325,20 +1322,16 @@ async function runCardAction(id: string, key: string) {
   if (key === 'edit') startEditing(id, at)
   else if (key === 'icons') iconsOf.value = { id, at }
 }
-const quickMenuShapes = computed(() => (recentShapes.value.length > 0 ? recentShapes.value : [{ ...SHAPE_LIBRARIES[0]!.shapes[0]!, library: SHAPE_LIBRARIES[0]!.name }]))
-const quickMenuItems = computed<QuickMenuItem[]>(() => [
-  ...quickMenuShapes.value.map((shape, i) => ({
-    key: String(i),
-    // In sentence case, as a menu says it (J154): "Add box", "Add software system"; a product's
-    // icon keeps its name as it is written ("Add AWS Lambda").
-    label: `Add ${shape.icon ? shape.label : shape.label.toLowerCase()}`,
-    icon: KIND_ICON[shape.kind],
-    image: shape.icon,
-    shape: shape.shape,
-    tint: `var(--kind-${shape.kind})`,
+const quickMenuShapes = computed(() => ringShapes(recentShapes.value))
+const quickMenuItems = computed<QuickMenuItem[]>(() =>
+  canvasQuickMenu(quickMenuShapes.value, { existing: existing.value.length > 0, locked: frozen.value }).map(({ key, says, shape, disabled }) => ({
+    key,
+    label: says,
+    icon: shape ? KIND_ICON[shape.kind] : CopyPlusIcon,
+    ...(shape && { image: shape.icon, shape: shape.shape, tint: `var(--kind-${shape.kind})` }),
+    disabled,
   })),
-  { key: 'existing', label: 'Add existing object', icon: CopyPlusIcon, disabled: existing.value.length === 0 },
-])
+)
 
 /**
  * Where on the screen the form or the list of what the quick menu started floats: at the point

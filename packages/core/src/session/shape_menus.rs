@@ -81,7 +81,7 @@ fn cloud_libraries(icons: &[AppIcon]) -> impl Iterator<Item = Library<'_>> {
 }
 
 /// `shapeLibraries`: UML's and SysML's last, after the clouds'; those with nothing in them left out.
-fn libraries(icons: &[AppIcon]) -> Vec<Library<'_>> {
+pub(super) fn libraries(icons: &[AppIcon]) -> Vec<Library<'_>> {
     let ours = |modelling: bool| {
         (LIBRARIES.iter())
             .filter(move |(name, ..)| is_modelling(name) == modelling)
@@ -122,7 +122,7 @@ impl Shape<'_> {
     }
 
     /// The shape as a library has it, its `variants` where they are wanted.
-    fn told(&self, variants: bool) -> Map<String, Value> {
+    pub(super) fn told(&self, variants: bool) -> Map<String, Value> {
         let words = self
             .constructs
             .iter()
@@ -144,7 +144,7 @@ impl Shape<'_> {
     }
 
     /// `newBox`: what `add_box` takes for it beside a name; `technology`: of the variant found.
-    fn add(&self, technology: Option<String>) -> Value {
+    pub(super) fn add(&self, technology: Option<String>) -> Value {
         let starts = technology.or_else(|| self.technology());
         let starts = starts.or_else(|| (self.kind == "code").then(|| CODE_STARTS.into()));
         let uml = self.uml.map(|metaclass| {
@@ -254,7 +254,7 @@ pub(super) fn said<const N: usize>(fields: [(&str, Option<Value>); N]) -> Map<St
 }
 
 /// The app's icons, or that they are wanted.
-fn icons_given() -> Result<Rc<Vec<AppIcon>>, Fault> {
+pub(super) fn icons_given() -> Result<Rc<Vec<AppIcon>>, Fault> {
     wanted(app_icons(), want_app_icons())
 }
 

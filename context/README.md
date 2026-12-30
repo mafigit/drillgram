@@ -43,7 +43,8 @@ Project started 2026-11-03.
   the first in the middle of the canvas, the next 100 px right of the selected or last added
   card, a row kept even past the canvas's edge (the view goes there); a box's first part where its
   empty frame stands. A right-click on a card opens the quick menu's ring with Open, Edit, Icons,
-  Connect to… and Delete (J34). Mermaid has no plain box: its export writes one as a software system;
+  Connect to… and Delete (J34; what it offers is `session/quickMenu.ts`, which the core answers alike for
+  the iPad and iPhone app). Mermaid has no plain box: its export writes one as a software system;
   D2 writes it as is.
 - Several views of one box (J51): a box, and the Overview, has a first view ("Structure") and
   any number of added ones with a name ("Deployment", a flow), on tabs beside the diagram's

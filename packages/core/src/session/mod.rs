@@ -56,6 +56,8 @@ mod lesson;
 pub mod look;
 mod offers;
 pub(crate) mod places;
+#[cfg(feature = "full")]
+mod quick_menu;
 pub(crate) mod read;
 mod schema;
 #[cfg(feature = "full")]

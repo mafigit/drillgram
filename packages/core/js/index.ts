@@ -1078,6 +1078,12 @@ export interface CoreSessions extends CanvasSessions {
    * are made of them. A shape's `add` is what the tool `add_box` takes, beside a name.
    */
   shapes(handle: number, asked?: ShapesPicked & AppIconsGiven): ShapesOffered | IconsWanted | { unported: string }
+  /**
+   * What the quick menu offers (J34; apps/web session/quickMenu.ts): on the empty canvas the shapes picked last and
+   * "Add existing object", on a `card` what the bar over a selected card does, and Delete. No item: no menu opens.
+   * It wants the app's icons where a shape of a cloud's library was picked and the core has not had them.
+   */
+  quickMenu(handle: number, asked?: QuickMenuAsked): { items: QuickMenuOffered[] } | IconsWanted | { refused: string } | { unported: string }
   /** The shapes a search finds in every library, in the order it shows them (`shapesFound`). */
   shapesFound(handle: number, query: string, asked?: AppIconsGiven): { shapes: (OfferedShape & { library: string })[] } | IconsWanted | { refused: string } | { unported: string }
   /** What "Change kind…" on a card offers for its box (J122, `kindMenu`), `null` for a sticky note and a port. A kind's `to` is what the tool `change_box_kind` takes, beside the box. */
@@ -1323,6 +1329,22 @@ export interface LibraryShape {
 }
 /** A shape as "Add shape" offers it: what its button is called and what `add_box` takes for it. */
 export type OfferedShape = LibraryShape & { says: string; add: Record<string, unknown> }
+
+export interface QuickMenuAsked extends AppIconsGiven {
+  /** The shapes this reader picked, the latest first, each by its library and label; the client keeps the last six. */
+  recent?: readonly { library: string; label: string }[]
+  /** The card it is opened on, by its id; none: the empty canvas. */
+  card?: string
+}
+
+/** An entry of the quick menu. `key`: `open`, `edit`, `icons`, `connect` or `delete` on a card, `existing` or the number of a `shape` on the canvas. */
+export interface QuickMenuOffered {
+  key: string
+  says: string
+  shape?: LibraryShape & { library: string; add: Record<string, unknown> }
+  disabled?: boolean
+  destructive?: boolean
+}
 
 export interface ShapesOffered {
   libraries: { name: string; about: string; shapes: OfferedShape[] }[]
@@ -1836,6 +1858,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       gatherSaid: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'gatherSaid' })),
       moveOffered: (handle, box) => answered(ask(core.session_editor, { handle, do: 'moveInto', box })),
       shapes: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'shapes' })),
+      quickMenu: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'quickMenu' })),
       shapesFound: (handle, query, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'shapesFound', query })),
       kindsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'kinds', box })),
       iconsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'icons', box })),

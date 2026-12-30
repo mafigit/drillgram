@@ -1160,8 +1160,7 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
   /**
    * What the form of a box asks (J127; apps/web session/boxFormMenu.ts): of a `box` that is there, or a `new` one as
    * `add` in `shapes` says it. `form` holds what each field says, by its id: the client keeps it, and asks again with it
-   * once a field that `asks` was `changed`. The whole of it goes to `boxSaved`. An OCL constraint is `unported`, by its
-   * name, and so is what is UML where the workspace has stereotypes of a profile, until their fields are known here.
+   * once a field that `asks` was `changed`. The whole of it goes to `boxSaved`.
    */
   boxForm(handle: number, asked: BoxFormOf & { form?: FormHeld; changed?: string }): BoxFormShown | { refused: string } | { unported: string }
   /**
@@ -1304,6 +1303,12 @@ export interface FormField {
   choices?: { value: string; label: string; group?: string }[]
   /** What is offered while a text is typed; any other is taken too. */
   suggests?: string[]
+  /** What a press puts into it beside typing: all it says then, and the button in words and for who does not see it. */
+  offers?: { value: string; label: string; title: string; says: string }[]
+  /** The fields after one another that say the same stand together under its `label`; `says` is what they are together. */
+  group?: { label: string; says: string }
+  /** What is wrong with what it says now, to stand under it; it is saved all the same. */
+  problem?: string
   /** The part of the form it waits in, folded until it is opened. */
   under?: string
   /** Another value makes another form: ask again, with what `changed`. `save`: it is saved at once so (`lineSaved`). */

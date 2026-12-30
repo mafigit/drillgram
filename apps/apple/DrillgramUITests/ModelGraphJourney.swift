@@ -59,4 +59,25 @@ import XCTest
   func testTheGraphIsExportedAsJSON() throws {
     XCTAssertNotNil((try? JSONSerialization.jsonObject(with: try exported("JSON"))) as? [String: Any], "JSON")
   }
+
+  /// The PNG shows all of the graph alike, on white, whatever the sheet shows: the same picture with a
+  /// node in focus, zoomed in and with the app dark.
+  func testThePNGIsTheSameInFocusZoomedAndInTheDark() throws {
+    let plain = try exported("PNG")
+    app.terminate()
+    app.launchArguments += ["-DrillgramAppearance", "dark"]
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+    app.buttons["View"].tap()
+    app.buttons["Model graph"].tap()
+    let shop = node("Web Shop")
+    XCTAssertTrue(shop.waitForExistence(timeout: Journey.patience))
+    shop.tap()
+    XCTAssertTrue(shop.waitForSelected(), "in focus")
+    app.descendants(matching: .any)["model graph"].pinch(withScale: 2, velocity: 2)
+    app.buttons["Export"].tap()
+    app.buttons["PNG"].tap()
+    XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: Journey.patience), "the share sheet")
+    XCTAssertEqual(try Data(contentsOf: shared), plain, "the same picture")
+  }
 }

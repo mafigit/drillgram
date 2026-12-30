@@ -1,7 +1,7 @@
 //! The form of a box (J127, J46, J56, J69, J84, J99): what it asks and what it saves, as apps/web's
-//! `session/boxFormMenu.ts` and `canvas/boxForm.ts` have it. A class (J89) has the fields of `classes.rs`; a
-//! box that is another kind of UML or one of SysML, or is made it, has fields that are not known here yet:
-//! it is `unported`, by the name of its kind.
+//! `session/boxFormMenu.ts` and `canvas/boxForm.ts` have it. A class (J89) has the fields of `classes.rs`, a box
+//! in SysML (J140) those of `sysml.rs`; one that is another kind of UML, or is made it, has fields that are
+//! not known here yet: it is `unported`, by the name of its kind.
 
 use serde_json::{Map, Value, json};
 
@@ -13,8 +13,11 @@ use super::choices::{
     sysml_name, uml_kinds, uml_name,
 };
 use super::classes::{ClassForm, abstract_field, fields as class_fields, is_known, is_profiled};
+use super::sysml::{SysmlForm, fields as sysml_fields, flags, outline};
 use super::{STYLE, field, text_in};
+use crate::boxes::object;
 use crate::deleting::{KindDetails, kind_details};
+use crate::inherited::{inherited_change_problem, inherited_from, is_inherited};
 use crate::js::trim;
 use crate::model::{ModelObject, View, Workspace};
 use crate::scene::cards::linked_from;
@@ -46,8 +49,9 @@ struct BoxForm {
     /// What it is in UML and SysML, where the form asks for it.
     uml: Option<String>,
     sysml: Option<String>,
-    sysml_was: String,
-    /// What it says in UML, as the box has it and as its fields hold it.
+    /// What it says in each, as the box has it and as its fields hold it.
+    sysml_was: Option<Value>,
+    features: SysmlForm,
     uml_was: Option<Value>,
     class: ClassForm,
     /// The workspaces it is gathered from (J99), by name.
@@ -87,7 +91,6 @@ impl BoxForm {
                 "key": column.key.as_deref().unwrap_or(""),
             })
         });
-        let sysml = metaclass_of(object.sysml.as_ref());
         Self {
             of: Some(object.id.clone()),
             name: object.name.clone(),
@@ -96,8 +99,9 @@ impl BoxForm {
             external: object.external == Some(true),
             columns: columns.collect(),
             uml: Some(metaclass_of(object.uml.as_ref())),
-            sysml_was: sysml.clone(),
-            sysml: Some(sysml),
+            sysml: Some(metaclass_of(object.sysml.as_ref())),
+            sysml_was: object.sysml.clone(),
+            features: SysmlForm::of(object.sysml.as_ref()),
             uml_was: object.uml.clone(),
             class: ClassForm::of(object.uml.as_ref()),
             linked: linked_from(object),
@@ -123,16 +127,16 @@ impl BoxForm {
         };
         let sysml = metaclass_of(new.get("sysml"));
         let uml = metaclass_of(new.get("uml"));
-        // A class starts without an outline of its own.
-        let shape = if uml.is_empty() {
-            new["shape"].as_str().unwrap_or("")
-        } else {
-            ""
+        // A class starts without an outline of its own, a kind of SysML with its kind's.
+        let shape = match (sysml.as_str(), uml.as_str()) {
+            ("", "") => new["shape"].as_str().unwrap_or(""),
+            (_, "") => outline_of(&kind_details(kind), &sysml),
+            _ => "",
         };
         Ok(Self {
             uml: Some(uml),
-            sysml_was: sysml.clone(),
             sysml: Some(sysml),
+            features: SysmlForm::of(new.get("sysml")),
             icons: new.get("icons").cloned(),
             ..Self::plain(kind, technology, shape)
         })
@@ -154,7 +158,8 @@ impl BoxForm {
             rows: false,
             uml: None,
             sysml: None,
-            sysml_was: String::new(),
+            sysml_was: None,
+            features: SysmlForm::default(),
             uml_was: None,
             class: ClassForm::default(),
             linked: None,
@@ -189,7 +194,12 @@ impl BoxForm {
         if changed == Some("uml.metaclass") && !self.metaclass().is_empty() {
             self.shape = String::new();
         }
+        self.features.typed(form);
         self.sysml = text("sysml.metaclass").or(self.sysml.take());
+        // A definition and a usage are told apart by their corners, a package is a folder (`sysmlMade`).
+        if changed == Some("sysml.metaclass") && !self.in_sysml().is_empty() {
+            self.shape = outline_of(&self.takes, self.in_sysml()).to_string();
+        }
         if let Some(columns) = form.get("columns").and_then(Value::as_array) {
             self.columns.clone_from(columns);
             self.rows = true;
@@ -208,12 +218,16 @@ impl BoxForm {
         self.uml.as_deref().unwrap_or_default()
     }
 
+    fn in_sysml(&self) -> &str {
+        self.sysml.as_deref().unwrap_or_default()
+    }
+
     /// What follows from what it says: code's technology, and a row of a table to type into (`rowsToType`).
     fn settled(mut self, ws: &Workspace) -> Result<Self, Fault> {
         // Their fields are not known here yet.
         let unported = |what: &str| Err(Fault::Unported(what.to_string()));
         if let Some(kind) = self.sysml.as_deref().filter(|kind| !kind.is_empty()) {
-            return unported(sysml_name(kind));
+            self.features.made(kind);
         }
         if let Some(kind) = self.uml.as_deref().filter(|kind| !kind.is_empty()) {
             if !is_known(kind) {
@@ -248,9 +262,9 @@ impl BoxForm {
         self.takes.shape && self.shape == "table"
     }
 
-    /// A sticky note is its text alone (J69). A class drawn as one is a class.
+    /// A sticky note is its text alone (J69). A class or a part drawn as one is a class or a part.
     fn is_note(&self) -> bool {
-        self.shape == "stickyNote" && self.metaclass().is_empty()
+        self.shape == "stickyNote" && self.metaclass().is_empty() && self.in_sysml().is_empty()
     }
 
     /// What each field says, by its id.
@@ -287,6 +301,9 @@ impl BoxForm {
         if let Some(sysml) = &self.sysml {
             put("sysml.metaclass", json!(sysml));
         }
+        for (id, said) in self.features.held() {
+            put(&id, said);
+        }
         held
     }
 
@@ -297,17 +314,23 @@ impl BoxForm {
         if !note {
             all.push(field("name", "text", "Title", json!({})));
         }
+        let sysml = self.in_sysml();
         if self.sysml.is_some() && !note {
+            let was = metaclass_of(self.sysml_was.as_ref());
             all.push(field(
                 "sysml.metaclass",
                 "choice",
                 "SysML kind",
-                json!({ "title": "What it is in SysML v2", "choices": sysml_kinds(&self.sysml_was), "asks": "form" }),
+                json!({ "title": "What it is in SysML v2", "choices": sysml_kinds(&was), "asks": "form" }),
             ));
+            all.extend(flags(sysml));
         }
         let class = !self.metaclass().is_empty();
         if class {
             all.extend(class_fields(self.metaclass()));
+        }
+        if !sysml.is_empty() {
+            all.extend(sysml_fields(sysml));
         }
         if self.linked.is_none() || !self.description.is_empty() {
             let (label, hint) = if note {
@@ -355,7 +378,7 @@ impl BoxForm {
         if self.takes.external {
             all.push(field("external", "check", "External: not ours", json!({})));
         }
-        if self.takes.shape && !note && !class {
+        if self.takes.shape && !note && !class && sysml.is_empty() {
             let more = json!({ "choices": shapes(), "under": STYLE, "asks": "form" });
             all.push(field("shape", "choice", "Shape", more));
         }
@@ -370,9 +393,11 @@ impl BoxForm {
     }
 
     /// `boxFormMenu`, with what each field says.
-    fn told(&self) -> Value {
+    fn told(&self, ws: &Workspace) -> Value {
         let what = if self.is_note() {
             "sticky note".to_string()
+        } else if !self.in_sysml().is_empty() {
+            sysml_name(self.in_sysml()).to_lowercase()
         } else {
             kind_label(&self.kind).unwrap_or_default().to_lowercase()
         };
@@ -387,6 +412,13 @@ impl BoxForm {
                 "says": format!("From {from}: change its name and description there. \"Update from sources\" on the Overview brings them here."),
                 "fixed": ["name", "description", "external"],
             });
+        }
+        if let Some(from) = self
+            .of
+            .as_deref()
+            .and_then(|id| from_its_definition(ws, id))
+        {
+            told["inherited"] = from;
         }
         // Open where a look was picked.
         let open = !self.shape.is_empty() || !self.metaclass().is_empty();
@@ -410,6 +442,12 @@ impl BoxForm {
         } else if self.of.is_some() {
             put("uml", Value::Null);
         }
+        if !self.in_sysml().is_empty() {
+            let sysml = (self.features).said(self.in_sysml(), self.sysml_was.as_ref());
+            put("sysml", sysml);
+        } else if self.sysml_was.is_some() {
+            put("sysml", Value::Null);
+        }
         if let Some(icons) = self.icons.as_ref().filter(|_| self.of.is_none()) {
             put("icons", icons.clone());
         }
@@ -417,10 +455,38 @@ impl BoxForm {
     }
 }
 
+/// The outline of what was picked in SysML, where the box can have one.
+fn outline_of(takes: &KindDetails, kind: &str) -> &'static str {
+    if takes.shape { outline(kind) } else { "" }
+}
+
+/// Of a box a part has from its definition (J152, J172): why nothing of it is changed here, and what opens
+/// the definition that says it. None for a box of its own.
+fn from_its_definition(ws: &Workspace, id: &str) -> Option<Value> {
+    let copy = object(ws, id).filter(|copy| is_inherited(copy.sysml.as_ref()))?;
+    let boxes = ws.model.objects.iter().map(|one| (one.id.as_str(), &**one));
+    let (usage, definition) = inherited_from(&boxes.collect(), copy);
+    let usage = &usage.unwrap_or(copy).name;
+    let named = definition.map_or("", |definition| definition.name.as_str());
+    let (from, opens) = if named.is_empty() {
+        (String::new(), "its definition")
+    } else {
+        (format!(" \"{named}\""), named)
+    };
+    let mut told = json!({
+        "says": format!("\"{usage}\" has this from its definition{from}: change it there."),
+        "opens": format!("Open {opens}"),
+    });
+    if let Some(definition) = definition {
+        told["definition"] = json!(definition.id);
+    }
+    Some(told)
+}
+
 /// `{box}` or `{new: {kind, shape?, …}}`, later with the `form` as it stands and the field that was
-/// `changed` → what the form asks: `{title, form, fields, linked?, open}`.
+/// `changed` → what the form asks: `{title, form, fields, linked?, inherited?, open}`.
 pub(in super::super) fn form(ws: &Workspace, view: &View, asked: &Value) -> Result<Value, Fault> {
-    Ok(BoxForm::asked(ws, view, asked)?.told())
+    Ok(BoxForm::asked(ws, view, asked)?.told(ws))
 }
 
 /// `{box, form}` or `{new, form, at?}` → `{event}`, or `{missing}`: what is to be said first, by its field.
@@ -433,6 +499,11 @@ pub(in super::super) fn saved(
     let form = BoxForm::asked(&opened.workspace, opened.view(), asked)?;
     let said = form.said();
     let event = if let Some(id) = &form.of {
+        // What a part has from its definition is changed there: refused as the change would be.
+        let change = json!({ "type": "objectEdited", "object": id });
+        if let Some(problem) = inherited_change_problem(&opened.workspace, &change) {
+            return Err(Fault::Refused(problem));
+        }
         edit_box_event(&opened, measure, id, form.name, said)?
     } else {
         // A note goes by its text.

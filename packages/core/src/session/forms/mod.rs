@@ -2,12 +2,15 @@
 //! words and what each offers, what a pick in one changes in the others, and what the form saves. A
 //! client shows the `fields` in their order, keeps `form`, what each says by its id, and gives the whole
 //! of it back. `boxes.rs` is the form of a box (apps/web `session/boxFormMenu.ts`), `choices.rs` its lists,
+//! `classes.rs` what a class says in it and `sysml.rs` what a box says in SysML,
 //! `lines.rs` the form of a line (`session/lineFormMenu.ts`).
 
 mod boxes;
 mod choices;
 mod classes;
 mod lines;
+mod sysml;
+mod sysml_rows;
 
 pub(super) use boxes::{form, saved};
 pub(super) use classes::rows_pasted;

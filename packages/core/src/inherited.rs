@@ -892,6 +892,26 @@ fn edited(event: &Value) -> Vec<&str> {
     }
 }
 
+/// What a box a part has from its definition stands in, and the part def that says it, where they are
+/// (`inheritedFrom`).
+pub(crate) fn inherited_from<'w>(
+    by_id: &HashMap<&str, &'w ModelObject>,
+    copy: &ModelObject,
+) -> (Option<&'w ModelObject>, Option<&'w ModelObject>) {
+    let get = |id: Option<&str>| by_id.get(id.unwrap_or("")).copied();
+    let member = get(text(copy.sysml.as_ref(), "inherited"));
+    let mut definition = member.and_then(|m| get(m.parent.as_deref()));
+    let mut steps = 0;
+    while let Some(here) = definition
+        && sysml_data::metaclass(here.sysml.as_ref()) != Some("PartDefinition")
+        && steps <= by_id.len()
+    {
+        definition = get(here.parent.as_deref());
+        steps += 1;
+    }
+    (get(copy.parent.as_deref()), definition)
+}
+
 /// `inheritedChangeProblem`: why a change is not made, where it edits what a part has from its
 /// definition (J152), in the words of an error card; `None` for a change it does not touch.
 pub fn inherited_change_problem(ws: &Workspace, event: &Value) -> Option<String> {
@@ -925,17 +945,7 @@ pub fn inherited_change_problem(ws: &Workspace, event: &Value) -> Option<String>
         .chain(inside)
         .filter_map(|id| get(Some(id)))
         .find(|o| is_inherited(o.sysml.as_ref()))?;
-    let usage = get(copy.parent.as_deref());
-    let member = get(text(copy.sysml.as_ref(), "inherited"));
-    let mut definition = member.and_then(|m| get(m.parent.as_deref()));
-    let mut steps = 0;
-    while let Some(here) = definition
-        && sysml_data::metaclass(here.sysml.as_ref()) != Some("PartDefinition")
-        && steps <= by_id.len()
-    {
-        definition = get(here.parent.as_deref());
-        steps += 1;
-    }
+    let (usage, definition) = inherited_from(&by_id, copy);
     let place = match definition {
         None => "its definition".to_string(),
         Some(d) => format!("its definition \"{}\"", d.name),

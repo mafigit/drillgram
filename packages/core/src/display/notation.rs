@@ -346,7 +346,7 @@ pub(crate) fn junction_title(name: &str, sysml: &Value) -> String {
 }
 
 /// `sysmlName` of sysml/features.ts: a basic name plain, any other in single quotes.
-fn feature_name(name: &str) -> String {
+pub(crate) fn feature_name(name: &str) -> String {
     if crate::sysml::is_basic_name(name) {
         return name.to_string();
     }
@@ -435,7 +435,7 @@ fn print_written(text: &str) -> String {
 }
 
 /// `printSysmlConstraint`: `name : Type { expression }`, each piece only where it is said.
-fn print_sysml_constraint(constraint: &Value) -> String {
+pub(crate) fn print_sysml_constraint(constraint: &Value) -> String {
     if let Some(written) = constraint.get("written") {
         return print_written(&template(Some(written)));
     }
@@ -459,7 +459,7 @@ fn print_sysml_constraint(constraint: &Value) -> String {
 }
 
 /// `printSysmlRequirementRow`: `se : 'Systems Engineer'`, `noise : Noise[0..1]`.
-fn print_requirement_row(row: &Value) -> String {
+pub(crate) fn print_requirement_row(row: &Value) -> String {
     if let Some(written) = row.get("written") {
         return print_written(&template(Some(written)));
     }
@@ -476,7 +476,7 @@ fn print_requirement_row(row: &Value) -> String {
 }
 
 /// `printSysmlFrame`: a concern framed, its name as written.
-fn print_frame(frame: &Value) -> String {
+pub(crate) fn print_frame(frame: &Value) -> String {
     match frame {
         Value::String(name) => name.clone(),
         _ => print_written(&template(frame.get("written"))),

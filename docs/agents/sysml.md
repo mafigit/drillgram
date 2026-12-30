@@ -1362,7 +1362,7 @@ export of SysML v2.**
 | A feature as SysML writes it, read and written; a usage's title | `sysml/features.ts` |
 | The text parser and writer (SysML 2/10, 3/10) | `sysml/text/` |
 | The fields on the box model, `setConnectionSysml`, `connect(…, uml, sysml)`, the check | `diagram/workspace.ts`, `diagram/model.ts`, `diagram/events.ts` |
-| The library "SysML", the form's rows, a card drawn the SysML way (`drawnAsSysml`) | `apps/web/src/components/canvas/kinds.ts`, `canvas/sysmlForm.ts`, `AddObjectForm.vue` |
+| The library "SysML", the form's rows, a card drawn the SysML way (`drawnAsSysml`) | `apps/web/src/components/canvas/kinds.ts`, `canvas/sysmlForm.ts`, `session/boxFormMenu.ts` (what each kind asks), `SysmlFields.vue` in `AddObjectForm.vue`; for the native apps `packages/core/src/session/forms/sysml.rs` |
 | The card, its measure | `scene/drawing.ts`, `canvas/cardRoom.ts` (`sysmlProbe`) |
 | A line's ends, the line's form; a line's item, type and chains in it | `canvas/sysmlEnds.ts`, `canvas/LineForm.vue`, `canvas/sysmlLineForm.ts` |
 | Where SysML is in use; the notation picker's "SysML…" | `lib/sysmlInUse.ts`, `DiagramEditor.vue` |

@@ -151,6 +151,7 @@ enough_memory "swift test"
 rm -f build/DerivedData/Build/Products/*.xctestrun
 xcodebuild build-for-testing -quiet -jobs 4 -project Drillgram.xcodeproj -scheme Drillgram \
   -destination "generic/platform=iOS Simulator" -derivedDataPath build/DerivedData
+bin/app-icon
 if [ "${1:-}" = build ]; then
   echo "apps/apple: all but the journeys passed, the app built for them"
   exit 0

@@ -7061,6 +7061,9 @@ workspaces. What each tool answers, who may read what and what a call is held to
 11. Make the workspaces "Payments team" ("Customer" connected to "Ride Platform") and "Core team" ("Fleet Registry"), and an empty "Landscape". Ben,
     who shares nothing, has "Acquisition". In "Landscape", have the agent gather from "Payments team" and "Acquisition", then from "Payments team" and "Core
     team". Rename "Fleet Registry" to "Bikes" in its team, have the agent update "Landscape" from its sources, and undo.
+12. Draw "Online Shop", "Ledger" and "Bank" beside each other, with lines as in step 9. Have an agent with the token read the diagram, and export as PNG
+    "Ledger" by its name, both "Ledger" and "Bank", and the place and size of "Bank" as an area. Pair an agent with the open tab ("Connect agent") and have it
+    ask for the same. Have both ask for "Mailer", for a box and an area at once, and for an area far away from everything.
 
 Expected: 1. The cursor is in the name, and 90 days are filled in. The URL and the masked token are there to copy; the
 list has "Laptop", never used. 2. It is asked back which of the two is meant. 3. It reads "Checkout API", in the view the address
@@ -7074,4 +7077,6 @@ other and show the same; the letters' edges alone differ. With "Audit" the PNG h
 finds "PostgreSQL" in the app and "leaf" in the space, each with its set and licence. Both show on their cards at once, each as one step of the
 history. The files are the same again, and undone twice "leaf" is off. 11. "Acquisition" is answered as any name that is
 none, among the names of the workspaces the person has. Then the three boxes come in as one change, each saying which team it is from (J99). The update
-brings "Bikes", and the undo "Fleet Registry" back.
+brings "Bikes", and the undo "Fleet Registry" back. 12. The reading says how large a box is. Each picture shows that part alone, twice its size and without the title and the
+key: "Ledger" with a little around it, then all that is around the two, then "Bank" from edge to edge. It says which area it shows, in the numbers the
+diagram is read in, and what the whole diagram takes. With the tab and without, the areas and sizes are the same. The rest is refused in words that say what to do.

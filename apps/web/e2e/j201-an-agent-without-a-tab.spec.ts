@@ -258,6 +258,82 @@ test('J201 The pictures an agent gets of a diagram with icons and lines are thos
   expect(consoleErrors).toEqual([])
 })
 
+test('J201 An agent looks at a part of a diagram close up, the same without a tab and with one', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop', { description: 'Sells books online' })
+  await editor.addElement('Software System', 'Ledger')
+  await editor.addElement('Software System', 'Bank')
+  await editor.connect('Online Shop', 'Bank', 'Pays with')
+  await editor.connect('Online Shop', 'Ledger', 'Books in')
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+
+  const diagram = new URL(page.url()).pathname
+  const alone = await agentOf(page)
+  const { url, token } = await editor.connectAgent()
+  const paired = new Client({ name: 'drillgram-journey', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } })
+  await paired.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+  type Area = { x: number; y: number; width: number; height: number }
+  type Shown = { width: number; height: number; scale: number; area: Area; diagram_area: Area }
+  /** The same asked of both: what each says of its picture, and the pictures. */
+  const both = async (part: object) => {
+    const asked = { format: 'png', ...part }
+    const said = [await alone.callTool({ name: 'export_diagram', arguments: { diagram, ...asked } }), await paired.callTool({ name: 'export_diagram', arguments: asked })]
+    const [without, withTab] = said.map((one) => {
+      const { width, height, scale, area, diagram_area } = answer(one) as unknown as Shown
+      return { width, height, scale, area, diagram_area }
+    }) as [Shown, Shown]
+    expect(without).toEqual(withTab)
+    const { sizes, apart, drawn } = await compared(page, ...(said.map((one) => (one.content as { data: string }[])[0]!.data) as [string, string]))
+    expect(sizes).toEqual([[without.width, without.height], [without.width, without.height]])
+    // The edges of letters, which each paints in its own way.
+    expect(apart).toBeLessThan(0.03)
+    expect(drawn).toBeGreaterThan(3 * apart)
+    return without
+  }
+  try {
+    const read = answer(await alone.callTool({ name: 'read_diagram', arguments: { diagram } })) as {
+      boxes: { id: string; name: string }[]; positions: Record<string, { x: number; y: number }>; sizes: Record<string, { width: number; height: number }>; usual_size: { width: number; height: number }
+    }
+    expect(answer(await paired.callTool({ name: 'read_diagram', arguments: {} }))).toMatchObject({ sizes: read.sizes, usual_size: read.usual_size })
+    const placeOf = (name: string): Area => {
+      const { id } = read.boxes.find((box) => box.name === name)!
+      return { ...read.positions[id]!, ...(read.sizes[id] ?? read.usual_size) }
+    }
+    const holds = (outer: Area, inner: Area) => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height
+
+    const whole = await both({})
+    const ledger = await both({ boxes: ['ledger'] })
+    expect(ledger.scale).toBe(2)
+    expect(holds(ledger.area, placeOf('Ledger'))).toBe(true)
+    expect(ledger.area.width).toBeLessThan(placeOf('Ledger').width + 100)
+    expect(ledger.diagram_area).toEqual(whole.diagram_area)
+
+    const two = await both({ boxes: ['Ledger', 'Bank'] })
+    for (const name of ['Ledger', 'Bank']) expect(holds(two.area, placeOf(name))).toBe(true)
+
+    // The place and the size it is read with are the picture, from edge to edge.
+    const bank = placeOf('Bank')
+    expect(await both({ area: bank })).toMatchObject({ area: bank, width: 2 * bank.width, height: 2 * bank.height, scale: 2 })
+
+    for (const [part, words] of [
+      [{ boxes: ['Mailer'] }, /no box .*"Mailer".*read_diagram/i],
+      [{ boxes: ['Ledger'], area: bank }, /either boxes or an area/i],
+      [{ area: { x: 90_000, y: 90_000, width: 100, height: 100 } }, /outside.*diagram/i],
+    ] as const) {
+      const refused = [await alone.callTool({ name: 'export_diagram', arguments: { diagram, format: 'png', ...part } }), await paired.callTool({ name: 'export_diagram', arguments: { format: 'png', ...part } })]
+      for (const one of refused) {
+        expect(one.isError).toBe(true)
+        expect((one.content as { text: string }[])[0]!.text).toMatch(words)
+      }
+      expect(refused[0]!.content).toEqual(refused[1]!.content)
+    }
+  } finally {
+    await alone.close()
+    await paired.close()
+  }
+  expect(consoleErrors).toEqual([])
+})
+
 /** Two PNGs beside each other: their sizes, the share of pixels that are clearly another colour, and of those that are not the canvas's. */
 const compared = (page: Page, one: string, other: string) =>
   page.evaluate(async (pngs) => {

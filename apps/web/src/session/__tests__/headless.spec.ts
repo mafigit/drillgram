@@ -210,6 +210,47 @@ describe('a session with no editor (#114)', () => {
     expect(await call('read_diagram')).toMatchObject({ usual_size: CARD, sizes: { [shop]: { width: 300, height: 160 } } })
   })
 
+  describe('a part of the open view as a picture (J201)', () => {
+    async function shopAndBuyer() {
+      const { call, ...rest } = headless()
+      const add = async (name: string, x: number) => (await call('add_box', { name, kind: 'softwareSystem', at: { x, y: 0 } }))['id'] as string
+      const ids = { shop: await add('Shop', 0), api: await add('Shop API', 400), buyer: await add('Buyer', 800) }
+      return { ...rest, call, ids, svg: (part: object) => call('export_diagram', { format: 'svg', ...part }) }
+    }
+
+    it('is an area to the pixel, or boxes by name or id with a little room, and says what all of the diagram takes', async () => {
+      const { svg, ids } = await shopAndBuyer()
+      const diagram_area = { x: -24, y: -24, width: 1068, height: 168 }
+      expect(await svg({ area: { x: 0, y: 0, ...CARD } })).toMatchObject({ area: { x: 0, y: 0, ...CARD }, diagram_area, text: expect.stringContaining('viewBox="0 0 220 120"') })
+      expect(await svg({ boxes: ['shop'] })).toMatchObject({ area: { x: -24, y: -24, width: 292, height: 168 }, diagram_area })
+      expect(await svg({ boxes: [ids.api, 'buy'] })).toMatchObject({ area: { x: 352, y: -24, width: 692, height: 168 } })
+      // The whole: its title and its key as well.
+      const whole = await svg({})
+      expect(whole).toMatchObject({ area: { x: -32, y: -76, width: 1084 }, diagram_area })
+      expect(whole['text']).toContain('KEY')
+      expect((await svg({ boxes: ['shop'] }))['text']).not.toContain('KEY')
+    })
+
+    it('is of the frame too, by the name of the box the view is inside', async () => {
+      const { call, svg, ids } = await shopAndBuyer()
+      await call('open_view', { inside_box_id: ids.shop })
+      await call('add_box', { name: 'Web', kind: 'container', at: { x: 0, y: 0 } })
+      const { area, diagram_area } = (await svg({ boxes: ['Shop'] })) as { area: unknown; diagram_area: unknown }
+      expect(area).toEqual(diagram_area)
+      await expect(svg({ boxes: ['Buyer'] })).rejects.toThrow('"Buyer" is not on this view. find_usages says which views a box is on: open one of those.')
+    })
+
+    it('is refused in words where it is not to be told what is meant', async () => {
+      const { call, svg, ids } = await shopAndBuyer()
+      await expect(svg({ boxes: ['sho', 'Buyer'] })).rejects.toThrow(`2 boxes on this view fit "sho". Ask for the one you mean by its ID:\n- "Shop" (softwareSystem): ${ids.shop}\n- "Shop API" (softwareSystem): ${ids.api}`)
+      await expect(svg({ boxes: ['Mailer'] })).rejects.toThrow('No box on this view fits "Mailer". read_diagram lists them.')
+      await expect(svg({ boxes: ['Shop'], area: { x: 0, y: 0, width: 1, height: 1 } })).rejects.toThrow('Supply either boxes or an area, not both.')
+      await expect(svg({ area: { x: 0, y: 0, width: 0, height: 10 } })).rejects.toThrow('area.width: Too small')
+      await expect(svg({ area: { x: 2000, y: 0, width: 10, height: 10 } })).rejects.toThrow('This area is outside of the diagram, which takes x -24, y -24, width 1068, height 168.')
+      await expect(call('export_diagram', { format: 'mermaid', boxes: ['Shop'] })).rejects.toThrow('Only a picture shows a part of the diagram: ask for png or svg, or leave out boxes and area.')
+    })
+  })
+
   it('waits with a picture and with XMI until the lines are laid, not with other text', async () => {
     const lines: ((here: boolean) => void)[] = []
     const editor = sessionEditor(openSession(memoryStore(emptyWorkspace())), { ...platform, linesLaid: () => new Promise<boolean>((resolve) => lines.push(resolve)) })

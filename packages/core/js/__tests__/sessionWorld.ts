@@ -31,6 +31,8 @@ import { hiddenOf } from '../../../../apps/web/src/scene/reader'
 import type { TagLens } from '../../../../apps/web/src/scene/reader'
 import { LABEL_FONT, labelBox } from '../../../../apps/web/src/components/canvas/labelSize'
 import { displayListOf } from '../../../../apps/web/src/scene/drawing'
+import { areaOf, partOf, wholeOf } from '../../../../apps/web/src/scene/part'
+import { askedPart } from '../../../../apps/web/src/session/closeUp'
 import { svgOf as listSvg } from '../../../../apps/web/src/export/svg'
 import { facesUsed, parseFaces } from '../../../../apps/web/src/export/fonts'
 import { fileName } from '../../../../apps/web/src/export/download'
@@ -228,7 +230,7 @@ export class Reference {
     withOutside(this.outside)
     try {
       const tool = await parseAgentTool({ name, args })
-      if (tool.name === 'export_diagram' && tool.args.format === 'svg') return { answer: this.svg() }
+      if (tool.name === 'export_diagram' && tool.args.format === 'svg') return { answer: this.svg(tool.args) }
       return { answer: JSON.parse(JSON.stringify(await runAgentTool(tool, this.editor, new AbortController().signal))) }
     } catch (error) {
       return { refused: (error as Error).message }
@@ -237,12 +239,16 @@ export class Reference {
     }
   }
 
-  svg() {
+  svg(part: Parameters<typeof askedPart>[3] = {}) {
     const workspace = this.editor.workspace()
     const icons = new Map(Object.entries(this.given.icons))
-    const list = displayListOf(this.editor.exportScene(), { measure: this.measure, icons: new Set(icons.keys()) })
+    const all = this.editor.exportScene()
+    const asked = askedPart(workspace, this.editor.view().id, all, part)
+    const shown = asked && partOf(all, this.measure, asked)
+    const list = displayListOf(shown?.scene ?? all, { measure: this.measure, icons: new Set(icons.keys()), ...(shown && { area: shown.area }) })
+    const [area, diagram_area] = [shown?.area ?? areaOf(all, this.measure, list), shown?.whole ?? wholeOf(all, this.measure)]
     const fonts = facesUsed(list, PAGE_FACES).map((face) => ({ name: face.name, weight: face.weight, range: face.range, url: faceUrl(face.file) }))
-    return { file_name: fileName(viewTitle(workspace, this.editor.view().id), 'svg'), format: 'svg', text: listSvg(list, { fonts, icons }) }
+    return { file_name: fileName(viewTitle(workspace, this.editor.view().id), 'svg'), format: 'svg', area, diagram_area, text: listSvg(list, { fonts, icons }) }
   }
 
   state(): Omit<SessionState, 'undoFloor'> {

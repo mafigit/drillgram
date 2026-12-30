@@ -22,6 +22,8 @@ import { frameLinesOf, frameRouteRequestOf, outsideOf } from '../../../../apps/w
 import { routeRequestOfView } from '../../../../apps/web/src/scene/routes'
 import { sceneOfView, viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import { displayListOf } from '../../../../apps/web/src/scene/drawing'
+import { partOf } from '../../../../apps/web/src/scene/part'
+import type { Area } from '../../../../apps/web/src/scene/part'
 import { svgOf } from '../../../../apps/web/src/export/svg'
 import { LayoutEngineError, loadLayoutEngine } from '../../../layout/js/index'
 import type { LayoutEngine } from '../../../layout/js/index'
@@ -336,19 +338,21 @@ describe('the lines of a view laid (#112, #119)', () => {
 })
 
 /** A view as an SVG, drawn by the web from its lines as given (export/svg.ts), with no fonts and no pictures of icons. */
-function svgOnTheWeb(ws: Workspace, view: string, laid: LinesLaid = { routes: {}, frameRoutes: {} }) {
+function svgOnTheWeb(ws: Workspace, view: string, laid: LinesLaid = { routes: {}, frameRoutes: {} }, area?: Area) {
   const input = referenceInput(ws, measure, { frameRoutes: new Map(Object.entries(laid.frameRoutes)) }, laid.routes)
-  return svgOf(displayListOf(sceneOfView(ws, view, input), { measure, icons: new Set() }), { fonts: [], icons: new Map() })
+  const all = sceneOfView(ws, view, input)
+  const part = area && partOf(all, measure, { area })
+  return svgOf(displayListOf(part?.scene ?? all, { measure, icons: new Set(), ...(part && { area: part.area }) }), { fonts: [], icons: new Map() })
 }
 
-type Svg = { file_name: string; format: string; text: string; note?: string }
+type Svg = { file_name: string; format: string; area: Area; diagram_area: Area; text: string; note?: string }
 /** `export_diagram` as SVG on a view, in a session that lays the lines itself (`lines`) or does not. */
-function exported(ws: Workspace, view: string, lines: boolean): Svg | undefined {
+function exported(ws: Workspace, view: string, lines: boolean, area?: Area): Svg | undefined {
   const handle = core.sessions.open({ base: ws, lines })
   if (typeof handle !== 'number') return undefined
   try {
     core.sessions.set(handle, { view })
-    const said = core.sessions.tool(handle, 'export_diagram', { format: 'svg' }, {}, client)
+    const said = core.sessions.tool(handle, 'export_diagram', { format: 'svg', ...(area && { area }) }, {}, client)
     return 'answer' in said ? (said.answer as Svg) : undefined
   } finally {
     core.sessions.free(handle)
@@ -379,7 +383,15 @@ describe('a diagram as SVG with its lines laid, for an agent without a browser (
       add(counts, 'svgs')
       if (Object.keys(laid.routes).length > 0) add(counts, 'withLines')
       // What laying them changes: without it these would be other pictures.
-      if (Object.keys(laid.routes).length > 0 && ours.text !== exported(ws, view, false)?.text) add(counts, 'other')
+      const simple = Object.keys(laid.routes).length > 0 ? exported(ws, view, false) : undefined
+      if (simple && ours.text !== simple.text) add(counts, 'other')
+      // Laid, a line may run further out than a simple one: a part is one of the diagram with its lines laid.
+      const { x, y, width, height } = ours.diagram_area
+      for (const [side, area] of Object.entries({ above: { x, y, width, height: 20 }, below: { x, y: y + height - 20, width, height: 20 }, left: { x, y, width: 20, height }, right: { x: x + width - 20, y, width: 20, height } })) {
+        if (!simple || exported(ws, view, false, area)) continue
+        expect(exported(ws, view, true, area)?.text, `${name}, ${side}`).toBe(svgOnTheWeb(ws, view, laid, area))
+        add(counts, 'furtherOut')
+      }
       if (Object.keys(laid.frameRoutes).length > 0) add(counts, 'withFrameLines')
       return undefined
     }
@@ -389,7 +401,7 @@ describe('a diagram as SVG with its lines laid, for an agent without a browser (
       const { ws, view } = interconnected(random)
       if (ws.views.at(-1)!.connections.length <= 12) compare(`run ${run}`, ws, view)
     }
-    expectFloors('svg', counts, { svgs: 380, withLines: 110, other: 100, withFrameLines: 13 })
+    expectFloors('svg', counts, { svgs: 380, withLines: 110, other: 100, withFrameLines: 13, furtherOut: 1 })
   })
 
   it('says where the engine lays none, as boxes overlap', () => {
@@ -431,7 +443,7 @@ describe('a diagram as SVG with its lines laid, for an agent without a browser (
       'The lines are drawn simply, with one bend at most, so some may run behind boxes and labels may lie on them: this diagram is too large to lay its lines around the boxes here (96 boxes and names of frames, 183 lines). An SVG exported in the app has them laid.',
     )
     // The same without the switch, where nothing is said: the client lays them itself.
-    expect(exported(large, ROOT_VIEW_ID, false)).toEqual({ file_name: said.file_name, format: 'svg', text: said.text })
+    expect(exported(large, ROOT_VIEW_ID, false)).toEqual({ ...said, note: undefined })
     // The same diagram gives the same file, whatever else runs meanwhile.
     expect(exported(large, ROOT_VIEW_ID, true)).toEqual(said)
   })

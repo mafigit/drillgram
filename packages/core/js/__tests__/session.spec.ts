@@ -275,6 +275,29 @@ describe('each tool of slice 1 by hand, with its refusals (#119)', () => {
     expect((said[1] as { answer: { text: string } }).answer.text).toContain('href="data:image/svg+xml;base64,QQ=="')
   })
 
+  it('draws a part of the open view, by its boxes or an area, and says which it is (J201)', async () => {
+    const [shopId] = ids()
+    const drawn = (part: object) => ({ name: 'export_diagram', args: { format: 'svg', ...part } })
+    const said = await inBoth(emptyWorkspace(), [...shop, { type: 'objectAdded', view: `inside-${shopId}`, kind: 'container', name: 'Shop window', at: { x: 0, y: 0 } } as WorkspaceEvent], [
+      { name: 'read_diagram', args: {} },
+      drawn({}),
+      drawn({ boxes: ['shop'] }),
+      drawn({ boxes: [shopId, ' BUY '] }),
+      drawn({ area: { x: 0.5, y: -300, width: 100, height: 330 }, size: 'full' }),
+      drawn({ area: { x: 50_000, y: 0, width: 10, height: 10 } }),
+      drawn({ boxes: ['Shop window'] }),
+      drawn({ boxes: ['Nobody'] }),
+      drawn({ boxes: ['Shop'], area: { x: 0, y: 0, width: 10, height: 10 } }),
+      { name: 'export_diagram', args: { format: 'd2', boxes: ['Shop'] } },
+      { name: 'open_view', args: { inside_box_id: shopId } },
+      drawn({ boxes: ['shop'] }),
+      drawn({ boxes: ['Shop window'] }),
+    ])
+    const areas = said.map((one) => 'answer' in one && (one.answer as { area?: unknown }).area !== undefined)
+    expect(areas).toEqual([false, true, true, true, true, false, false, false, false, false, false, true, true])
+    expect(said.filter((one) => 'refused' in one)).toHaveLength(5)
+  })
+
   it('says it does not run what is not ported yet, and refuses a tool that is none in the reference\'s words', () => {
     const handle = core.sessions.open() as number
     try {

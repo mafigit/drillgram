@@ -8,6 +8,16 @@ import { keyList } from '../../../../apps/web/src/export/key'
 import { Reference, pick, someOf, placeOf } from './sessionWorld'
 import type { Said, Call, FamilyOf, Prepare, Answered } from './sessionWorld'
 
+/** A part of a diagram to export (J201): around boxes by id, by name or by some of a name, or an area. */
+const partOf = (random: () => number, ws: Workspace) => {
+  if (random() < 0.4) return { area: { x: Math.floor(random() * 1600) - 400, y: Math.floor(random() * 1200) - 300 + pick(random, [0, 0.25]), width: 1 + Math.floor(random() * 900), height: 1 + Math.floor(random() * 700) } }
+  const said = () => {
+    const box = pick(random, ws.model.objects.concat({ id: 'nobody', name: 'Nobody' } as (typeof ws.model.objects)[0]))
+    return pick(random, [box.id, box.name, box.name.toUpperCase(), box.name.slice(0, 3)])
+  }
+  return { boxes: Array.from({ length: 1 + Math.floor(random() * 3) }, said) }
+}
+
 /** The families of calls (the issue's slices name more later): each makes the next call from what the session shows now. */
 export const FAMILIES = {
   /** Views opened by id and by the box they are inside, ids that are none, then read. */
@@ -58,7 +68,8 @@ export const FAMILIES = {
       const some = names.filter(() => random() < 0.6)
       return { set: { given: { iconTitles: Object.fromEntries(some.map((name) => [name, `${name} & title`])), icons: Object.fromEntries(some.filter(() => random() < 0.7).map((name) => [name, `data:image/svg+xml;base64,${name}`])) } } }
     }
-    if (roll < 0.6) return { name: 'export_diagram', args: { format: 'svg' } }
+    if (roll < 0.35) return { name: 'export_diagram', args: { format: 'svg' } }
+    if (roll < 0.6) return { name: 'export_diagram', args: { format: 'svg', ...partOf(random, ws) } }
     if (roll < 0.7) return { name: 'export_diagram', args: { format: pick(random, ['mermaid', 'd2', 'plantuml', 'png', 'xmi', 'sysml', 'markdown', 'svgz']) } }
     return { name: 'open_view', args: { view_id: pick(random, ws.views).id } }
   },
@@ -66,7 +77,7 @@ export const FAMILIES = {
   arguments: (random: () => number): Call => {
     const odd = [undefined, null, '', ' ', 'x'.repeat(501), 5, -1, 1.5, 1e300, -1e300, true, [], ['a'], {}, { length: 0 }]
     const name = pick(random, ['read_diagram', 'read_workspace', 'open_view', 'read_history', 'move_history', 'export_diagram', 'nope', 'Read_diagram', '__proto__', 'toString', 'constructor'])
-    const keys = ['view_id', 'inside_box_id', 'after', 'limit', 'action', 'position', 'format', 'extra']
+    const keys = ['view_id', 'inside_box_id', 'after', 'limit', 'action', 'position', 'format', 'extra', 'size', 'boxes', 'area']
     const args: Record<string, unknown> = {}
     for (const key of keys) if (random() < 0.3) args[key] = random() < 0.4 ? pick(random, ['landscape', 'undo', 'redo', 'go_to', 'svg', 0, 3]) : pick(random, odd)
     return { name, args: random() < 0.1 ? pick(random, odd) : args }

@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { d2Format, mermaidFormat, plantumlFormat, sysmlFormat, xmiFormat } from '@drillgram/model'
 import type { Diagram, FlowSequence } from '@drillgram/model'
-import { EXTENSION, fileName, isTextFormat, pngScale } from '../download'
+import { EXTENSION, fileName, isTextFormat, pictureSize, pngScale } from '../download'
 import { textOf } from '../text'
 
 describe('fileName', () => {
@@ -141,5 +144,19 @@ describe('textOf a UML state machine (J105)', () => {
 
   it('writes the cards of the view in D2', () => {
     expect(textOf(flat, 'd2', undefined, undefined, states)).not.toContain('Fetching')
+  })
+})
+
+describe('pictureSize', () => {
+  it('is what the server paints, as the app exports it and as a model sees it (J201)', () => {
+    type Size = [width: number, height: number, scale: number]
+    const cases = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../server/internal/paint/testdata/sizes.json'), 'utf8')) as { diagram: [number, number]; model: Size; full: Size }[]
+    expect(cases.length).toBeGreaterThan(5)
+    for (const { diagram, ...sizes } of cases) {
+      for (const size of ['model', 'full'] as const) {
+        const { width, height, scale } = pictureSize(...diagram, size)
+        expect([width, height, Math.round(scale * 1000) / 1000], `${diagram.join(' by ')}, ${size}`).toEqual(sizes[size])
+      }
+    }
   })
 })

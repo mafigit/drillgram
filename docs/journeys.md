@@ -4051,15 +4051,16 @@ code.
 Test: `apps/web/e2e/j113-uml-ocl-constraints.spec.ts`
 
 1. Open the app and add a class "Person" with the attribute `+age: Integer` from the library "UML".
-2. In the menu "More actions" of "Person" press "Add constraint". Type `inv: self.age >=` under
-   "Constraint", then `inv: self.age >= 0`, and add it.
+2. In the menu "More actions" of "Person" press "Add constraint", then "Add" at once. Type `inv: self.age
+   >=` under "Constraint", then `inv: self.age >= 0`, and add it.
 3. Add from "UML" the object "p1", an instance of "Person", with `age = -1`. Open the hints.
 4. Open the form of "p1", change its slot to `age = 30` and save.
 5. Reload. Export XMI, SVG and D2.
 6. Open the form of the constraint, change it to `inv: self.age >=`, save, and open the hints.
 7. Make the workspace "From D2" and import the D2 there.
 
-Expected: while `inv: self.age >=` is typed, the field is marked wrong and says under it "Does not
+Expected: with nothing typed under "Constraint", "Add" leaves the form open, marks the field, says under it "Give it
+its OCL." and puts the cursor in it, until something is typed. While `inv: self.age >=` is typed, the field is marked wrong and says under it "Does not
 parse at line 1, column 17:" and that the text ended too soon; that goes when the text parses. The
 constraint is a sticky note with the UML metaclass `Constraint`, its OCL in `uml.specification`,
 called by its text as no title was typed: it says `{inv: self.age >= 0}` and is stuck on "Person",

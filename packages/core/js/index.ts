@@ -1202,7 +1202,7 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
    * `add` in `shapes` says it. `form` holds what each field says, by its id: the client keeps it, and asks again with it
    * once a field that `asks` was `changed`. The whole of it goes to `boxSaved`.
    */
-  boxForm(handle: number, asked: BoxFormOf & { form?: FormHeld; changed?: string }): BoxFormShown | { refused: string } | { unported: string }
+  boxForm(handle: number, asked: BoxFormOf & { form?: FormHeld; changed?: string } & BoxFormOn): BoxFormShown | { refused: string } | { unported: string }
   /**
    * What the form of a `line` asks (J2, J37, J89, J143; apps/web session/lineFormMenu.ts), with `form` what was typed into it
    * so far.
@@ -1332,7 +1332,8 @@ export type BoxFormOf = { box: string } | { new: { kind: string; shape?: string;
 
 /**
  * Where a new box goes whose form a thing on the diagram opened: a port (`uml: {metaclass: 'Port'}`) on the border of a
- * box, a constraint (`shape: 'stickyNote'`, `uml: {metaclass: 'Constraint'}`) on a box or a line, by their ids.
+ * box, a constraint (`shape: 'stickyNote'`, `uml: {metaclass: 'Constraint'}`) on a box or a line, by their ids. Given to
+ * `boxForm` too: what the thing needs is asked for whatever else the form is made.
  */
 export type BoxFormOn = { portOn?: undefined; constraintOn?: undefined } | { portOn: string } | { constraintOn: { object: string } | { connection: string } }
 

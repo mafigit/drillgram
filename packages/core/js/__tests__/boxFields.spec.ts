@@ -509,7 +509,7 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
 
   it('saves of both what the web does, on boxes and lines of the corpus with fields by seed', () => {
     const all = oneChain(chains())
-    const counts = { ports: 0, onBoxes: 0, onLines: 0, titled: 0, missing: 0, refused: 0 }
+    const counts = { ports: 0, onBoxes: 0, onLines: 0, titled: 0, missing: 0, elsewhere: 0, refused: 0 }
     for (let start = 0; start < 300; start++) {
       const random = drawnFor(`added on ${start}`)
       const chain = all(random)
@@ -528,7 +528,7 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
         const owner = pick(random, boxes)
         const asked = isPort ? { new: PORT, portOn: owner } : { new: CONSTRAINT, constraintOn: on }
         const where = `${chain.file}, start ${start}, ${JSON.stringify(asked)}`
-        const theirs = new WebBoxForm(workspace, view, isPort ? { kind: 'box', uml: 'Port' } : { kind: 'box', shape: 'stickyNote', uml: 'Constraint' })
+        const theirs = new WebBoxForm(workspace, view, isPort ? { kind: 'box', uml: 'Port' } : { kind: 'box', shape: 'stickyNote', uml: 'Constraint' }, isPort ? undefined : 'constraint')
         let ours = shownBy(core.sessions.boxForm(handle, asked))
         same(ours, theirs.answer(), where)
         for (let touch = 2 + Math.floor(random() * 5); touch > 0; touch--) {
@@ -538,17 +538,19 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
           const form = { ...ours.form, [field.id]: value }
           theirs.put(field.id, value)
           ours = field.asks ? shownBy(core.sessions.boxForm(handle, { ...asked, form, changed: field.id })) : { ...ours, form }
+          if (field.asks) same(ours, theirs.answer(), `${where}, ${field.id} ${JSON.stringify(value)}`)
         }
         const saved = core.sessions.boxSaved(handle, { ...asked, form: ours.form }, client.measure)
         const event = isPort ? theirs.port(view, owner) : theirs.constraint(view, on)
-        const unnamed = theirs.missing()
+        const missing = theirs.missing()
         // A port the form made a note or a constraint goes unnamed past the web's form, and is then not added.
-        if (unnamed !== undefined || (isPort && theirs.name.trim() === '')) {
+        if (missing === undefined && isPort && theirs.name.trim() === '') {
           same(saved, { missing: { name: 'Give it a name.' } }, where)
           counts.missing++
-        } else if (event === undefined) {
-          same(saved, { missing: { 'uml.specification': 'Give it its OCL.' } }, where)
+        } else if (missing !== undefined || event === undefined) {
+          same(saved, { missing }, where)
           counts.missing++
+          if (!isPort && theirs.details.uml.metaclass !== 'Constraint') counts.elsewhere++
         } else if ('refused' in saved) {
           reference.store.dispatch(event)
           expect(reference.state().workspace, `${where}, ${saved.refused}`).toEqual(workspace)
@@ -643,7 +645,7 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
         const saved = core.sessions.boxSaved(handle, { ...of, form: ours.form, ...(!box && at && { at }) }, client.measure)
         const missing = theirs.missing()
         if (missing !== undefined) {
-          same(saved, { missing: { name: missing } }, where)
+          same(saved, { missing }, where)
           counts.missing++
           continue
         }
@@ -680,5 +682,5 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
 
 /** Half of what ran on 2026-12-30 (BOX_FIELDS_COUNTS=<file> writes it there). */
 const FLOORS = { edited: 314, added: 41, tagged: 15, constraints: 3, picked: 209, typed: 778, tables: 29, notes: 13, code: 15, classes: 57, otherUml: 88, umlPicked: 60, sysml: 123, sysmlPicked: 39, untouched: 77, missing: 94, measured: 1 }
-const ON_FLOORS = { ports: 31, onBoxes: 24, onLines: 10, titled: 26, missing: 57, refused: 8 }
+const ON_FLOORS = { ports: 31, onBoxes: 24, onLines: 10, titled: 26, missing: 57, elsewhere: 0, refused: 8 }
 const UML_FLOORS = { typed: 2976, picked: 2085, slots: 126, tags: 635, problems: 9 }

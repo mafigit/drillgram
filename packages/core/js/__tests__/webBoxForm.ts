@@ -10,7 +10,7 @@ import { boxDetailsOf, boxFormOf, boxSaid } from '../../../../apps/web/src/compo
 import type { BoxFormDetails } from '../../../../apps/web/src/components/canvas/boxForm'
 import { codeOf, codeTechnology } from '../../../../apps/web/src/components/canvas/codeLanguages'
 import type { Shape } from '../../../../apps/web/src/components/canvas/kinds'
-import { boxFormMenu, classesOffered, codePicked, inheritedOf, nameProblem, rowsToType, slotsToFill, stereotypesOffered, sysmlMade, tagOf, tagTyped, tagValue, tagsAsked, umlMade } from '../../../../apps/web/src/session/boxFormMenu'
+import { boxFormMenu, classesOffered, codePicked, inheritedOf, missingOf, rowsToType, slotsToFill, stereotypesOffered, sysmlMade, tagOf, tagTyped, tagValue, tagsAsked, umlMade } from '../../../../apps/web/src/session/boxFormMenu'
 import type { BoxFormAsked } from '../../../../apps/web/src/session/boxFormMenu'
 import { addConstraintEvent, addPortEvent } from '../../../../apps/web/src/session/boxes'
 import type { ConstraintOn } from '../../../../apps/web/src/session/boxes'
@@ -32,7 +32,7 @@ export class WebBoxForm {
   private readonly before: ModelObject | undefined
   private readonly shown: Pick<BoxFormAsked, 'umlShown' | 'sysmlShown' | 'sysmlWas' | 'classes' | 'interactions' | 'stereotypes' | 'linked' | 'inherited'>
 
-  constructor(ws: Workspace, view: string, of: ModelObject | Pick<Shape, 'kind' | 'technology' | 'shape' | 'uml' | 'pseudostate' | 'sysml' | 'pin'>) {
+  constructor(ws: Workspace, view: string, of: ModelObject | Pick<Shape, 'kind' | 'technology' | 'shape' | 'uml' | 'pseudostate' | 'sysml' | 'pin'>, private readonly adds?: BoxFormAsked['adds']) {
     this.before = 'id' in of ? of : undefined
     this.kind = of.kind
     this.name = this.before?.name ?? ''
@@ -72,7 +72,7 @@ export class WebBoxForm {
   }
 
   private asked(): BoxFormAsked {
-    return { kind: this.kind, edit: this.before !== undefined, details: this.details, code: this.code, ocl, ...this.shown }
+    return { kind: this.kind, edit: this.before !== undefined, details: this.details, code: this.code, ocl, adds: this.adds, ...this.shown }
   }
 
   asks() {
@@ -118,8 +118,8 @@ export class WebBoxForm {
     if (id === 'uml.metaclass' || id === 'uml.classifier') this.fillSlots()
   }
 
-  missing(): string | undefined {
-    return nameProblem(this.asked(), this.name)
+  missing() {
+    return missingOf(this.asked(), this.name)
   }
 
   /** What is saved: of a new box as `commitAdding` of DiagramEditor.vue says it. */
@@ -133,7 +133,7 @@ export class WebBoxForm {
     return addPortEvent(view, object, this.name, this.said())
   }
 
-  /** What is saved of one "Add constraint" on a box or a line opened; nothing without its OCL. */
+  /** What is saved of one "Add constraint" on a box or a line opened. */
   constraint(view: string, on: ConstraintOn) {
     return addConstraintEvent(view, on, this.name, this.details.uml.specification)
   }

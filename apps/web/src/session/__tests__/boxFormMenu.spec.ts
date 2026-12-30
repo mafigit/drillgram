@@ -5,7 +5,7 @@ import { loadOcl } from '../../lib/lazyModel'
 import { boxFormOf } from '../../components/canvas/boxForm'
 import { codeOf } from '../../components/canvas/codeLanguages'
 import type { Shape } from '../../components/canvas/kinds'
-import { boxFormMenu, classesOffered, codePicked, inheritedOf, nameProblem, rowsPasted, rowsToType, slotsToFill, stereotypesOffered, sysmlMade, tagOf, tagTyped, tagValue, tagsAsked, umlMade } from '../boxFormMenu'
+import { boxFormMenu, classesOffered, codePicked, inheritedOf, missingOf, rowsPasted, rowsToType, slotsToFill, stereotypesOffered, sysmlMade, tagOf, tagTyped, tagValue, tagsAsked, umlMade } from '../boxFormMenu'
 import type { BoxFormAsked } from '../boxFormMenu'
 
 // What the form of a box asks (J2, J46, J56, J69, J82, J84, J99, J127): its title, its fields in their order,
@@ -314,11 +314,25 @@ describe('what the form of a box asks', () => {
   })
 
   it('wants a name for a new box, not for what goes by its text or has its name from elsewhere', () => {
-    expect(nameProblem(asked('box'), ' ')).toBe('Give it a name.')
-    expect(nameProblem(asked('box'), 'API')).toBeUndefined()
-    expect(nameProblem(asked('box', {}, { edit: true }), '')).toBeUndefined()
-    expect(nameProblem(asked('box', {}, { linked: 'Shop' }), '')).toBeUndefined()
-    expect(nameProblem(asked('box', { shape: 'stickyNote' }), '')).toBeUndefined()
-    expect(nameProblem(asked('box', { shape: 'stickyNote', uml: 'Constraint' }), '')).toBeUndefined()
+    expect(missingOf(asked('box'), ' ')).toEqual({ name: 'Give it a name.' })
+    expect(missingOf(asked('box'), 'API')).toBeUndefined()
+    expect(missingOf(asked('box', {}, { edit: true }), '')).toBeUndefined()
+    expect(missingOf(asked('box', {}, { linked: 'Shop' }), '')).toBeUndefined()
+    expect(missingOf(asked('box', { shape: 'stickyNote' }), '')).toBeUndefined()
+    expect(missingOf(asked('box', { shape: 'stickyNote', uml: 'Constraint' }), '')).toBeUndefined()
+  })
+
+  it('wants the OCL of a constraint added to a box or a line, and has a field for it whatever else the form is made (J113, #42)', () => {
+    const constraint = asked('box', { shape: 'stickyNote', uml: 'Constraint' }, { adds: 'constraint' })
+    expect(missingOf(constraint, 'Of age')).toEqual({ 'uml.specification': 'Give it its OCL.' })
+    constraint.details.uml.specification = ' inv: true '
+    expect(missingOf(constraint, '')).toBeUndefined()
+    const note = asked('box', { shape: 'stickyNote' }, { adds: 'constraint' })
+    expect(ids(note)).toEqual(['name', 'uml.specification', 'description'])
+    expect(missingOf(note, '')).toEqual({ 'uml.specification': 'Give it its OCL.' })
+    const named = asked('box', { uml: 'Class' }, { adds: 'constraint' })
+    expect(ids(named).slice(0, 3)).toEqual(['name', 'uml.specification', 'uml.stereotypes'])
+    expect(missingOf(named, '')).toEqual({ name: 'Give it a name.' })
+    expect(missingOf(named, 'Of age')).toEqual({ 'uml.specification': 'Give it its OCL.' })
   })
 })

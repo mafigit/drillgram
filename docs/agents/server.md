@@ -241,6 +241,18 @@ What is not made is refused in words. The core's SVG takes most of the time, two
 meanwhile and 16 at most (on one core 1.2 seconds, beside SVGs 1.4), but an agent's `read_diagram` waits for the core too, and may be refused as busy after 10 seconds. Two calls
 on histories of 28 MB beside twenty people's pictures without a pause took 0.89 GB, and 0.88 GB without the pictures. Signs the core has no font for add some 0.4 seconds to 1,000 cards.
 
+A part beside the whole, measured the same way (ten people; an area of 960 by 720 in the middle, with ten or so cards; `model` and `full` are the same there):
+
+| Cards | At once | The whole, `full` | An area | One box | An area as SVG |
+|---|---|---|---|---|---|
+| 1,000 | 1 | 2.0, 181 MB | 0.85, 189 MB | 0.82, 190 MB | 0.81, 190 MB |
+| 1,000 | 10 | 4.1 / 6.2, 225 MB | 2.5 / 4.1, 196 MB | 2.5 / 4.1, 200 MB | 2.4 / 4.1, 196 MB |
+| 2,000 | 1 | 5.0, 200 MB | 3.4, 201 MB | 2.9, 201 MB | 3.0, 198 MB |
+| 2,000 | 10 | 12 / 20, 268 MB | 9.3 / 16, 207 MB | 9.0 / 15, 208 MB | 8 made, the last after 12 |
+
+A part adds 14 to 32 MB to what the server holds before, the whole 27 to 114 MB. Reading the workspace and laying the lines of the whole diagram stay, as a part has the whole's lines: they are what is
+left of the time. The file is 0.15 MB for an area and 0.02 MB for a box, where the whole has 1.7 MB.
+
 
 ## Sign-in, the four ways
 

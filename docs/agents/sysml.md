@@ -58,7 +58,9 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   corners, a usage with rounded ones (`data-sysml` on the card, `.object-card.is-sysml` in
   `main.css`), each with its keyword in guillemets over its name (`sysmlKeywordOf`, with `abstract`
   and a direction); a usage's title says its type and multiplicity, `engine : Engine[2]`
-  (`sysmlTitle`). A package is a folder (`SYSML_SHAPE`, given by `addObject`).
+  (`sysmlTitle`). A package is a folder (`SYSML_SHAPE`, given by `addObject`). A kind picked in the
+  form sets its own outline; a form opened and saved with nothing typed leaves the one the box has
+  (J186), as in UML.
 - **Compartments.** `attributes` and `ports` are owned features (`SysmlFeature`: name, short name,
   type, multiplicity, direction, conjugation), listed in a compartment each that says its name, a
   row each as SysML writes it (`printSysmlFeature`, `parseSysmlFeature`: `in <m> mass : Real[1]`,

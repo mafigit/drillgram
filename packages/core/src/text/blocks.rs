@@ -763,7 +763,8 @@ impl Layout<'_> {
             for (cell, wide) in row.iter().zip(&wide) {
                 flowed.push(flow(&cell.runs, wide - pad, self.measure)?);
             }
-            let lines = flowed.iter().map(Vec::len).max().unwrap_or(0).max(1) as f64;
+            // Nothing stands in an empty cell, not even a line: a row of them is its padding alone.
+            let lines = flowed.iter().map(Vec::len).max().unwrap_or(0) as f64;
             let tall = lines * line + 2.0 * TABLE_PAD_Y + 1.0;
             let y = at.y + height;
             if i == 0 {
@@ -773,7 +774,7 @@ impl Layout<'_> {
             rules.push(rule(y));
             let mut left = at.x + 1.0 + TABLE_PAD_X;
             for ((cell, flowed), wide) in row.iter().zip(&flowed).zip(&wide) {
-                let spare = lines - flowed.len().max(1) as f64;
+                let spare = lines - flowed.len() as f64;
                 let top = y + 1.0 + TABLE_PAD_Y + (spare * line) / 2.0;
                 for (i, each) in flowed.iter().enumerate() {
                     let y = top + letters + line * i as f64;

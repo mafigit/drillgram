@@ -314,13 +314,14 @@ class Layout {
     let first: number | undefined
     for (const [at, row] of cells.entries()) {
       const flowed = row.map((runs, column) => flow(runs, wide[column]! - pad, this.measure))
-      const lines = Math.max(1, ...flowed.map((one) => one.length))
+      // Nothing stands in an empty cell, not even a line: a row of them is its padding alone.
+      const lines = Math.max(0, ...flowed.map((one) => one.length))
       const tall = lines * line + 2 * TABLE.padY + 1
       if (at === 0) this.items.push({ type: 'rect', x, y: y + height, width: full, height: tall, fill: GROUND })
       rules.push({ type: 'rect', x, y: y + height, width: full, height: 1, fill: BORDER })
       let left = x + 1 + TABLE.padX
       for (const [column, one] of flowed.entries()) {
-        const top = y + height + 1 + TABLE.padY + ((lines - Math.max(one.length, 1)) * line) / 2
+        const top = y + height + 1 + TABLE.padY + ((lines - one.length) * line) / 2
         one.forEach((each, i) => this.line(each, row[column]!, left, top + letters + line * i, wide[column]! - pad))
         left += wide[column]!
       }

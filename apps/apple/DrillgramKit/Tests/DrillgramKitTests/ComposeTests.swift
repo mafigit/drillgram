@@ -43,4 +43,13 @@ import Testing
     #expect(extra.name == "cache" && extra.technology == "redis" && extra.box != nil)
     #expect(differences.count == 3, "\(differences)")
   }
+
+  /// Which cards offer the comparison (the web's cardMenu): a software system with containers, as
+  /// the core's scene says it (`containers`).
+  @Test func aSoftwareSystemWithContainersOffersIt() throws {
+    let example = try Core.loadExample()
+    let overview = Scene(workspace: example, view: "landscape", faces: faces, icons: nil)
+    #expect(overview.cards.first { $0.id == "WebShop" }?.containers == true)
+    #expect(overview.cards.first { $0.id == "Customer" }?.containers == false)
+  }
 }

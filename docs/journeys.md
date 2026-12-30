@@ -5382,13 +5382,16 @@ message gone, `flow of Oil from source.self to target.self;` after it, the line'
    circuit[1] connect ([1] supply ::> tank.fuelOut, demand ::> engine.fuelIn, cooler.coolant)`,
    its body carrying `flow of Fuel from supply.self to demand.self;`.
 2. Open "Plant", then "Rig"; look at the diamond and its lines. Export it as SysML v2.
-3. Open the line to the tank's port (Tab, Enter), open "Style", type `0..1` as its end
+3. Open the diamond's form ("Edit") and press "Save" with nothing typed. Export again.
+4. Open the line to the tank's port (Tab, Enter), open "Style", type `0..1` as its end
    multiplicity, press Enter. Export again.
 
 Expected: below the diamond "circuit[1]; flow of Fuel"; the line to the tank's port says "[1]
 supply" with a small arrow toward the diamond, the line to the engine's "demand" with one away from
-it, the cooler's none. Exported unedited, byte for byte. Edited, the line says "[0..1] supply" at
-once, and the export is the file with `[0..1] supply` in its place, nothing else changed.
+it, the cooler's none. Exported unedited, byte for byte. The diamond's form shows its "SysML kind"
+as "Connection (n-ary)", which no other box's form offers; saved unchanged, the flow is still said
+and the export is still the file, byte for byte. Edited, the line says "[0..1] supply" at once, and
+the export is the file with `[0..1] supply` in its place, nothing else changed.
 
 ### A part inside its owner's card
 

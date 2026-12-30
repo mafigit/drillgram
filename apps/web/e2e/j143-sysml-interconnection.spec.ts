@@ -277,7 +277,7 @@ const NAMED_RIG = `package Plant {
 }
 `
 
-test('J143 A connection of three named ends carries fuel between two of them: drawn on their lines, exported as it came in, an end\'s multiplicity edited', async ({ editor, page, consoleErrors }) => {
+test('J143 A connection of three named ends carries fuel between two of them: drawn on their lines, exported as it came in, its form saved unchanged too, an end\'s multiplicity edited', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.setNotation('SysML interconnection view')
   await editor.importSysml(NAMED_RIG, 'rig.sysml')
@@ -295,6 +295,18 @@ test('J143 A connection of three named ends carries fuel between two of them: dr
   await expect.poll(() => editor.flowsAlong(editor.line('circuit to coolant'))).toHaveLength(0)
 
   // Exported unedited: as it came in, byte for byte.
+  await editor.backTo('Overview')
+  expect(await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')).toBe(NAMED_RIG)
+
+  // The diamond's form says what it is, and saved with nothing typed it takes nothing away: the fuel still flows, the file is the same.
+  await editor.drillDown('Plant')
+  await editor.drillDown('Rig')
+  await editor.openEditForm('circuit')
+  const form = page.getByRole('form', { name: 'Edit connection (n-ary)' })
+  await expect(form.getByRole('combobox', { name: 'SysML kind' }).locator('option:checked')).toHaveText('Connection (n-ary)')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form).toBeHidden()
+  await expect(editor.junctionNameOf(circuit)).toHaveText('circuit[1]; flow of Fuel')
   await editor.backTo('Overview')
   expect(await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')).toBe(NAMED_RIG)
 

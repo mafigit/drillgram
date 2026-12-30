@@ -5,15 +5,22 @@
 // scene/routes.ts, components/canvas/portRoutes.ts, frameNames.ts, scene/frameLines.ts), as JSON text.
 // On every view of the corpus's workspaces and on the same shaken by seed: cards moved onto each other and
 // onto frames, new frames around some of them, one in another.
+// Then `lines_laid`, which asks no session, against the web laying the same (lib/lineRouter.ts `layLines`,
+// components/canvas/routeLabels.ts) with the engine's own module: every route and every label's place, laid
+// once more where the lines took the frame of the opened box further, and the lines to that frame.
 // `LINES_LAID_COUNTS=<file>` writes what was compared there, from which the floors are set.
 import { appendFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { emptyWorkspace, openView } from '@drillgram/model'
 import type { View, ViewGroup, Workspace } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { frameLinesOf, outsideOf } from '../../../../apps/web/src/scene/frameLines'
+import { layLines } from '../../../../apps/web/src/lib/lineRouter'
+import { framesOff, routeWithClearLabels } from '../../../../apps/web/src/components/canvas/routeLabels'
+import { frameLinesOf, frameRouteRequestOf, outsideOf } from '../../../../apps/web/src/scene/frameLines'
 import { routeRequestOfView } from '../../../../apps/web/src/scene/routes'
 import { viewPartsOf } from '../../../../apps/web/src/scene/scene'
+import { LayoutEngineError, loadLayoutEngine } from '../../../layout/js/index'
+import type { LayoutEngine } from '../../../layout/js/index'
 import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { ClientMeasure, Core } from '../index'
@@ -23,11 +30,13 @@ import { clientCounting, coreMeasured, referenceInput, referenceMeasure } from '
 import { corpusCases, namesAlone } from './corpus'
 
 let core: Core
+let engine: LayoutEngine
 let client: ClientMeasure
 let measure: (text: string, font: string) => number
 
 beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  engine = await loadLayoutEngine(await readFile(new URL('../../../layout/pkg/tidy_layout.wasm', import.meta.url)))
   const measured = coreMeasured(core)
   client = clientCounting(measured).measure
   measure = referenceMeasure(core, measured, client)
@@ -56,6 +65,70 @@ function askedOnTheWeb(ws: Workspace, view: string) {
     lines: first && { request: first.request, keepOff: first.keepOff, ids: [...asking!.ends.keys()] },
     toFrame: toFrame.length > 0 ? { outside: outsideOf(ws, view, boxes), lines: toFrame.map((line) => ({ key: line.key, other: line.other, inwards: line.inwards, ...(line.label && { label: labelSize(line.label) }) })) } : undefined,
   }
+}
+
+/** The lines of a view as the web lays them (own-diagram/page.ts `withLinesLaid`), all of them at once; and how often the frame was laid for anew. */
+function laidOnTheWeb(ws: Workspace, view: string) {
+  const input = referenceInput(ws, measure)
+  const { labelSize } = input
+  const asking = routeRequestOfView(ws, view, viewPartsOf(ws, view, input).lines, { labelSize, textWidth })
+  let [rounds, refused] = [0, 0]
+  // As DiagramEditor.vue has it: what the engine refuses runs with one bend.
+  const unlessRefused = (lay: () => void) => {
+    try {
+      lay()
+    } catch (error) {
+      if (!(error instanceof LayoutEngineError)) throw error
+      refused++
+    }
+  }
+  if (asking) {
+    unlessRefused(() => {
+      input.routes = layLines(asking, ({ request, keepOff }) => {
+        rounds++
+        return routeWithClearLabels(engine, request, (i) => (keepOff ? framesOff(keepOff, i) : []))
+      }).found
+    })
+  }
+  const { frame, boxes, cards, lines } = viewPartsOf(ws, view, input)
+  const toFrame = frame && frameRouteRequestOf(frame, outsideOf(ws, view, boxes), frameLinesOf(ws, view, cards, lines), labelSize)
+  if (toFrame) {
+    unlessRefused(() => {
+      const answer = routeWithClearLabels(engine, toFrame.request)
+      input.frameRoutes = new Map(toFrame.routed.map((line, i) => [line.key, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }]))
+    })
+  }
+  return { rounds, refused, laid: { routes: Object.fromEntries(input.routes), frameRoutes: Object.fromEntries(input.frameRoutes) } }
+}
+
+/** The lines of a view laid by the core and by the web, where the diagram is no larger than `most` cards by lines. */
+function laidAlike(name: string, ws: Workspace, view: string, counts: Counts, most = 1500): void {
+  onView(ws, view, (handle) => {
+    const asked = core.sessions.linesAsked(handle, client)
+    if (!asked) return
+    if ('unported' in asked) {
+      add(counts, 'unported')
+      return
+    }
+    const { request } = asked.lines ?? { request: { cards: [], connections: [] } }
+    if (request.cards.length * request.connections.length > most) {
+      add(counts, 'tooLarge')
+      return
+    }
+    const ours = core.linesLaid(asked)
+    if ('unported' in ours) {
+      add(counts, 'unported')
+      return
+    }
+    const { rounds, refused, laid } = laidOnTheWeb(ws, view)
+    if (canonical(ours) !== canonical(laid)) expect.fail(`${name}: ${firstDifference(ours, JSON.parse(JSON.stringify(laid)))}`)
+    add(counts, 'views')
+    add(counts, 'lines', Object.keys(laid.routes).length)
+    add(counts, 'labels', Object.values(laid.routes).filter((line) => line.labelAt).length)
+    add(counts, 'frameLines', Object.keys(laid.frameRoutes).length)
+    if (rounds > 1) add(counts, 'grown')
+    if (refused > 0) add(counts, 'refused')
+  })
 }
 
 function countAsked(counts: Counts, { lines, toFrame }: ReturnType<typeof askedOnTheWeb>) {
@@ -226,5 +299,34 @@ describe('what the layout engine is asked for the lines of a view (#112, #119)',
       askedAlike(`run ${run}`, ws, view, counts)
     }
     expectFloors('asked, parts in parts', counts, { views: 300, cards: 3600, names: 200, ports: 1700, inward: 120, heads: 260, lines: 1900, labels: 770, holding: 900 })
+  })
+})
+
+describe('the lines of a view laid (#112, #119)', () => {
+  it('run as the web lays them, on views of the corpus', () => {
+    const counts: Counts = {}
+    for (const { name, ws, view } of views((start) => (among(`laid ${start}`, 0.1) ? 'as it is' : undefined))) laidAlike(name, ws, view, counts)
+    expectFloors('laid', counts, { views: 250, lines: 400, labels: 200, frameLines: 50, grown: 3 })
+  })
+
+  it('run as the web lays them with cards moved onto each other and frames around them', () => {
+    const counts: Counts = {}
+    for (const { name, ws, view } of views((start) => (among(`laid shaken ${start}`, 0.1) ? 'shaken' : undefined))) laidAlike(name, ws, view, counts)
+    expectFloors('laid, shaken', counts, { views: 250, lines: 400, labels: 200, frameLines: 50, grown: 2 })
+  })
+
+  it('run as the web lays them for parts in parts with ports, on views by seed', () => {
+    const random = seeded(411)
+    const counts: Counts = {}
+    for (let run = 0; run < 120; run++) {
+      const { ws, view } = interconnected(random)
+      laidAlike(`run ${run}`, ws, view, counts, 400)
+    }
+    expectFloors('laid, parts in parts', counts, { views: 60, lines: 350, labels: 150, grown: 30 })
+  })
+
+  it('are none where nothing is asked, and a request that is none is said to be none', () => {
+    expect(core.linesLaid({})).toEqual({ routes: {}, frameRoutes: {} })
+    expect(() => core.linesLaid({ lines: {} } as never)).toThrow('the request is no lines to lay')
   })
 })

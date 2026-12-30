@@ -136,7 +136,9 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
 
   /** It was changed in some tab. Where this is not noted it goes out with the next sync that is due. */
   async function changed(workspace: string): Promise<void> {
-    await using((kept) => waits(kept, workspace, now())).catch(() => {})
+    // When it was changed, not when the databases are open: the time it goes out counts from here.
+    const at = now()
+    await using((kept) => waits(kept, workspace, at)).catch(() => {})
     await plan()
   }
 

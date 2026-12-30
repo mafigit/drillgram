@@ -946,9 +946,11 @@ one simulator, shut down after use.
   owner's to do.
 - GitHub's Macs run the whole on a push to main that touches `apps/apple`, `packages/core`,
   `packages/layout` or the workflow, and by hand (`.github/workflows/apple.yml`): `bin/check build`
-  once (all but the journeys, the app built for them), then the journeys in four shares side by side
-  (`bin/check share K/N`), the classes split by `bin/shares` by the seconds each took here;
-  `ShareTests` holds that none is left out. There the 40 % rule of memory is off (`CI`): such a
+  once (all but the journeys, the app built for them), then the journeys in five shares side by side,
+  one for each of the five Macs GitHub gives at a time (`bin/check share K/N`), the classes split by
+  `bin/shares` by the seconds each took here (taken anew from a whole check when a share nears its
+  45 minutes: four shares did, at 41 to 45); `ShareTests` holds that none is left out, every class is
+  timed and the workflow plays every share. There the 40 % rule of memory is off (`CI`): such a
   machine runs nothing else beside. No release waits for it. A run that only had no Mac free is
   started again by itself (`apple-again.yml`); one with anything red never is. A red share prints each failed test
   with its message, file and line from its result bundle (`bin/failures`), its exit code kept.

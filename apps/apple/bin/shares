@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-# The journeys' classes in share K of N (`bin/shares 2/4`), a line each, for GitHub's Macs
+# The journeys' classes in share K of N (`bin/shares 2/5`), a line each, for GitHub's Macs
 # (.github/workflows/apple.yml, `bin/check share K/N`): every class of DrillgramUITests in one share,
 # the longest first into the share that has least so far, by the seconds each took on the owner's Mac
-# (2026-12-27, the whole check of 81302c57, animations off; MoveJourney with its test added after).
+# (2026-12-30, the whole check of 0c814770, animations off; the iPad packages' journeys since, Hints,
+# Line, ModelGraph and the tests added to Add, Edit and Sequence, from their own runs here).
 # `bin/shares --timed`: the classes timed. ShareTests holds that none is left out, none untimed and
 # none timed that is gone.
 import pathlib, re, sys
 
 SECONDS = {
-    'EditJourney': 241, 'MarkdownPadJourney': 190, 'WorkspaceJourney': 227, 'AddJourney': 130,
-    'HistoryJourney': 115, 'MoveJourney': 115, 'FramesJourney': 125, 'CommentJourney': 128,
-    'CanvasJourney': 110, 'ChangesJourney': 145, 'LensJourney': 155, 'ReadThroughJourney': 120,
-    'FlowChangeJourney': 80, 'SysmlViewJourney': 120, 'SequenceJourney': 140, 'ViewJourney': 90, 'FlowJourney': 80, 'FocusJourney': 30, 'ModelGraphJourney': 20,
-    'NotationJourney': 59, 'SaveJourney': 75, 'ImportJourney': 175, 'SysmlImportJourney': 175, 'ExamplesJourney': 60, 'HomeJourney': 295, 'HintsJourney': 40, 'MoveIntoJourney': 60, 'GatherJourney': 117,
-    'DragJourney': 52, 'DrillJourney': 75, 'MinimapJourney': 36, 'SearchJourney': 34,
-    'ShareJourney': 60, 'DecisionsJourney': 75, 'IconJourney': 85, 'FileJourney': 24, 'KeyJourney': 75, 'ItemJourney': 18,
-    'BarJourney': 16, 'ThemeJourney': 16, 'PixelsTests': 1,
+    'EditJourney': 193, 'HomeJourney': 177, 'MarkdownPadJourney': 157, 'AddJourney': 144,
+    'SysmlViewJourney': 136, 'ImportJourney': 117, 'WorkspaceJourney': 113, 'SequenceJourney': 111,
+    'CanvasJourney': 109, 'MoveJourney': 104, 'LensJourney': 91, 'CommentJourney': 88,
+    'SysmlImportJourney': 88, 'ReadThroughJourney': 82, 'ChangesJourney': 81, 'FramesJourney': 75,
+    'IconJourney': 71, 'HistoryJourney': 64, 'FlowChangeJourney': 57, 'GatherJourney': 50, 'FlowJourney': 44,
+    'ShareJourney': 44, 'ViewJourney': 43, 'DragJourney': 41, 'DecisionsJourney': 40, 'DrillJourney': 39,
+    'ExamplesJourney': 38, 'KeyJourney': 38, 'HintsJourney': 37, 'SaveJourney': 36, 'NotationJourney': 30,
+    'LineJourney': 25, 'MinimapJourney': 24, 'SearchJourney': 23, 'ModelGraphJourney': 20,
+    'MoveIntoJourney': 18, 'FileJourney': 15, 'ItemJourney': 14, 'BarJourney': 13, 'ThemeJourney': 13,
+    'FocusJourney': 8, 'PixelsTests': 1,
 }
 
 if sys.argv[1:] == ['--timed']:

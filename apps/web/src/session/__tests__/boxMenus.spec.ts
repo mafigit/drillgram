@@ -1,7 +1,7 @@
 import { ROOT_VIEW_ID, applyEvent, emptyWorkspace } from '@drillgram/model'
 import type { ModelObject, Workspace } from '@drillgram/model'
 import { describe, expect, it } from 'vitest'
-import { moveMenu } from '../boxMenus'
+import { cardAdds, frameAdds, lineAdds, moveMenu } from '../boxMenus'
 
 const of = (...objects: ModelObject[]): Workspace => ({ ...emptyWorkspace(), model: { objects, connections: [] } })
 const ws = of(
@@ -43,5 +43,50 @@ describe('what "Move into…" offers for a box (J121)', () => {
 
   it('offers nothing for a sticky note, a port, or a box that is not there', () => {
     expect(['note', 'port', 'gone'].map((id) => moveMenu(ws, id))).toEqual([undefined, undefined, undefined])
+  })
+})
+
+describe('where "Add port" and "Add constraint" are offered (J109, J113, J117, #42)', () => {
+  const inUml = { umlView: true, locked: false }
+  const plain = { umlView: false, locked: false }
+  const keys = (adds: { key: string }[]) => adds.map(({ key }) => key)
+
+  it('offers both on a card where UML is in use, on the view or on the box, with the form each opens', () => {
+    expect(cardAdds({ id: 'api' }, inUml)).toEqual([
+      { key: 'port', says: 'Add port', opens: { new: { kind: 'box', uml: { metaclass: 'Port' } }, portOn: 'api' } },
+      { key: 'constraint', says: 'Add constraint', opens: { new: { kind: 'box', shape: 'stickyNote', uml: { metaclass: 'Constraint' } }, constraintOn: { object: 'api' } } },
+    ])
+    expect(keys(cardAdds({ id: 'api', uml: { metaclass: 'Component' } }, plain))).toEqual(['port', 'constraint'])
+    expect(cardAdds({ id: 'api' }, plain)).toEqual([])
+  })
+
+  it('offers no port on a port, nothing on a sticky note, and nothing while nothing can be changed', () => {
+    expect(keys(cardAdds({ id: 'in', uml: { metaclass: 'Port' } }, inUml))).toEqual(['constraint'])
+    expect(keys(cardAdds({ id: 'in', sysml: { metaclass: 'PortUsage' } }, inUml))).toEqual(['constraint'])
+    expect(cardAdds({ id: 'note', shape: 'stickyNote' }, inUml)).toEqual([])
+    expect(cardAdds({ id: 'api' }, { umlView: true, locked: true })).toEqual([])
+  })
+
+  it('offers a port on the frame of the opened box, but round no lifelines', () => {
+    const view = (more: object) => ({ id: 'in-api', scope: 'api', positions: {}, connections: [], ...more })
+    const on = (more: object, locked = false) => keys(frameAdds({ ...ws, views: [...ws.views, view(more)] } as Workspace, 'in-api', locked))
+    expect(frameAdds({ ...ws, views: [...ws.views, view({ notation: 'umlComponent' })] } as Workspace, 'in-api', false)).toEqual([
+      { key: 'port', says: 'Add port', opens: { new: { kind: 'box', uml: { metaclass: 'Port' } }, portOn: 'api' } },
+    ])
+    expect(on({})).toEqual([])
+    expect(on({ notation: 'umlComponent' }, true)).toEqual([])
+    for (const notation of ['umlSequence', 'umlCommunication', 'umlTiming']) expect(on({ notation, interaction: 'i' }), notation).toEqual([])
+    expect(on({ notation: 'umlComponent', flow: { steps: [], style: 'sequence' } })).toEqual([])
+    expect(on({ notation: 'umlComponent', flow: { steps: [] } })).toEqual(['port'])
+    expect(on({ notation: 'umlComponent', scope: 'port' })).toEqual([])
+    expect(frameAdds(ws, ROOT_VIEW_ID, false)).toEqual([])
+  })
+
+  it('offers a constraint in the form of a line where UML is in use at it', () => {
+    expect(lineAdds('calls', { umlShown: true, locked: false })).toEqual([
+      { key: 'constraint', says: 'Add constraint', about: 'Add an OCL constraint on this relationship', opens: { new: { kind: 'box', shape: 'stickyNote', uml: { metaclass: 'Constraint' } }, constraintOn: { connection: 'calls' } } },
+    ])
+    expect(lineAdds('calls', { umlShown: false, locked: false })).toEqual([])
+    expect(lineAdds('calls', { umlShown: true, locked: true })).toEqual([])
   })
 })

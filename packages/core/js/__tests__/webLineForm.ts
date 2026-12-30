@@ -10,6 +10,7 @@ import { hasEnds, relationshipKindOf } from '../../../../apps/web/src/components
 import type { EndsForm, RelationshipKind } from '../../../../apps/web/src/components/canvas/umlForm'
 import { isSysmlNotation } from '../../../../apps/web/src/lib/sysmlInUse'
 import { isUmlNotation } from '../../../../apps/web/src/lib/umlInUse'
+import { lineAdds } from '../../../../apps/web/src/session/boxMenus'
 import { lineFormMenu, lineKindPicked, lineSaved, lineSaysNow, lineSysmlKindPicked } from '../../../../apps/web/src/session/lineFormMenu'
 import type { LineSaid } from '../../../../apps/web/src/session/lineFormMenu'
 
@@ -87,9 +88,9 @@ export class WebLineForm {
   }
 
   /** What `lineForm` answers. */
-  answer() {
+  answer(locked = false) {
     const { fields, open } = this.asks()
-    return { form: this.flat(), fields, open }
+    return { form: this.flat(), fields, open, adds: lineAdds(this.line.id, { umlShown: this.shown.umlShown, locked }) }
   }
 
   flat(): Record<string, unknown> {

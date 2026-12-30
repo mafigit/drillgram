@@ -73,6 +73,7 @@ describe('what the form of a line asks and saves (J2, J37, J89, #119)', () => {
           { id: 'technology', as: 'text', label: 'Technology', hint: 'How? e.g. HTTPS' },
         ],
         open: [],
+        adds: [],
       })
       expect(core.sessions.lineSaved(handle, { line: 'places', form: { label: ' places ', technology: 'HTTPS' } })).toEqual({ events: [] })
       expect(core.sessions.lineSaved(handle, { line: 'places', form: { label: 'pays', technology: 'HTTPS' } })).toEqual({ events: [{ type: 'connectionLabelled', connection: 'places', label: 'pays', technology: 'HTTPS' }] })

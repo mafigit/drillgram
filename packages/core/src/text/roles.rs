@@ -88,6 +88,7 @@ pub enum Role {
     MemberHeading2Strong,
     MemberHeading1,
     MemberHeading1Strong,
+    GraphLabel,
 }
 
 const fn font(family: Family, weight: u16, size: f64) -> Font {
@@ -101,7 +102,7 @@ const fn font(family: Family, weight: u16, size: f64) -> Font {
 use Family::{Mono, Sans};
 
 /// Every role: its name, as a client says it, and its font.
-const ROLES: [(Role, &str, Font); 35] = [
+const ROLES: [(Role, &str, Font); 36] = [
     // The title of a drawing (the export).
     (Role::Title, "title", font(Sans, 600, 16.0)),
     // A card's name.
@@ -191,6 +192,8 @@ const ROLES: [(Role, &str, Font); 35] = [
         "memberHeading1Strong",
         font(Mono, 700, 14.0),
     ),
+    // What a line of the model's graph says.
+    (Role::GraphLabel, "graphLabel", font(Sans, 500, 11.0)),
 ];
 
 impl Role {

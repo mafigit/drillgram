@@ -9,11 +9,11 @@ import { showError } from '../composables/useErrors'
 import { useBusy } from '../composables/useBusy'
 import { KIND_ICON } from './canvas/kinds'
 import { textWidth } from './canvas/labelSize'
-import { GRAPH_EDGE_LOOK, GRAPH_FONT, graphEdgeEnds, graphSvg } from '../export/graphSvg'
-import type { GraphPicture } from '../export/graphSvg'
-import { fileName, measurer, pngOfSvg, save } from '../export/download'
+import { GRAPH_EDGE_LOOK, GRAPH_FONT, graphEdgeEnds } from '../export/graphSvg'
+import { measurer, pngOfSvg, save } from '../export/download'
 import { layoutGraphInBackground } from '../lib/graphLayout'
-import { graphDrawn } from '../session/modelGraph'
+import { graphDrawn, graphFile, graphPlaced } from '../session/modelGraph'
+import type { GraphFormat, GraphPlaces } from '../session/modelGraph'
 
 // The whole model as a force-directed graph (J98; the book, ch. 12: alternative visualisations).
 // Read-only. Every box a node, every connection an arrow, each part linked to its box and what is
@@ -33,14 +33,10 @@ const drawn = computed(() => graphDrawn(props.graph, textWidth))
 const nameOf = (id: string) => props.graph.nodes.find((node) => node.id === id)?.name ?? id
 
 /** Where the simulation put each node's middle; none while it runs. */
-const places = shallowRef<Record<string, { x: number; y: number }>>()
+const places = shallowRef<GraphPlaces>()
 const laying = ref(false)
 
-const placed = computed(() => {
-  const at = places.value
-  if (!at) return []
-  return drawn.value.nodes.flatMap((node) => (at[node.id] ? [{ ...node, ...at[node.id]! }] : []))
-})
+const placed = computed(() => (places.value ? graphPlaced(drawn.value, places.value) : []))
 const byId = computed(() => new Map(placed.value.map((node) => [node.id, node])))
 const box = (node: { x: number; y: number; width: number; height: number }) => node
 const lines = computed(() =>
@@ -176,26 +172,17 @@ watch(
 // Export: the picture as it is laid out, or the model as nodes and edges for a graph database.
 const exporting = useBusy()
 const exportingAs = ref<string>()
-const title = computed(() => `${props.name}: model graph`)
-function picture(): GraphPicture {
-  return {
-    title: title.value,
-    nodes: placed.value.map(({ id, x, y, name, type, kind, external }) => ({ id, x, y, name, type, kind, external: external === true })),
-    edges: drawn.value.edges.map(({ type, from, to, says }) => ({ type, from, to, ...(says && { label: says }) })),
-  }
-}
 function exportAs(format: 'SVG' | 'PNG' | 'JSON') {
   exportingAs.value = format
   void exporting.run(async () => {
     try {
-      const named = `${props.name} graph`
+      const file = (as: GraphFormat, measure = textWidth) => graphFile(as, props.name, props.graph, places.value ?? {}, measure)
       if (format === 'JSON') {
-        const text = `${JSON.stringify({ name: props.name, nodes: props.graph.nodes, edges: props.graph.edges }, null, 2)}\n`
-        return save(new Blob([text], { type: 'application/json' }), fileName(named, 'viewer'))
+        const { name, text } = file('json')
+        return save(new Blob([text], { type: 'application/json' }), name)
       }
-      const svg = graphSvg(picture(), { measure: await measurer() })
-      if (format === 'SVG') save(new Blob([svg], { type: 'image/svg+xml' }), fileName(named, 'svg'))
-      else save(await pngOfSvg(svg), fileName(named, 'png'))
+      const { name, text } = file(format === 'SVG' ? 'svg' : 'png', await measurer())
+      save(format === 'SVG' ? new Blob([text], { type: 'image/svg+xml' }) : await pngOfSvg(text), name)
     } catch (error) {
       console.warn('The graph could not be exported:', error)
       showError(`The ${format} file of the graph could not be made. Try again.`)

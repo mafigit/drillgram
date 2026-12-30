@@ -13,7 +13,7 @@ use crate::text::{Measure, Role};
 
 /// The kinds of edge in the order of the key: how long each likes to be, its words, how it is drawn
 /// (`LINK_LENGTH`, `GRAPH_EDGE_LOOK`).
-const EDGES: [(&str, f64, &str, f64, Option<&str>); 3] = [
+pub(super) const EDGES: [(&str, f64, &str, f64, Option<&str>); 3] = [
     ("connection", 100.0, "Connection", 1.5, None),
     ("partOf", 40.0, "Part of", 1.0, Some("2 3")),
     ("deployedIn", 60.0, "Deployed in", 1.0, Some("6 4")),

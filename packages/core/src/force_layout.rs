@@ -39,6 +39,12 @@ struct Node {
     #[serde(default = "usual_height")]
     height: f64,
 }
+impl Node {
+    fn size(&self) -> (f64, f64) {
+        (self.width, self.height)
+    }
+}
+
 fn usual_width() -> f64 {
     120.0
 }
@@ -153,8 +159,9 @@ fn simulate(start: &Drawing, nodes: &[Node], links: &[Link], random: &mut Random
             } else {
                 far
             };
-            let reach =
-                length + to_edge(&nodes[a], dx / d, dy / d) + to_edge(&nodes[b], dx / d, dy / d);
+            let reach = length
+                + to_edge(nodes[a].size(), dx / d, dy / d)
+                + to_edge(nodes[b].size(), dx / d, dy / d);
             let pull = ((d - reach) / d) * alpha / degree[a].min(degree[b]);
             let share = degree[a] / (degree[a] + degree[b]);
             vx[b] -= dx * pull * share;
@@ -392,7 +399,7 @@ fn crossings_of(at: &Drawing, links: &[Link]) -> usize {
 }
 
 /// How far it is from the middle of a box to its edge, in a direction (a unit vector).
-fn to_edge(node: &Node, ux: f64, uy: f64) -> f64 {
+fn to_edge((width, height): (f64, f64), ux: f64, uy: f64) -> f64 {
     let along = |side: f64, u: f64| {
         if u == 0.0 {
             f64::INFINITY
@@ -400,7 +407,7 @@ fn to_edge(node: &Node, ux: f64, uy: f64) -> f64 {
             side / 2.0 / u.abs()
         }
     };
-    along(node.width, ux).min(along(node.height, uy))
+    along(width, ux).min(along(height, uy))
 }
 
 /// Moves apart, along the shorter way out, every two boxes nearer to each other than GAP, by `share` of how
@@ -432,14 +439,25 @@ fn separate(x: &mut [f64], y: &mut [f64], nodes: &[Node], share: f64) -> bool {
     any
 }
 
-/// `onOutline`: where the line from the middle of a box to another's leaves the first's outline.
-fn on_outline(node: &Node, (x, y): (f64, f64), to: (f64, f64)) -> (f64, f64) {
+/// `onOutline`: where the line from the middle of a box of a size to another's leaves the first's outline.
+fn on_outline(size: (f64, f64), (x, y): (f64, f64), to: (f64, f64)) -> (f64, f64) {
     let (dx, dy) = (to.0 - x, to.1 - y);
     if dx == 0.0 && dy == 0.0 {
         return (x, y);
     }
-    let scale = to_edge(node, dx, dy);
+    let scale = to_edge(size, dx, dy);
     (x + dx * scale, y + dy * scale)
+}
+
+/// A box: its size and its middle.
+type Placed = ((f64, f64), (f64, f64));
+
+/// `graphEdgeEnds`: the ends of a line between two boxes, on their outlines.
+pub(crate) fn edge_ends(from: Placed, to: Placed) -> [(f64, f64); 2] {
+    [
+        on_outline(from.0, from.1, to.1),
+        on_outline(to.0, to.1, from.1),
+    ]
 }
 
 /// `{nodes: [{id, width?, height?}], links: [{from, to, length?}], seed?}` → `{places, lines}`: the middle
@@ -479,9 +497,8 @@ pub fn graph_layout_json(input: &str) -> String {
             let Some((a, b)) = ends else {
                 return Value::Null;
             };
-            let (from, to) = ((x[a], y[a]), (x[b], y[b]));
-            let (x1, y1) = on_outline(&nodes[a], from, to);
-            let (x2, y2) = on_outline(&nodes[b], to, from);
+            let laid = |i: usize| (nodes[i].size(), (x[i], y[i]));
+            let [(x1, y1), (x2, y2)] = edge_ends(laid(a), laid(b));
             json!({ "x1": x1, "y1": y1, "x2": x2, "y2": y2 })
         })
         .collect();

@@ -1137,6 +1137,12 @@ export interface CoreSessions extends CanvasSessions {
    */
   modelGraph(handle: number, measure?: ClientMeasure): GraphDrawn | { unported: string }
   /**
+   * The file of the graph (J98; `graphFile`), named after the workspace: `svg` a drawing with its title and key, each box
+   * with its middle at its place of `places`, by its id, one without a place left out; `png` that drawing for the client
+   * to paint; `json` the nodes and edges for a graph database.
+   */
+  graphFile(handle: number, asked: { format: 'svg' | 'png' | 'json'; places?: Readonly<Record<string, Point>> }, measure?: ClientMeasure): { name: string; text: string } | { refused: string } | { unported: string }
+  /**
    * What the layout engine is asked to lay the lines of the open view for (#112; apps/web scene/routes.ts
    * `routeRequestOfView`, scene/frameLines.ts), as the reader sees it; `null` where it has none to lay.
    */
@@ -1869,6 +1875,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       columnsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columnsPasted' })),
       boxSaved: (handle, form, measure) => measuredRounds(core.session_editor, { ...form, handle, do: 'boxSaved', widths: [] } as object, measure) as { event: unknown } | { refused: string } | { unported: string },
       modelGraph: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'modelGraph', widths: [] } as object, measure) as GraphDrawn | { unported: string },
+      graphFile: (handle, asked, measure) => measuredRounds(core.session_editor, { ...asked, handle, do: 'graphFile', widths: [] } as object, measure) as { name: string; text: string } | { refused: string } | { unported: string },
       linesAsked: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'linesAsked', widths: [] } as object, measure) as LinesAsked | null | { unported: string },
       decisionsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisions' })),
       decisionOffered: (handle, number) => answered(ask(core.session_editor, { handle, do: 'decision', number })),

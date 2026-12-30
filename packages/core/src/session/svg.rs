@@ -130,7 +130,7 @@ pub fn escape_xml(text: &str) -> String {
 }
 
 /// `n`: a number as short as SVG needs it, `String(Math.round(value * 100) / 100)`.
-fn n(value: f64) -> String {
+pub(super) fn n(value: f64) -> String {
     crate::js::number_string(crate::js::round(value * 100.0) / 100.0)
 }
 
@@ -164,8 +164,8 @@ fn marker_id(end: &Arrowhead) -> String {
     }
 }
 
-/// `marker`: Vue Flow's closed arrow, or an open one of two strokes.
-fn marker(end: &Arrowhead) -> Result<String, Fault> {
+/// `marker`: Vue Flow's closed arrow, or an open one of two strokes, by the id its lines name it by.
+pub(super) fn marker(end: &Arrowhead, id: &str) -> Result<String, Fault> {
     let colour = colour_of(&end.paint)?;
     let closed = end.head == "closed";
     let fill = if closed { colour.as_str() } else { "none" };
@@ -175,8 +175,7 @@ fn marker(end: &Arrowhead) -> Result<String, Fault> {
         "-5,-4 0,0 -5,4"
     };
     Ok(format!(
-        r#"<marker id="{}" viewBox="-10 -10 20 20" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse" refX="0" refY="0"><polyline points="{points}" fill="{fill}" stroke="{colour}" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/></marker>"#,
-        marker_id(end)
+        r#"<marker id="{id}" viewBox="-10 -10 20 20" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse" refX="0" refY="0"><polyline points="{points}" fill="{fill}" stroke="{colour}" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/></marker>"#
     ))
 }
 
@@ -241,7 +240,10 @@ fn number(value: Option<f64>, what: &str) -> Result<String, Fault> {
 }
 
 /// `itemSvg`: one item of a display list, and what it holds, as SVG.
-fn item_svg(item: &Item, icons: &indexmap::IndexMap<String, String>) -> Result<String, Fault> {
+pub(super) fn item_svg(
+    item: &Item,
+    icons: &indexmap::IndexMap<String, String>,
+) -> Result<String, Fault> {
     let look = look_of(item)?;
     let data = data_of(item);
     Ok(match item.kind {
@@ -389,7 +391,7 @@ pub fn svg_of(
     };
     let mut markers = String::new();
     for end in &list.arrowheads {
-        markers += &marker(end)?;
+        markers += &marker(end, &marker_id(end))?;
     }
     let (width, height) = (
         crate::js::number_string(list.width),

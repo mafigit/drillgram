@@ -849,11 +849,12 @@ Project started 2026-11-03.
   distances, each linked part on its own, and keeps the best of three tries by fewest
   crossings) in a web worker
   (`workers/graph.worker.ts`, `lib/graphLayout.ts`; what each box and edge says, the sizes and the
-  key are `session/modelGraph.ts`, and the core gives the native apps the same graph and the same
-  places, `modelGraph` and `graph_layout`); a press puts a node and its neighbours in
+  key are `session/modelGraph.ts`, and the core gives the native apps the same graph, the same
+  places and the same files, `modelGraph`, `graph_layout` and `graphFile`); a press puts a node and its neighbours in
   focus, a double-click or "Open on its diagram" opens the view the box stands on as itself
   (`findUsages`) with it selected; wheel and drag zoom and pan. It saves an SVG or PNG
-  (`export/graphSvg.ts`) and the model as JSON nodes and edges for a graph database. The tree
+  (`export/graphSvg.ts`) and the model as JSON nodes and edges for a graph database (`graphFile` in
+  `session/modelGraph.ts`). The tree
   (`ModelTree.vue`, `modelTree`) nests the boxes as `boxesIn` (the rows of the dependency
   matrix) has them, so under a deployment node also what is deployed in it, with a filter and
   the description as a tooltip. Agents: `read_model_graph`; the tree is `read_workspace`.

@@ -20,7 +20,7 @@ use super::edit::box_saved;
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
     Fault, Session, box_menus, bring_menus, client, column_menu, decision_menu, error, export_menu,
-    graph_view, hint_menu, icon_import, icon_menu, lay, quick_menu, shape_menus, with,
+    graph_file, graph_view, hint_menu, icon_import, icon_menu, lay, quick_menu, shape_menus, with,
 };
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
@@ -384,6 +384,9 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
         let ws = session.history.now();
         return measuring(asked, |measure| Ok(graph_view::drawn(ws, measure)));
     }
+    if asked["do"] == "graphFile" {
+        return measuring(asked, |measure| graph_file::file(session, asked, measure));
+    }
     let opened = session.opened()?;
     if asked["do"] == "linesAsked" {
         return measuring(asked, |measure| {
@@ -439,7 +442,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
 /// "gatherSaid" | "moveInto" | "shapes" | "quickMenu" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "boxSaved" | "decisions" |
 /// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
-/// "comments" | "comment" | "restore", …}` →
+/// "modelGraph" | "graphFile" | "linesAsked" | "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
 /// `view` the open one and `card` the id of the box it is placed on; `{changed}`. `{refused}` in
 /// words, `{unported}` where the core does not open the view, `{wants}` where it needs the app's icons:

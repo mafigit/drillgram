@@ -38,6 +38,8 @@ pub mod editor;
 #[cfg(feature = "full")]
 mod export_menu;
 #[cfg(feature = "full")]
+mod graph_file;
+#[cfg(feature = "full")]
 mod graph_view;
 #[cfg(feature = "full")]
 mod hint_menu;

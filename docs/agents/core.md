@@ -791,9 +791,10 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   them (main.css `--font-sans`, `--font-mono`) and measures in them (scene/text.ts `SANS`,
   `MONO`); the export puts the faces its texts use into the SVG (`export/fonts.ts`). Never edit
   them by hand: run `bin/fonts`, which writes both sets in one go.
-- **Roles** (`roles.rs`): the 35 fonts the app writes, by name: family, weight, size; no two are the
+- **Roles** (`roles.rs`): the 36 fonts the app writes, by name: family, weight, size; no two are the
   same. The 16 of drawing.ts's `FONT`, two of interactionDrawing.ts, the decision badge of
-  CardMarks.vue, and those of a card's Markdown (its headings, bold, a note's and a table's text).
+  CardMarks.vue, those of a card's Markdown (its headings, bold, a note's and a table's text), and what a line
+  of the model's graph says.
   Bold is 700, drawn by the face of 600, the boldest there is (`BOLDEST`), as in the browsers. The
   web draws and measures the mono roles in Geist Mono, as the core does (#118).
 - **Shaping** with `rustybuzz` per run, clusters with `unicode-segmentation`. Words are shaped
@@ -2476,7 +2477,14 @@ the core is compared with.
   (`null` for a link to no node), both in the order asked. It is `forceLayout` step by step: the same places as in the
   web app. Its time grows with the square of the nodes: the client asks it off the thread its canvas is on and shows
   that it runs. What stands in focus with its neighbours (every edge either way), zoom and "Fit" are the client's; a
-  box opens where `find_usages` says it stands. Exporting the graph is not in the core yet.
+  box opens where `find_usages` says it stands.
+- `graphFile` `{format, places?}` (`graphFile` of the same `session/modelGraph.ts`, `graphSvg` of `export/graphSvg.ts`;
+  `session/graph_file.rs`): the file the graph's dialog saves, `{name, text}`, named after the workspace as the client
+  told it (else after the open view, as Markdown is). `svg`: a drawing with its title and its key; `places` says where
+  the middle of each box is, `{<id>: {x, y}}`, as `graph_layout` gave it, and a box without a place is left out with
+  its lines. `png`: the same drawing under a PNG's name; the client paints it, as the web does. `json`: the nodes and
+  edges for a graph database, no places asked. It measures text as `modelGraph` does. The drawing carries no fonts, as
+  the web's: a program without Geist draws its texts in its own.
 - `linesAsked` (#112, J201; `routeRequestOfView` of apps/web `scene/routes.ts`, `components/canvas/portRoutes.ts`,
   `scene/frameLines.ts`; `session/lay.rs`, `src/lines_laid.rs`, `src/port_routes.rs`, full build): what the layout engine
   is asked to lay the lines of the open view for, as plain data; `null` where there is none to lay. `lines`: the
@@ -2600,6 +2608,8 @@ letter (759 files, 219 with lines), and the notes. The limit's arithmetic is a R
 workspace of the corpus with a deployment and a fifth of the others (2,467 graphs on 2026-12-29), and `graph_layout` to
 the model's `forceLayout` and apps/web's `graphEdgeEnds` to the last digit: on 1,004 of those graphs, 150 by seed (links
 twice, to themselves and to no node) and one of 160 nodes. `GRAPH_COUNTS=<file>` writes the counts.
+And it holds `graphFile` to the web's to the letter, all three formats: on 1,956 workspaces with more said of their boxes
+and awkward names, the boxes at whole places or any, over each other, some without one (`GRAPH_FILE_COUNTS=<file>`).
 
 `js/__tests__/exports.spec.ts` holds `exports` to apps/web's `session/exportMenu.ts` as JSON text: on three views each
 of a fifth of the corpus's workspaces, with notations, tags the reader hides and awkward names by seed (3,704

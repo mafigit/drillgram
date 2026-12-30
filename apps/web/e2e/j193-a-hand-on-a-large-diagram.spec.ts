@@ -115,54 +115,75 @@ for (const near of [true, false]) {
   })
 }
 
-for (const way of ['in', 'out'] as const) {
-  test(`J193 On a large diagram a zoom ${way} through all its steps never has the browser style all there is`, async ({ page, editor, consoleErrors }) => {
-    const all = await openLarge(page, editor, LARGEST)
+test.describe('what a frame has the browser do at once', () => {
+  test('J193 What the page leaves for a frame each is counted as a frame each', async ({ page, editor }) => {
+    await editor.open()
+    await expect(editor.canvas).toBeVisible()
+    // As many turns as show it: a clock's frame is 16 ms, the browser's a little more, and one in some 25 would be drawn with the next.
+    const [turns, many] = [150, 100]
+    const work = await workOf(page, () =>
+      page.evaluate(({ turns, many }) => new Promise<void>((done) => {
+        const turn = (left: number) => {
+          if (left === 0) return done()
+          const piece = document.body.appendChild(document.createElement('div'))
+          for (let more = 1; more < many; more++) piece.append(document.createElement('i'))
+          requestAnimationFrame(() => turn(left - 1))
+        }
+        requestAnimationFrame(() => turn(turns))
+      }), { turns, many }))
+    expect(work.styled).toBeGreaterThan(turns * many * 0.9)
+    expect(work.atOnce).toBeLessThan(many * 1.5)
+  })
+
+  for (const way of ['in', 'out'] as const) {
+    test(`J193 On a large diagram a zoom ${way} through all its steps never has the browser style all there is`, async ({ page, editor, consoleErrors }) => {
+      const all = await openLarge(page, editor, LARGEST)
+      const canvas = (await editor.canvas.boundingBox())!
+      // The minimap, with a box for each card, is there once the diagram reaches out of the window.
+      if (way === 'out') await zoomIn(page)
+      await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2)
+      await page.keyboard.down('Control')
+      if (way === 'in') await page.mouse.wheel(0, -40)
+      await expect(editor.canvas.getByRole('img', { name: 'Minimap' })).toBeVisible()
+      await painted(page, editor)
+      // Over each limit there is: of the lines' labels, of the names, and of the small print.
+      const from = await editor.zoom()
+      const zoom = await workOf(page, async () => {
+        for (let step = 0; step < 8; step++) {
+          await page.mouse.wheel(0, way === 'in' ? -120 : 120)
+          await frames(page, 2)
+        }
+      }, () => painted(page, editor))
+      await page.keyboard.up('Control')
+      const [least, most] = [from, await editor.zoom()].sort((a, b) => a - b)
+      expect(least).toBeLessThan(0.4)
+      expect(most).toBeGreaterThan(1)
+      // What some frames paint, and the size of what keeps it on the screen; not all that stands there.
+      expect(zoom.atOnce).toBeLessThan(all / 3)
+      expect(consoleErrors).toEqual([])
+    })
+  }
+
+  test('J193 On a large diagram the words that come over the zoom are work for the panels, not for each box of the minimap', async ({ page, editor, consoleErrors }) => {
+    await openLarge(page, editor, LARGER)
     const canvas = (await editor.canvas.boundingBox())!
-    // The minimap, with a box for each card, is there once the diagram reaches out of the window.
-    if (way === 'out') await zoomIn(page)
-    await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2)
-    await page.keyboard.down('Control')
-    if (way === 'in') await page.mouse.wheel(0, -40)
-    await expect(editor.canvas.getByRole('img', { name: 'Minimap' })).toBeVisible()
-    await painted(page, editor)
-    // Over each limit there is: of the lines' labels, of the names, and of the small print.
-    const from = await editor.zoom()
-    const zoom = await workOf(page, async () => {
-      for (let step = 0; step < 8; step++) {
-        await page.mouse.wheel(0, way === 'in' ? -120 : 120)
-        await frames(page, 2)
-      }
-    }, () => painted(page, editor))
-    await page.keyboard.up('Control')
-    const [least, most] = [from, await editor.zoom()].sort((a, b) => a - b)
-    expect(least).toBeLessThan(0.4)
-    expect(most).toBeGreaterThan(1)
-    // What some frames paint, and the size of what keeps it on the screen; not all that stands there.
-    expect(zoom.atOnce).toBeLessThan(all / 3)
+    // They say that not all is in sight, and go with the first move of the view. Twice, so that the fit that is looked at finds the view as large as it leaves it: whether the words stood already as the diagram was opened, a fit keeps another room for them.
+    const fit = page.getByRole('button', { name: 'Fit to screen' })
+    const words = editor.canvas.getByRole('status').filter({ hasText: 'fit' })
+    for (let times = 0; times < 2; times++) {
+      await fit.click()
+      await expect(words).toBeVisible()
+      await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2)
+      await page.mouse.wheel(0, 20)
+      await expect(words).toBeHidden()
+      await painted(page, editor)
+    }
+    const zoom = await editor.zoom()
+    const said = await workOf(page, () => fit.click(), () => expect(words).toBeVisible().then(() => painted(page, editor)))
+    expect(await editor.zoom()).toBe(zoom)
+    expect(said.atOnce).toBeLessThan(CARDS / 2)
     expect(consoleErrors).toEqual([])
   })
-}
-
-test('J193 On a large diagram the words that come over the zoom are work for the panels, not for each box of the minimap', async ({ page, editor, consoleErrors }) => {
-  await openLarge(page, editor, LARGER)
-  const canvas = (await editor.canvas.boundingBox())!
-  // They say that not all is in sight, and go with the first move of the view. Twice, so that the fit that is looked at finds the view as large as it leaves it: whether the words stood already as the diagram was opened, a fit keeps another room for them.
-  const fit = page.getByRole('button', { name: 'Fit to screen' })
-  const words = editor.canvas.getByRole('status').filter({ hasText: 'fit' })
-  for (let times = 0; times < 2; times++) {
-    await fit.click()
-    await expect(words).toBeVisible()
-    await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2)
-    await page.mouse.wheel(0, 20)
-    await expect(words).toBeHidden()
-    await painted(page, editor)
-  }
-  const zoom = await editor.zoom()
-  const said = await workOf(page, () => fit.click(), () => expect(words).toBeVisible().then(() => painted(page, editor)))
-  expect(await editor.zoom()).toBe(zoom)
-  expect(said.atOnce).toBeLessThan(CARDS / 2)
-  expect(consoleErrors).toEqual([])
 })
 
 test('J193 On a large diagram the bar over a card waits until the hand that draws a frame around several lets go', async ({ page, editor, consoleErrors }) => {

@@ -9,6 +9,28 @@ public struct DatabaseColumn: Codable, Sendable, Equatable, Hashable {
 
   public init(name: String, type: String, key: String) { (self.name, self.type, self.key) = (name, type, key) }
 
+  /// What came into a name: its text now against what it was, between what stayed before and after,
+  /// as the web gives the core only what was pasted (a Return amid a name is a line break alone).
+  public static func typedIn(_ now: String, over was: String) -> String {
+    let now = Array(now), was = Array(was)
+    var head = 0
+    while head < now.count, head < was.count, now[head] == was[head] { head += 1 }
+    var tail = 0
+    while tail < now.count - head, tail < was.count - head, now[now.count - 1 - tail] == was[was.count - 1 - tail] { tail += 1 }
+    return String(now[head..<(now.count - tail)])
+  }
+
+  enum CodingKeys: String, CodingKey { case name, type, key }
+
+  /// What is not said is left out, as the core writes the rows it takes: the tools refuse an empty
+  /// key.
+  public func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(name, forKey: .name)
+    if !type.isEmpty { try c.encode(type, forKey: .type) }
+    if !key.isEmpty { try c.encode(key, forKey: .key) }
+  }
+
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""

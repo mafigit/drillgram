@@ -39,6 +39,17 @@ struct ModelGraphSheet: View {
           Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") { withAnimation { zoom = 1; pan = .zero } }
             .disabled(drawn == nil)
         }
+        // The graph's file (J98): SVG and JSON as the core writes them, PNG the app's own picture of
+        // it; each through the share sheet.
+        ToolbarItem(placement: .primaryAction) {
+          Menu("Export", systemImage: "square.and.arrow.up") {
+            Button("SVG") { export(.svg) }
+            Button("PNG") { export(.png) }
+            Button("JSON") { export(.json) }
+          }
+          .disabled(drawn == nil)
+          .accessibilityIdentifier("Export")
+        }
         if let focus {
           ToolbarItem(placement: .primaryAction) {
             Button("Open on its diagram") { dismiss(); open(focus) }
@@ -57,6 +68,47 @@ struct ModelGraphSheet: View {
         dismiss()
       }
     }
+  }
+
+  /// The graph's file shared (J98): named and written as the core says (`graphFile`, with the places
+  /// shown); a PNG is the app's picture of the graph as drawn here, at twice its size, under the name
+  /// the core gives it. Made off the main thread but for the picture.
+  private func export(_ format: Session.GraphFormat) {
+    guard let drawn else { return }
+    let places = Dictionary(zip(drawn.graph.nodes.map(\.id), drawn.placed.places), uniquingKeysWith: { a, _ in a })
+    Task {
+      do {
+        let file = try await session.graphFile(format, places: places)
+        let data: Data
+        if format == .png {
+          guard let png = picture(drawn.graph, drawn.placed) else { failed("The PNG of the graph could not be made."); return }
+          data = png
+        } else {
+          data = Data(file.text.utf8)
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(file.name)
+        try data.write(to: url)
+        #if DEBUG
+        // The journeys read what is shared from the path they give (ModelGraphJourney).
+        if let path = ProcessInfo.processInfo.environment["DRILLGRAM_SHARED_FILE"] { try? data.write(to: URL(fileURLWithPath: path)) }
+        #endif
+        ShareSheet.present(url)
+      } catch {
+        failed("The graph's \(format.rawValue.uppercased()) could not be made: \(error)")
+      }
+    }
+  }
+
+  /// The graph as drawn here, all of it with a margin, at twice its size, on white.
+  private func picture(_ graph: ModelGraph, _ placed: ModelGraph.Placed) -> Data? {
+    let boxes = zip(graph.nodes, placed.places).map { node, at in CGRect(x: at.x - node.width / 2, y: at.y - node.height / 2, width: node.width, height: node.height) }
+    let all = boxes.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -40, dy: -40)
+    guard !all.isNull else { return nil }
+    let renderer = ImageRenderer(content: self.graph(graph, placed, in: all.size).frame(width: all.width, height: all.height).background(Color.white))
+    renderer.scale = 2
+    return renderer.uiImage?.pngData()
   }
 
   /// The ids clear while a node is pressed: it and those an edge joins it to, either way.

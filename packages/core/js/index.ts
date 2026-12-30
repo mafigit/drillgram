@@ -1128,9 +1128,21 @@ export interface CoreSessions extends CanvasSessions {
    * What a person's form of a box saves (apps/web session/boxes.ts, `addBoxEvent` and `editBoxEvent`): the `event` to
    * give `event`, with the room its card needs and its place; of `box`, else a new one of a `kind`, `at` where it is
    * wanted. It takes what the web's form keeps: more columns and longer names than the tools `add_box` and `edit_box`.
-   * Without `at` a new one has no place: `placeNew` puts it in sight.
+   * Without `at` a new one has no place: `placeNew` puts it in sight. With the `form` of `boxForm` in place of `name` and
+   * `details`, `missing` says what is to be filled in first, by the field.
    */
-  boxSaved(handle: number, form: { name: string; details: object } & ({ box: string } | { kind: string; at?: Point }), measure?: ClientMeasure): { event: unknown } | { refused: string } | { unported: string }
+  boxSaved(
+    handle: number,
+    form: ({ name: string; details: object } & ({ box: string } | { kind: string; at?: Point })) | (BoxFormOf & { form: FormHeld; at?: Point }),
+    measure?: ClientMeasure,
+  ): { event: unknown } | { missing: Record<string, string> } | { refused: string } | { unported: string }
+  /**
+   * What the form of a box asks (J127; apps/web session/boxFormMenu.ts): of a `box` that is there, or a `new` one as
+   * `add` in `shapes` says it. `form` holds what each field says, by its id: the client keeps it, and asks again with it
+   * once a field that `asks` was `changed`. The whole of it goes to `boxSaved`. A kind of UML or SysML is `unported`, by
+   * its name, until its fields are known here.
+   */
+  boxForm(handle: number, asked: BoxFormOf & { form?: FormHeld; changed?: string }): BoxFormShown | { refused: string } | { unported: string }
   /**
    * The whole model as a graph (J98; apps/web session/modelGraph.ts, `graphDrawn`): each box with its size, what each edge
    * says, the key and what `graphLayout` is asked. The same for every view.
@@ -1223,6 +1235,39 @@ export interface ExportsOffered {
   formats: { format: 'png' | 'svg' | 'mermaid' | 'd2' | 'plantuml' | 'viewer' | 'xmi' | 'sysml' | 'llm'; label: string; hint: string; file: string; failed: string; lost?: string }[]
   /** Behind `failed` where nobody says why. */
   again: string
+}
+
+/** Whose form it is: a box's by its id, or a new one's, as `add` in `shapes` has it. */
+export type BoxFormOf = { box: string } | { new: { kind: string; shape?: string; technology?: string; icons?: readonly string[]; uml?: object; sysml?: object } }
+
+/** What the fields of a form say, by their ids; what it keeps for a field not shown now is in it too. */
+export type FormHeld = Record<string, unknown>
+
+/** One field of a form (apps/web session/boxFormMenu.ts, `FormField`). */
+export interface FormField {
+  id: string
+  as: 'text' | 'markdown' | 'check' | 'choice' | 'columns'
+  label: string
+  /** What an empty field shows. */
+  hint?: string
+  title?: string
+  /** The most characters it takes. */
+  max?: number
+  choices?: { value: string; label: string; group?: string }[]
+  /** The part of the form it waits in, folded until it is opened. */
+  under?: string
+  /** Another value makes another form: ask again, with what `changed`. */
+  asks?: 'form'
+}
+
+export interface BoxFormShown {
+  title: string
+  form: FormHeld
+  fields: FormField[]
+  /** What is another workspace's (J99): why, and the fields shown and not changed. */
+  linked?: { says: string; fixed: string[] }
+  /** The parts that are open at the start, or once a pick makes them appear. */
+  open: string[]
 }
 
 /** A column as a table's form holds it: a text each, `''` where nothing is said. */
@@ -1873,7 +1918,8 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       hintsOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'hints' })),
       columnsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columns' })),
       columnsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columnsPasted' })),
-      boxSaved: (handle, form, measure) => measuredRounds(core.session_editor, { ...form, handle, do: 'boxSaved', widths: [] } as object, measure) as { event: unknown } | { refused: string } | { unported: string },
+      boxSaved: (handle, form, measure) => measuredRounds(core.session_editor, { ...form, handle, do: 'boxSaved', widths: [] } as object, measure) as { event: unknown } | { missing: Record<string, string> } | { refused: string } | { unported: string },
+      boxForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'boxForm' })),
       modelGraph: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'modelGraph', widths: [] } as object, measure) as GraphDrawn | { unported: string },
       graphFile: (handle, asked, measure) => measuredRounds(core.session_editor, { ...asked, handle, do: 'graphFile', widths: [] } as object, measure) as { name: string; text: string } | { refused: string } | { unported: string },
       linesAsked: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'linesAsked', widths: [] } as object, measure) as LinesAsked | null | { unported: string },

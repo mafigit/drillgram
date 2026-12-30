@@ -98,10 +98,10 @@ function describes({ details, linked }: BoxFormAsked, isCode: boolean): FormFiel
 
 function says({ language }: BoxFormAsked['code']): FormField[] {
   const constructs = constructsOf(language)
-  const construct = { id: 'construct', label: 'What it is' }
+  const [id, label] = ['construct', 'What it is']
   return [
     { id: 'language', as: 'choice', label: 'Language', choices: LANGUAGE_CHOICES, asks: 'form' },
-    constructs.length > 0 ? { ...construct, as: 'choice', choices: named(constructs) } : { ...construct, as: 'text', hint: 'e.g. Zig struct' },
+    constructs.length > 0 ? { id, as: 'choice', label, choices: named(constructs) } : { id, as: 'text', label, hint: 'e.g. Zig struct' },
   ]
 }
 

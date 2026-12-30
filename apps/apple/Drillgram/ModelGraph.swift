@@ -101,12 +101,15 @@ struct ModelGraphSheet: View {
     }
   }
 
-  /// The graph as drawn here, all of it with a margin, at twice its size, on white.
+  /// The graph as drawn here, all of it alike with a margin, at twice its size, on white in the light
+  /// look: not as the sheet shows it, with a node in focus, zoomed or dark.
   private func picture(_ graph: ModelGraph, _ placed: ModelGraph.Placed) -> Data? {
     let boxes = zip(graph.nodes, placed.places).map { node, at in CGRect(x: at.x - node.width / 2, y: at.y - node.height / 2, width: node.width, height: node.height) }
     let all = boxes.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -40, dy: -40)
     guard !all.isNull else { return nil }
-    let renderer = ImageRenderer(content: self.graph(graph, placed, in: all.size).frame(width: all.width, height: all.height).background(Color.white))
+    // Still and in the light look, as the SVG shows it: on white, dark words and lines.
+    let renderer = ImageRenderer(content: self.graph(graph, placed, in: all.size, still: true)
+      .frame(width: all.width, height: all.height).background(Color.white).environment(\.colorScheme, .light))
     renderer.scale = 2
     return renderer.uiImage?.pngData()
   }
@@ -119,16 +122,19 @@ struct ModelGraphSheet: View {
     return ids
   }
 
-  private func graph(_ graph: ModelGraph, _ placed: ModelGraph.Placed, in size: CGSize) -> some View {
+  /// `still`: the picture of a PNG, all of the graph alike, without the reader's focus, zoom or pan.
+  private func graph(_ graph: ModelGraph, _ placed: ModelGraph.Placed, in size: CGSize, still: Bool = false) -> some View {
     // The graph fitted into the sheet at most at 1×, then the reader's zoom and pan.
     let boxes = zip(graph.nodes, placed.places).map { node, at in CGRect(x: at.x - node.width / 2, y: at.y - node.height / 2, width: node.width, height: node.height) }
     let all = boxes.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -24, dy: -24)
     let fit = all.isNull ? 1 : min(1, size.width / all.width, size.height / all.height)
-    let scale = fit * zoom * pinching
-    let shift = CGSize(width: size.width / 2 - all.midX * scale + pan.width + dragging.width,
-                       height: size.height / 2 - all.midY * scale + pan.height + dragging.height)
+    let scale = still ? fit : fit * zoom * pinching
+    let moved = still ? .zero : CGSize(width: pan.width + dragging.width, height: pan.height + dragging.height)
+    let shift = CGSize(width: size.width / 2 - all.midX * scale + moved.width,
+                       height: size.height / 2 - all.midY * scale + moved.height)
     let place = { (p: CGPoint) in CGPoint(x: p.x * scale + shift.width, y: p.y * scale + shift.height) }
-    let clear = clear(graph)
+    let clear = still ? nil : clear(graph)
+    let chosen = still ? nil : focus
     let looks = Dictionary(graph.key.edges.map { ($0.type, $0) }, uniquingKeysWith: { a, _ in a })
     return ZStack(alignment: .topLeading) {
       SwiftUI.Canvas { context, _ in
@@ -164,7 +170,7 @@ struct ModelGraphSheet: View {
           }
           .frame(width: box.width * scale, height: box.height * scale)
           .background(RoundedRectangle(cornerRadius: 8 * scale).fill(.background))
-          .overlay(RoundedRectangle(cornerRadius: 8 * scale).stroke(focus == node.id ? Color.accentColor : .secondary, lineWidth: focus == node.id ? 2 : 1))
+          .overlay(RoundedRectangle(cornerRadius: 8 * scale).stroke(chosen == node.id ? Color.accentColor : .secondary, lineWidth: chosen == node.id ? 2 : 1))
         }
         .buttonStyle(.plain)
         .opacity(clear.map { $0.contains(node.id) ? 1 : 0.25 } ?? 1)

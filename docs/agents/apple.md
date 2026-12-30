@@ -152,8 +152,8 @@ one simulator, shut down after use.
   fades the rest; a pinch zooms, a drag pans, "Fit" shows it all again; "Open on its diagram" opens
   the box where `find_usages` says it stands. "Export" saves it through the share sheet: SVG and
   JSON as the core writes them (`graphFile`, the SVG with the places shown, named after the
-  workspace), PNG the app's own picture of the graph as drawn, at twice its size, under the name the
-  core gives it (the core's PNG is that SVG for the client to paint). Not yet: the tree.
+  workspace), PNG the app's own picture of the graph, all of it alike (no node in focus, no zoom or pan) on
+  white in the light look, at twice its size, under the name the core gives it (the core's PNG is that SVG for the client to paint). Not yet: the tree.
 - Hints (J87): the core's panel (`session_editor`'s `hints`, `Session.hints`), asked off the main
   thread again after every answer: a bulb in the bottom bar with the count as a badge (the item an
   icon's width: wider, it is the first the bar leaves out while the inspector takes room), said in

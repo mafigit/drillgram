@@ -45,4 +45,14 @@ import Testing
     #expect(try await session.keyDeed(Session.KeyPress(key: "c"), comments: true) == "comment")
     #expect(try await session.keyDeed(Session.KeyPress(key: "c")) == nil, "no comments offered")
   }
+
+  /// A key by the web's name (`KeyboardEvent.key`): without Command, Control or Option what is typed,
+  /// so "/" typed with Shift (a German keyboard's ⇧7) is "/"; with one of them the key without its
+  /// modifiers, so ⌘D is "d".
+  @Test func aKeyIsWhatIsTypedUnlessCommandControlOrOptionIsHeld() {
+    #expect(Session.KeyPress.typed("/", without: "7", modified: false, alt: false) == "/")
+    #expect(Session.KeyPress.typed("A", without: "a", modified: false, alt: false) == "A", "Shift alone: what is typed")
+    #expect(Session.KeyPress.typed("∂", without: "d", modified: true, alt: false) == "d")
+    #expect(Session.KeyPress.typed("ø", without: "o", modified: false, alt: true) == "o")
+  }
 }

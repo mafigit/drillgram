@@ -88,6 +88,16 @@ test('J34 The menu offers the last six shapes picked, the latest first', async (
   await page.reload()
   await expect(editor.element('Orders DB')).toBeVisible()
   expect(await offered()).toEqual(latest)
+
+  // Found by a thing of its language, a shape is offered as that thing and starts as it.
+  await page.getByRole('button', { name: 'Add shape' }).click()
+  await page.getByRole('searchbox', { name: 'Search shapes' }).fill('trait')
+  await page.getByRole('list', { name: 'Shapes found' }).getByRole('listitem', { name: 'Add Rust trait', exact: true }).click()
+  await page.keyboard.press('Escape')
+  expect(await offered()).toEqual(['Add Rust trait', ...latest.slice(0, 5), 'Add existing object'])
+  await editor.openQuickMenu(elsewhere)
+  await editor.quickMenu.getByRole('menuitem', { name: 'Add Rust trait' }).click()
+  await expect(page.getByRole('form').getByRole('combobox', { name: 'What it is' })).toHaveValue('trait')
   expect(consoleErrors).toEqual([])
 })
 

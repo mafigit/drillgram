@@ -1410,7 +1410,8 @@ Test: `apps/web/e2e/j34-quick-menu.spec.ts`
    press Delete.
 5. In a fresh app: pick Person, Software System, Container, Component, Database, Queue and Cloud
    in "Add shape", pressing Escape after each, and right-click the canvas. Pick "Add Database"
-   there, add "Orders DB", then right-click again, and once more after a reload.
+   there, add "Orders DB", then right-click again, and once more after a reload. Search "trait" in
+   "Add shape", pick "Rust trait", press Escape, right-click again and pick "Add Rust trait" there.
 6. In a fresh app: add "Online Shop" and "Billing"; right-click "Online Shop", press Escape; pick
    "Edit", then "Connect to…" from its ring; "Delete" from the ring of "Billing", "Open" from the
    ring of "Online Shop".
@@ -1423,6 +1424,8 @@ the nearest free place if a card is in the way). In step 4 Delete removes "Billi
 that was just added is the selected one. In step 5 the ring offers the last six shapes picked,
 the latest first: Cloud, Queue, Database, Component, Container, Software System. "Add Database"
 starts a box as a cylinder and moves Database to the front, and the reload keeps the order.
+A shape found by a thing of its language is offered as that thing: "Add Rust trait" comes first and
+starts a box as a trait of Rust. A shape no library has any more takes none of the six places.
 A right-click on a card selects it and opens the same ring with what the bar over a selected
 card offers: "Open" (on a box that opens), "Edit", "Icons" (not on a sticky note), "Connect to…"
 and "Delete", each doing what its button does. Locked, the ring of a card has "Open" alone.

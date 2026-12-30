@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { SHAPE_LIBRARIES } from '../kinds'
+import { SHAPE_LIBRARIES, searchShapes } from '../kinds'
 
 const KEY = 'drillgram.recentShapes'
 /** The module afresh, as a new page load finds it. */
@@ -44,6 +44,32 @@ describe('the shapes picked last', () => {
     window.localStorage.setItem(KEY, JSON.stringify([{ library: 'Gone', label: 'Thing' }, ...stored, 'nonsense']))
     const again = await load()
     expect(names(again.recentShapes.value)).toEqual(['Basic: Database'])
+  })
+
+  it('offers a shape found by a thing of its language as it was picked', async () => {
+    const { recentShapes, rememberShape } = await load()
+    const trait = searchShapes(SHAPE_LIBRARIES, 'rust trait')[0]!
+    expect(trait.label).toBe('Rust trait')
+    rememberShape(shape('Code', 'Rust'))
+    rememberShape(trait)
+    expect(recentShapes.value).toEqual([trait, shape('Code', 'Rust')])
+    // Kept by the same two names as ever: one picked before this was mended is offered too.
+    const again = await load()
+    expect(again.recentShapes.value).toEqual([trait, shape('Code', 'Rust')])
+  })
+
+  it('gives no place to a name that nothing has any more', async () => {
+    const { recentShapes, rememberShape } = await (async () => {
+      const labels = ['Database', 'Queue', 'Cloud', 'Person', 'Box']
+      window.localStorage.setItem(KEY, JSON.stringify([{ library: 'Basic', label: 'Gone' }, ...labels.map((label) => ({ library: 'Basic', label }))]))
+      return load()
+    })()
+    const before = names(recentShapes.value)
+    expect(before).not.toContain('Basic: Gone')
+    rememberShape(shape('C4', 'Container'))
+    // Six names were kept, one of them nothing: with one more, all the others are still there.
+    expect(names(recentShapes.value)).toEqual(['C4: Container', ...before])
+    expect(window.localStorage.getItem(KEY)).not.toContain('Gone')
   })
 
   it('are none when the browser kept something unreadable', async () => {

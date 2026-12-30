@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { canvasQuickMenu, cardQuickMenu, pickedShapes, ringShapes } from '../quickMenu'
+import { SHAPE_LIBRARIES } from '../../components/canvas/kinds'
+import { canvasQuickMenu, cardQuickMenu, keptPicks, pickedShapes, ringShapes } from '../quickMenu'
 
 // What the quick menu offers (J34). The canvas shows it (DiagramEditor.vue); the core's answer is
 // compared with it (packages/core/js/__tests__/quickMenu.spec.ts).
@@ -24,12 +25,36 @@ describe('the quick menu on the empty canvas', () => {
     expect(menu.at(-1)!.disabled).toBe(false)
   })
 
+  it('says a language and a thing of it by their names, and adds that very thing', () => {
+    const picked = [{ library: 'Code', label: 'Rust trait' }, { library: 'Code', label: 'Rust' }, { library: 'Code', label: 'SQL view' }]
+    const menu = canvasQuickMenu(ringShapes(pickedShapes(picked, () => [])), free)
+    expect(menu.map((entry) => entry.says)).toEqual(['Add Rust trait', 'Add Rust', 'Add SQL view', 'Add existing object'])
+    expect(menu[0]!.shape!.add).toEqual({ kind: 'code', technology: 'Rust trait' })
+  })
+
   it('asks for the icons only when a shape of a cloud was picked', () => {
     const icons = vi.fn(() => ICONS)
     pickedShapes([{ library: 'Basic', label: 'Cloud' }], icons)
     expect(icons).not.toHaveBeenCalled()
     pickedShapes([{ library: 'AWS', label: 'AWS Lambda' }], icons)
     expect(icons).toHaveBeenCalledOnce()
+  })
+
+  it('passes over what nothing has any more and offers the six after it', () => {
+    const labels = ['Database', 'Queue', 'Cloud', 'Person', 'Box', 'Table', 'Circle'].filter((label) => pickedShapes([{ library: 'Basic', label }], () => []).length > 0)
+    const more = SHAPE_LIBRARIES.find(({ name }) => name === 'C4')!.shapes.map(({ label }) => ({ library: 'C4', label }))
+    const picked = [{ library: 'Basic', label: 'Gone' }, ...labels.map((label) => ({ library: 'Basic', label })), ...more]
+    expect(picked.length).toBeGreaterThan(7)
+    expect(pickedShapes(picked, () => []).map(({ library, label }) => ({ library, label }))).toEqual(picked.slice(1, 7))
+  })
+
+  it('keeps a pick of a cloud while the icons are not there yet, and lets it go once they are and have it not', () => {
+    const lambda = { library: 'AWS', label: 'AWS Lambda' }
+    const gone = { library: 'AWS', label: 'Gone' }
+    const box = { library: 'Basic', label: 'Box' }
+    expect(keptPicks([lambda, gone], box, () => [])).toEqual([box, lambda, gone])
+    expect(keptPicks([lambda, gone], box, () => ICONS)).toEqual([box, lambda])
+    expect(keptPicks([lambda, box], lambda, () => ICONS)).toEqual([lambda, box])
   })
 
   it('offers nothing while locked', () => {

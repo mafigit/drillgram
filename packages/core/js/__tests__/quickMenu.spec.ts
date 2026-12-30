@@ -21,16 +21,21 @@ const same = (ours: unknown, theirs: unknown) => (JSON.stringify(ours) === JSON.
 const pick = <T,>(random: Random, all: readonly T[]): T => all[Math.floor(random() * all.length)]!
 
 const FEW_ICONS = techIcons.filter((icon) => numberOf(icon.name) % 40 === 0)
-const SHAPES = shapeLibraries(FEW_ICONS).map(({ name, shapes }) => ({ library: name, labels: shapes.map((shape) => shape.label) }))
-/** What a reader picked before: now and then a shape its library has no more, a library that is gone, one shape twice. */
+const SHAPES = shapeLibraries(FEW_ICONS).map(({ name, shapes }) => ({ library: name, labels: shapes.map((shape) => shape.label), things: shapes.flatMap((shape) => (shape.variants ?? []).map((variant) => variant.technology)) }))
+const THINGS = SHAPES.filter(({ things }) => things.length > 0)
+/** What a reader picked before, more than are offered at times: now and then a thing of a language ("Rust trait"), a shape its library has no more, a library that is gone, one shape twice. */
 const pickedBefore = (random: Random) =>
-  Array.from({ length: Math.floor(random() * 7) }, () => {
+  Array.from({ length: random() < 0.1 ? 0 : Math.floor(random() * 10) }, () => {
+    if (random() < 0.15) {
+      const { library, things } = pick(random, THINGS)
+      return { library, label: pick(random, things) }
+    }
     const { library, labels } = pick(random, SHAPES)
     const roll = random()
     return { library: roll < 0.05 ? 'Gone' : library, label: roll > 0.95 ? 'Gone' : pick(random, labels) }
   })
 
-const FLOORS: Record<string, number> = { views: 10_000, locked: 1_800, plain: 1_200, shapes: 22_000, clouds: 5_000, existing: 3_400, noExisting: 4_300, cards: 31_000, opens: 22_000, notes: 2_900, off: 15_000 }
+const FLOORS: Record<string, number> = { views: 10_000, locked: 1_800, plain: 1_500, shapes: 27_000, things: 4_200, full: 2_400, clouds: 5_500, existing: 3_400, noExisting: 4_300, cards: 31_000, opens: 22_000, notes: 2_900, off: 15_000 }
 
 describe('the quick menu (J34)', () => {
   it('is the web’s, on the empty canvas and on the cards of every view of the scene corpus', async () => {
@@ -60,6 +65,8 @@ describe('the quick menu (J34)', () => {
           count(existing ? 'existing' : 'noExisting')
           if (pickedShapes(recent, () => FEW_ICONS).length === 0) count('plain')
           count('shapes', theirs.length - 1)
+          count('things', theirs.filter((entry) => THINGS.some(({ things }) => things.includes(entry.shape?.label ?? ''))).length)
+          if (theirs.length === 7) count('full')
           count('clouds', theirs.filter((entry) => entry.shape?.shape === 'icon' && entry.shape.icon).length)
         }
         const cards = new Map(partsOf(shown, labelSize).cards.map((card) => [card.id, card.data]))

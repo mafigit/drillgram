@@ -192,7 +192,8 @@ func TestManyLargePicturesKeepToTheirMemory(t *testing.T) {
 	}
 	prepared(t)
 	most := limits()
-	most.Wait = 60 * time.Second
+	// None gives up: how fast a machine paints fifty is not asked here, and a busy one took more than a minute.
+	most.Wait = time.Hour
 	painter := paint.New(most)
 	before := measured(t)
 	errs := make(chan error)

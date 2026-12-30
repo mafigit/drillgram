@@ -2341,7 +2341,7 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`, `quickMenu.ts`,
-`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
+`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `boxFormMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
 the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
@@ -2467,6 +2467,21 @@ the core is compared with.
   then and the row to `focus`, or `null` where the field takes the text itself (one line, or none that is a column). The
   columns are `columnsFromText`'s: a line each, of a CREATE TABLE or a list, in place of the row while it has no name and
   no type, else after it. An agent needs neither: it gives `columns` as they are.
+- `boxForm` `{box}` or `{new}` (`boxFormMenu` of apps/web `session/boxFormMenu.ts`; `session/forms/`): what the form of a
+  box asks (J127). `new` is what `add` in `shapes` says of the shape picked: `{kind, shape?, technology?, icons?}`. Answered:
+  `title`; `form`, what each field says by its id; `fields` in their order, each with its `id`, what it is shown `as` (`text`,
+  `markdown`, `check`, `choice`, `columns`), its `label`, and where it has them a `hint` for the empty field, a `title`, the
+  most characters it takes (`max`), its `choices` (`{value, label, group?}`), the part of the form it waits folded `under`
+  ("Style"); `linked` for a box of another workspace (J99): what it `says` and the fields that are `fixed`; `open`, the parts
+  that are open at the start, or once a pick makes them appear. The client keeps `form`, writes into it what is typed, and
+  where a field `asks: "form"` asks again with the whole `form` and the id that was `changed`: another language has other
+  things, a table has columns (its rows are `columns`' and `columnsPasted`'s). `form` can hold what no field shows now: a
+  table's rows while another shape is tried. **What is something in UML or SysML, or is made it, is `{unported}` by the name
+  of its kind** ("State"), here and in `boxSaved`: their fields are not here yet. The client shows such a box with what
+  it has for it, and says so.
+- `boxSaved` `{box, form}` or `{new, form, at?}`, the `form` of `boxForm`: `{event}`, as with `details` below, or `{missing}`:
+  what is to be said first, by the field (`{name: "Give it a name."}`, of a new box alone). What the form does not hold stays as
+  the box has it, and so does what is another workspace's, whatever the form says.
 - `boxSaved` `{name, details, box}` or `{name, details, kind, at?}` (`addBoxEvent`, `editBoxEvent` of apps/web
   `session/boxes.ts`; `edit.rs`, which the tools use too): what a person's form of a box saves, the `event` to give
   `session_event`, with the room its card needs and its place. `details` are the form's, tidied as the event is applied.
@@ -2595,6 +2610,10 @@ offered. `DECISION_COUNTS=<file>` writes the counts.
 text: 6,000 pastes by seed on 2026-12-29 (8,217 columns, 2,200 with a key), quotes, spaces and capitals as JavaScript
 reads them among them; `take` to the columns the model keeps. `COLUMN_COUNTS=<file>` writes the counts.
 
+`js/__tests__/boxFields.spec.ts` holds `boxForm`, and `boxSaved` with a `form`, to apps/web's `session/boxFormMenu.ts` as JSON
+text (`webBoxForm.ts` is the web's form without its page): every shape of "Add shape", and 900 forms of boxes of the corpus and
+new ones by seed, typed into and picked in (1,273 and 432 times on 2026-12-30, 135 of the forms a table's), each saved on both
+sides; one opened and saved with nothing typed changes nothing. `BOX_FIELDS_COUNTS=<file>` writes the counts.
 `js/__tests__/boxForm.spec.ts` holds `boxSaved` to apps/web's `session/boxes.ts` as JSON text, on views of the corpus with
 forms by seed (406 added and 494 edited on 2026-12-29, 552 of them tables, 132 with an icon), and by hand that the form keeps what the
 tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.

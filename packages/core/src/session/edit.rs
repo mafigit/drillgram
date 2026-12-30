@@ -146,7 +146,7 @@ fn added(view: &View, before: &HashSet<String>) -> Option<String> {
         .cloned()
 }
 
-fn point_of(value: &Value) -> Point {
+pub(super) fn point_of(value: &Value) -> Point {
     Point {
         x: value.get("x").and_then(Value::as_f64).unwrap_or(0.0),
         y: value.get("y").and_then(Value::as_f64).unwrap_or(0.0),

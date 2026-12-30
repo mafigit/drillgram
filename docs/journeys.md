@@ -1425,7 +1425,8 @@ Expected: the form of step 3 floats where the ring was, not in the toolbar. In s
 menu opens around the pointer with "Add Box" and "Add existing object" (not available while the
 model has no object to add): no shape was picked yet. Escape closes it and adds nothing. After
 step 3 "Online Shop" lies on the point that was clicked (its middle there, on the grid, moved to
-the nearest free place if a card is in the way). In step 4 Delete removes "Billing" only: a card
+the nearest free place if a card is in the way); a shape that is larger, or has much to say, by its own
+middle too. In step 4 Delete removes "Billing" only: a card
 that was just added is the selected one. In step 5 the ring offers the last six shapes picked,
 the latest first: Cloud, Queue, Database, Component, Container, Software System. "Add Database"
 starts a box as a cylinder and moves Database to the front, and the reload keeps the order.

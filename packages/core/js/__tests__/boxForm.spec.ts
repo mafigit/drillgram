@@ -4,7 +4,7 @@
 // the tools `add_box` and `edit_box`, which an agent uses, keep theirs (#119, #105).
 import { writeFileSync } from 'node:fs'
 import { BOX_SHAPES, ELEMENT_KINDS, ROOT_VIEW_ID, emptyWorkspace, startHistory } from '@drillgram/model'
-import type { ObjectDetails, Workspace } from '@drillgram/model'
+import type { ObjectDetails, Point, Size, Workspace } from '@drillgram/model'
 import { describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
 import { drawnFor, numberOf } from './byName'
@@ -91,9 +91,32 @@ describe('what a form of a box saves (J56, #119)', () => {
     }
   })
 
+  it('puts a box where it was pressed by its middle, as large as its text needs, also from its fields', () => {
+    const { reference, handle, client } = begun()
+    try {
+      const middle = { x: 409, y: 297 }
+      const details = { shape: 'table' as const, columns: wide.slice(0, 12) }
+      const added = core.sessions.boxSaved(handle, { kind: 'box', name: 'orders', details, middle }, client.measure)
+      if (!('event' in added)) throw new Error('no event')
+      const { at, size } = added.event as { at: Point; size: Size }
+      expect(size.height).toBeGreaterThan(200)
+      expect(Math.abs(at.x + size.width / 2 - middle.x)).toBeLessThanOrEqual(10)
+      expect(Math.abs(at.y + size.height / 2 - middle.y)).toBeLessThanOrEqual(10)
+      const { form } = core.sessions.boxForm(handle, { new: { kind: 'container' } }) as { form: Record<string, string> }
+      const small = core.sessions.boxSaved(handle, { new: { kind: 'container' }, form: { ...form, name: 'API' }, middle }, client.measure)
+      expect((small as { event: { at: Point } }).event.at).toEqual((reference.editor.addBox('container', 'API', {}, { middle }) as { at?: Point }).at)
+      // Where a card is: beside it.
+      expect(core.sessions.event(handle, (small as { event: object }).event, AT)).toEqual({ changed: true })
+      const next = core.sessions.boxSaved(handle, { kind: 'container', name: 'Web', details: {}, middle }, client.measure)
+      expect((next as { event: { at: Point } }).event.at).not.toEqual((small as { event: { at: Point } }).event.at)
+    } finally {
+      core.sessions.free(handle)
+    }
+  })
+
   it('is the change the web makes, on views of the corpus with forms by seed', () => {
     const all = oneChain(chains())
-    const counts = { added: 0, edited: 0, tables: 0, sized: 0, moved: 0, measured: 0, icons: 0, unported: 0 }
+    const counts = { added: 0, middles: 0, sizedMiddles: 0, edited: 0, tables: 0, sized: 0, moved: 0, measured: 0, icons: 0, unported: 0 }
     for (let start = 0; start < 900; start++) {
       const random = drawnFor(`box forms ${start}`)
       const chain = all(random)
@@ -118,20 +141,23 @@ describe('what a form of a box saves (J56, #119)', () => {
         const name = words()
         const box = shown.length > 0 && random() < 0.6 ? pick(random, shown) : undefined
         const at = random() < 0.5 ? { x: Math.round(random() * 1000), y: Math.round(random() * 600) } : undefined
+        // Pressed there, as in the quick menu (J34): the point is its middle, not its corner.
+        const wanted = at && random() < 0.6 ? { middle: at } : at
         const kind = pick(random, ELEMENT_KINDS)
         // A new shape of a cloud's library comes with its icon (J76).
         if (box === undefined && numberOf(`icon ${start}`) % 3 === 0) Object.assign(details, { icons: ['aws-aws-lambda'], ...(!table && { shape: 'icon' }) })
-        const ours = core.sessions.boxSaved(handle, box !== undefined ? { box, name, details } : { kind, name, details, ...(at && { at }) }, client.measure)
+        const ours = core.sessions.boxSaved(handle, box !== undefined ? { box, name, details } : { kind, name, details, ...(wanted && ('middle' in wanted ? wanted : { at: wanted })) }, client.measure)
         if ('unported' in ours) {
           counts.unported++
           continue
         }
         if (client.asked > 0) counts.measured++
-        const event = box !== undefined ? reference.editor.editBox(box, name, details) : reference.editor.addBox(kind, name, details, at)
+        const event = box !== undefined ? reference.editor.editBox(box, name, details) : reference.editor.addBox(kind, name, details, wanted)
         const theirs = { event }
         if (JSON.stringify(ours) !== JSON.stringify(theirs)) expect.fail(`${chain.file}, start ${start}: ${canonical(ours) === canonical(theirs) ? 'the order of keys' : firstDifference(ours, JSON.parse(JSON.stringify(theirs)))}`)
         counts[box !== undefined ? 'edited' : 'added']++
         if (table) counts.tables++
+        if (event.type === 'objectAdded' && wanted && 'middle' in wanted) counts[event.size ? 'sizedMiddles' : 'middles']++
         if (details.icons) counts.icons++
         if (event.type === 'objectAdded' ? event.size : event.type === 'objectEdited' && event.card) counts.sized++
         if (event.type === 'objectEdited' && event.card?.to) counts.moved++
@@ -146,5 +172,5 @@ describe('what a form of a box saves (J56, #119)', () => {
   })
 })
 
-/** Half of what ran on 2026-12-29 (BOX_FORM_COUNTS=<file> writes it there). */
-const FLOORS = { added: 200, edited: 240, tables: 270, sized: 290, moved: 155, measured: 1, icons: 65 }
+/** Half of what ran on 2026-12-30 (BOX_FORM_COUNTS=<file> writes it there). */
+const FLOORS = { added: 200, middles: 15, sizedMiddles: 45, edited: 240, tables: 270, sized: 290, moved: 155, measured: 1, icons: 65 }

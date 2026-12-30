@@ -45,6 +45,28 @@ test('J34 A right-click on the canvas opens a round menu that adds a card there'
   expect(consoleErrors).toEqual([])
 })
 
+test('J34 A box larger than most lies with its own middle where the menu was opened', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Billing')
+  await editor.element('Billing').click()
+  await page.keyboard.press('Delete')
+  const at = await editor.canvasPoint(0.45, 0.4)
+  await editor.openQuickMenu(at)
+  await editor.quickMenu.getByRole('menuitem', { name: 'Add software system' }).click()
+  await page.getByRole('textbox', { name: 'Title' }).fill('Online Shop')
+  await page.getByRole('textbox', { name: 'Description' }).fill(['Sells:', ...Array.from({ length: 9 }, (_, i) => `- books of shelf ${i}`)].join('\n'))
+  await page.getByRole('form', { name: 'New software system' }).locator('button[type=submit]').click()
+  const shop = editor.element('Online Shop')
+  // On the grid: at most half a step of it off, each way.
+  const off = async () => {
+    const box = (await shop.boundingBox())!
+    return Math.max(Math.abs(box.x + box.width / 2 - at.x), Math.abs(box.y + box.height / 2 - at.y)) / (await editor.zoom())
+  }
+  await expect.poll(off).toBeLessThanOrEqual(11)
+  expect((await shop.boundingBox())!.height / (await editor.zoom())).toBeGreaterThan(200)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J34 The menu offers the last six shapes picked, the latest first', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   const at = await editor.canvasPoint(0.3, 0.35)

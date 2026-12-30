@@ -731,10 +731,10 @@ function noClick() {
   window.addEventListener('click', nothing, { capture: true })
   const over = () => {
     window.removeEventListener('click', nothing, { capture: true })
-    window.removeEventListener('pointerdown', over, { capture: true })
+    for (const press of ['pointerdown', 'keydown']) window.removeEventListener(press, over, { capture: true })
   }
-  // The next press is one of its own, also where a busy page is late with its timers.
-  window.addEventListener('pointerdown', over, { capture: true })
+  // The next press is one of its own, also where a busy page is late with its timers: a key's too, as Enter in a form is a click on its button.
+  for (const press of ['pointerdown', 'keydown']) window.addEventListener(press, over, { capture: true })
   setTimeout(over)
 }
 function letGoOfGrip(how: 'cancel' | { x: number; y: number }) {

@@ -51,6 +51,24 @@ import XCTest
     XCTAssertTrue(app.staticTexts["Connections from Customer to Web Shop"].waitForExistence(timeout: Journey.patience), "what it lists")
   }
 
+  /// The names of the columns stay on top and those of the rows on the left while the matrix is
+  /// scrolled, as on the web.
+  func testTheNamesOfTheMatrixStayInSightWhileItIsScrolled() {
+    open("Dependency matrix")
+    let row = app.staticTexts["row: Customer"], column = app.staticTexts["column: Customer"]
+    XCTAssertTrue(row.waitForExistence(timeout: Journey.patience) && column.exists)
+    let (left, top) = (row.frame.minX, column.frame.minY)
+    let middle = app.navigationBars["Dependency matrix: Overview"].frame.maxY + 260
+    let at = { [app] (x: CGFloat) in app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: middle)) }
+    let x = row.frame.maxX + 300
+    at(x).press(forDuration: 0.05, thenDragTo: at(x).withOffset(CGVector(dx: 0, dy: -200)))
+    XCTAssertEqual(column.frame.minY, top, accuracy: 1, "the columns' names on top")
+    at(x).press(forDuration: 0.05, thenDragTo: at(x).withOffset(CGVector(dx: -250, dy: 0)))
+    XCTAssertTrue(row.exists)
+    XCTAssertEqual(row.frame.minX, left, accuracy: 1, "the rows' names on the left")
+    XCTAssertLessThan(column.frame.minX, left + 100, "the columns scrolled")
+  }
+
   func testTheRequirementsOfASysmlModelAndOneOpenedOnItsDiagram() {
     app.buttons["Edit"].tap()
     XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")

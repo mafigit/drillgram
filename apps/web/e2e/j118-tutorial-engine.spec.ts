@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+import { DiagramEditor } from './pages/editor.ts'
 import { NOT_LOADED, onPurpose, partWaits } from './support/partWaits.ts'
 import { SHOW_ME } from '../src/tutorials/anchors.ts'
 
@@ -479,12 +480,20 @@ test('J118 A course pressed shows at once that it opens; where the lesson does n
   expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
 })
 
-test('J118 A course opened again whose lesson does not come says so in its column, and "Try again" there counts what was drawn meanwhile', async ({ page, editor, consoleErrors }) => {
-  await editor.open()
-  await editor.startTutorial(COURSE)
-  await expect(editor.lessonStep).toHaveText('Add the platform')
+test('J118 A course opened again whose lesson does not come says so in its column, and "Try again" there counts what was drawn meanwhile', async ({ page, context, editor, consoleErrors }) => {
+  // Started in another tab: a page loaded anew takes the lesson from what WebKit remembers of it, and it always comes.
+  const tab = await context.newPage()
+  const before = new DiagramEditor(tab)
+  await before.open()
+  await before.startTutorial(COURSE)
+  await expect(before.lessonStep).toHaveText('Add the platform')
+  await before.waitUntilSaved()
+  const course = tab.url()
+  await tab.close()
+
   const part = await partWaits(page, LESSON)
-  await page.reload()
+  await page.goto(course)
+  await expect.poll(part.asked).toBe(1)
   await expect(editor.lesson).toHaveAttribute('aria-busy', 'true')
   await editor.addElement('Software System', 'Ride Platform')
 

@@ -196,9 +196,10 @@ do without the core in Rust, nor with another canvas (#119; both could up to 0.1
 - **Without a Mac**: the workflow's job `build` also builds the app for a device, unsigned
   (`deploy/release/build-app.sh`), and `publish` puts it up (`publish-app.sh`), on main only: version
   `0.1.<run>`, the newest three, all in the one release `app` with `apps.json`, a source in
-  AltStore's format. Sidelight, SideStore or AltStore take
-  `https://github.com/mafigit/drillgram/releases/download/app/apps.json`, sign the app with one's own
-  Apple account and keep it up to date. `publish` waits for `build` (the wrapper's and the Kit's
+  AltStore's format. `publish-app.sh` puts the same `apps.json` on the branch `app-source`, which was made
+  once by hand and must stay: Sidelight takes no source from github.com itself. Sidelight, SideStore or
+  AltStore take `https://raw.githubusercontent.com/mafigit/drillgram/app-source/apps.json`,
+  sign the app with one's own Apple account and keep it up to date. `publish` waits for `build` (the wrapper's and the Kit's
   tests), not for the journeys. The release `app` must never become the latest one: the Helm
   chart's address is `releases/latest/download/drillgram.tgz`.
 

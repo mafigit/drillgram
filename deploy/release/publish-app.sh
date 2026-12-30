@@ -4,6 +4,8 @@
 # `app`, beside `apps.json`, the source the installers read (src/app-source.ts); it is never the
 # latest release, whose address finds the Helm chart. The app's file goes up before the source that
 # offers it, and an older one goes after: at no time is a file offered that is not there.
+# The same source goes on the branch `app-source`: Sidelight takes a link to github.com for a repository
+# or an .ipa, never for a source, so it reads the branch through raw.githubusercontent.com.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 built=$1
@@ -35,6 +37,16 @@ if [ -n "$name" ]; then
 else
   cp "$old" "$room/apps.json"
   echo "This version is out already, or older than those that are."
+fi
+
+# The branch was made once by hand. Asked each time, so that a run started again mends what one before it left.
+branch=app-source
+there="repos/$GITHUB_REPOSITORY/contents/apps.json"
+was=$(gh api "$there?ref=$branch" --jq .sha)
+if [ "$was" != "$(git hash-object "$room/apps.json")" ]; then
+  gh api --method PUT "$there" --silent -f branch="$branch" -f sha="$was" \
+    -f message="The source of the app as of $GITHUB_SHA" -f content="$(base64 <"$room/apps.json" | tr -d '\n')"
+  echo "The branch $branch offers the same."
 fi
 
 while read -r asset; do

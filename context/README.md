@@ -1104,7 +1104,9 @@ Project started 2026-11-03.
   `src/scene/drawing.ts` draws it again from the editor's data with plain shapes and text, as a
   display list (#113), and `src/export/svg.ts` writes that as SVG (no HTML inside), with the faces of Geist and Geist Mono its texts use (the static instances the page draws with, #118) and the card icons put inside the file as `data:` URLs; the PNG is
   that SVG painted on a canvas at twice its size (less for very large diagrams, so every browser
-  can paint it). Mermaid (`.mmd`, a C4 diagram) and D2 (`.d2`) write the diagram as text
+  can paint it), which asks for each face it carries before its first text (`facesFirst`): Chromium
+  says an SVG is ready as an image before a face is there that only the second part of a text asks
+  for ("Łódź"), and left out most texts of such a diagram (found 2026-12-30). Mermaid (`.mmd`, a C4 diagram) and D2 (`.d2`) write the diagram as text
   (`diagramOfView` in `@drillgram/model`): its title, the opened object as a boundary around its parts,
   and the connections drawn on it, those shown from inside its boxes too. Mermaid cannot draw a relationship to a
   boundary nor write a double quote, so its file leaves those relationships out and has single

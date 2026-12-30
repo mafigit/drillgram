@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { facesUsed, nearestWeight, parseFaces } from '../fonts'
+import { facesFirst, facesUsed, nearestWeight, parseFaces } from '../fonts'
+import { svgOf } from '../svg'
 import type { PageFace } from '../fonts'
 import { MONO, SANS } from '../../scene/text'
 import type { DisplayItem, DisplayList } from '../../scene/display'
@@ -99,5 +100,25 @@ describe('the faces a drawing uses', () => {
     expect(picked([{ type: 'group', items: [text('In a group', 'sans', 500)] } as unknown as DisplayItem])).toEqual(['geist-latin-500.woff2'])
     expect(picked([text('Unsaid', undefined)])).toEqual([])
     expect(picked([])).toEqual([])
+  })
+})
+
+describe('the faces a drawing asks for before its first text, to be painted as an image (J5)', () => {
+  const list: DisplayList = { width: 40, height: 20, title: 'One </defs>', credits: [], arrowheads: [], items: [{ type: 'text', x: 1, y: 9, text: 'Łódź', font: { size: 9, family: 'sans' }, fill: 'none' }] }
+  const written = (used: readonly PageFace[]) => svgOf(list, { fonts: used.map((face) => ({ ...face, url: 'data:font/woff2;base64,AAAA' })) })
+
+  it('are all it carries, each by a letter that no other of its family and weight has', () => {
+    const svg = written(faces)
+    const [before, asked, after] = /^(.*<\/defs>)((?:<text [^>]*fill="none">&#x[0-9a-f]+;<\/text>)+)(.*)$/s.exec(facesFirst(svg))!.slice(1)
+    expect(before! + after!, 'the drawing, but for them').toBe(svg)
+    const letters = [...asked!.matchAll(/font-family="'([^']+)'" font-weight="(\d+)" font-size="1" fill="none">&#x([0-9a-f]+);/g)].map(([, name, weight, point]) => {
+      const has = parseInt(point!, 16)
+      return faces.filter((face) => face.name === name && face.weight === Number(weight) && face.ranges.some(([first, last]) => has >= first && has <= last)).map((face) => face.file)
+    })
+    expect(letters).toEqual(faces.map((face) => [face.file]))
+  })
+
+  it('are none in a drawing without a font', () => {
+    expect(facesFirst(written([]))).toBe(written([]))
   })
 })

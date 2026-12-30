@@ -5,7 +5,7 @@ import { svgDataUrl } from '../composables/useIconPictures'
 import { displayListOf } from '../scene/drawing'
 import { areaOf, partOf, wholeOf } from '../scene/part'
 import type { Area, Asked } from '../scene/part'
-import { facesUsed } from './fonts'
+import { facesFirst, facesUsed } from './fonts'
 import { exportedAs } from './fileName'
 import type { ExportFormat } from './fileName'
 import { PAGE_FACES, measurer } from './measurer'
@@ -103,7 +103,7 @@ export const svgOf = async (scene: Scene, theme?: Theme): Promise<string> => (aw
 /** An SVG document painted into a PNG: as large as asked for, or at `pngScale` times its size. */
 export async function pngOfSvg(svg: string, size?: Pick<PictureSize, 'width' | 'height'>): Promise<Blob> {
   const image = new Image()
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(facesFirst(svg))}`
   await image.decode()
   const { width, height } = size ?? pictureSize(image.naturalWidth, image.naturalHeight, 'full')
   const canvas = document.createElement('canvas')

@@ -17,6 +17,13 @@ export interface PageFace {
   ranges: [number, number][]
 }
 
+/** A `unicode-range` as [first, last] code points. */
+const rangesOf = (range: string): [number, number][] =>
+  range.split(',').map((part) => {
+    const [first, last] = part.trim().replace(/^U\+/i, '').split('-')
+    return [parseInt(first!, 16), parseInt(last ?? first!, 16)]
+  })
+
 /** The faces a stylesheet of the page's fonts declares, in its order; a family is mono when its name says so. */
 export function parseFaces(css: string): PageFace[] {
   return [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, block]) => {
@@ -33,10 +40,7 @@ export function parseFaces(css: string): PageFace[] {
       weight: Number(field('font-weight')),
       file: /url\(\.\/([^)]+)\)/.exec(field('src'))![1]!,
       range,
-      ranges: range.split(',').map((part): [number, number] => {
-        const [first, last] = part.trim().replace(/^U\+/i, '').split('-')
-        return [parseInt(first!, 16), parseInt(last ?? first!, 16)]
-      }),
+      ranges: rangesOf(range),
     }
   })
 }
@@ -79,4 +83,22 @@ export function facesUsed(list: DisplayList, faces: readonly PageFace[]): PageFa
     }
   }
   return faces.filter((face) => used.has(face))
+}
+
+/**
+ * A drawing that asks for each face it carries before its first text, with a letter only that face has, painted
+ * with nothing. For who paints it as an image: Chromium says it is ready (`decode`) before a face is there that
+ * only the second part of a text asks for ("Łódź": "Ł" is in another file than "dz"), and leaves texts out until
+ * it is, also texts that do not need that face (J5).
+ */
+export function facesFirst(svg: string): string {
+  const faces = [...svg.matchAll(/@font-face\{font-family:'([^']+)';font-style:normal;font-weight:(\d+);src:url\([^)]*\) format\('woff2'\);unicode-range:([^}]+)\}/g)].map(([, name, weight, range]) => ({ name: name!, weight: weight!, ranges: rangesOf(range!) }))
+  const letters = faces.map((face) => {
+    const others = faces.filter((other) => other !== face && other.name === face.name && other.weight === face.weight)
+    // From "A" on: what is before it is no letter.
+    const its = face.ranges.flatMap(([first, last]) => [Math.min(Math.max(first, 0x41), last), last])
+    const own = its.find((point) => !others.some((other) => other.ranges.some(([first, last]) => point >= first && point <= last))) ?? its[0]!
+    return `<text font-family="'${face.name}'" font-weight="${face.weight}" font-size="1" fill="none">&#x${own.toString(16)};</text>`
+  })
+  return svg.replace('</defs>', () => `</defs>${letters.join('')}`)
 }

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 // Publishing the unsigned iPad and iPhone app (deploy/release/publish-app.sh, from
 // .github/workflows/apple.yml): one release, `app`, holds the newest files and `apps.json`, the
 // source that Sidelight, SideStore and AltStore read. What it offers must be there, as it says.
+// The branch `app-source` holds the same source: Sidelight takes none from github.com itself.
 
 const script = fileURLToPath(new URL('../../publish-app.sh', import.meta.url))
 const rooms: string[] = []
@@ -16,16 +17,40 @@ afterEach(() => {
   for (const room of rooms.splice(0)) rmSync(room, { recursive: true, force: true })
 })
 
-/** GitHub with its releases as folders, asked through a `gh` that writes down each call. */
+/** GitHub with its releases and the branch `app-source` as folders, asked through a `gh` that writes down each call. */
 function github() {
   const room = mkdtempSync(join(tmpdir(), 'drillgram-app-'))
   rooms.push(room)
   mkdirSync(join(room, 'bin'))
+  const branch = join(room, 'app-source')
+  mkdirSync(branch)
+  writeFileSync(join(branch, 'apps.json'), 'the first one, put there by hand')
   writeFileSync(
     join(room, 'bin', 'gh'),
     `#!/usr/bin/env bash
 set -euo pipefail
 echo "$*" >> "${room}/calls"
+if [ "$1" = api ]; then
+  shift; put=; content=; sha=; to=; path=
+  while [ $# -gt 0 ]; do case "$1" in
+    --method) [ "$2" = PUT ] || exit 64; put=1; shift 2 ;;
+    --jq) [ "$2" = .sha ] || exit 64; shift 2 ;;
+    --silent) shift ;;
+    -f) case "$2" in content=*) content=\${2#*=} ;; sha=*) sha=\${2#*=} ;; branch=*) to=\${2#*=} ;; message=?*) ;; *) exit 64 ;; esac; shift 2 ;;
+    *) path=$1; shift ;;
+  esac; done
+  at="${branch}/apps.json"
+  if [ -z "$put" ]; then
+    [ "$path" = 'repos/someone/theirs/contents/apps.json?ref=app-source' ] || exit 64
+    if [ -e "${room}/broken-ask" ]; then echo "HTTP 502" >&2; exit 1; fi
+    git hash-object "$at"; exit
+  fi
+  [ "$path" = repos/someone/theirs/contents/apps.json ] && [ "$to" = app-source ] || exit 64
+  if [ -e "${room}/broken-put" ]; then echo "HTTP 502" >&2; exit 1; fi
+  [ "$sha" = "$(git hash-object "$at")" ] || { echo "HTTP 409" >&2; exit 1; }
+  printf %s "$content" | base64 -d > "$at"
+  exit
+fi
 [ "$1" = release ] || exit 64
 what=$2; tag=$3; at="${room}/releases/$tag"; shift 3
 if [ -e "${room}/broken-$what" ]; then echo "HTTP 502" >&2; exit 1; fi
@@ -68,6 +93,8 @@ esac
     mends: (what: string) => rmSync(join(room, `broken-${what}`)),
     files: () => (existsSync(release) ? readdirSync(release).sort() : []),
     read,
+    /** The source as the branch has it. */
+    onBranch: () => readFileSync(join(branch, 'apps.json')),
     app: () => JSON.parse(read('apps.json').toString()).apps[0],
     calls: () => readFileSync(join(room, 'calls'), 'utf8').trim().split('\n'),
   }
@@ -141,5 +168,40 @@ describe('publish-app.sh', () => {
     hub.mends(what)
     expect(hub.files()).toEqual(['Drillgram-0.1.7.ipa', 'apps.json'])
     expect(hub.app().versions).toHaveLength(1)
+  })
+
+  it('puts the same source on the branch, where Sidelight reads it', () => {
+    const hub = github()
+    for (const build of [8, 9, 10, 11]) {
+      expect(hub.publish(build)).toMatchObject({ status: 0 })
+      expect(hub.onBranch()).toEqual(hub.read('apps.json'))
+    }
+  })
+
+  it('leaves the branch alone when it has the source already', () => {
+    const hub = github()
+    hub.publish(7)
+    hub.publish(7)
+    expect(hub.calls().filter((call) => call.startsWith('api --method PUT'))).toHaveLength(1)
+  })
+
+  it.each(['ask', 'put'])('fails when the branch cannot be written, and mends it when started again (%s)', (what) => {
+    const hub = github()
+    hub.publish(7)
+    const before = hub.onBranch()
+    hub.breaks(what)
+    expect(hub.publish(8).status).not.toBe(0)
+    expect(hub.onBranch()).toEqual(before)
+    hub.mends(what)
+    expect(hub.publish(8).status).toBe(0)
+    expect(hub.onBranch()).toEqual(hub.read('apps.json'))
+  })
+
+  it('keeps the files the branch still offers while it cannot be written', () => {
+    const hub = github()
+    for (const build of [7, 8, 9]) hub.publish(build)
+    hub.breaks('put')
+    hub.publish(10)
+    expect(hub.files()).toContain('Drillgram-0.1.7.ipa')
   })
 })

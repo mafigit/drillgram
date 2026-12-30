@@ -3909,13 +3909,9 @@ watch(
 )
 /** The catalogue of tutorials is open. */
 const learning = ref(false)
-function startCourse(course: CourseEntry) {
+function pressCourse(course: CourseEntry, options: { review?: boolean }) {
   learning.value = false
-  void lesson.start(course)
-}
-function resumeCourse(course: CourseEntry, options: { review?: boolean } = {}) {
-  learning.value = false
-  void lesson.resume(course, options)
+  void lesson.pressCourse(course, options)
 }
 /** A quiz's pick mode: a press on a card answers, instead of selecting it or opening it. */
 function onPickPress(event: PointerEvent | MouseEvent) {
@@ -4875,7 +4871,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <MoveIntoDialog :menu="moveOffered" @pick="moveInto" @close="movingBox = undefined" />
       <ChangeKindDialog :menu="kindsOffered" @pick="changeKindTo" @close="kindOfBox = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="examplesHere.here" :adding="addingExample" @add="addExample" />
-      <TutorialCatalogue v-if="!guest && !readOnly && !viewer" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
+      <TutorialCatalogue v-if="!guest && !readOnly && !viewer" v-model:open="learning" :starting="lesson.starting.value" @press="pressCourse" />
       <TourGuide
         v-if="tourOffered"
         ref="tour"

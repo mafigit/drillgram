@@ -1,10 +1,12 @@
 //! The steps of the courses through the boundary, one at a time (`tutorial_step`): what a step's
 //! functions say of a workspace, without a session. A client's own lesson asks it where "Do it for
-//! me" goes and how an answer is graded, and the reference is compared with it step by step.
+//! me" goes and how an answer is graded, and the reference is compared with it step by step. With
+//! `do` the same name answers what the courses are offered with (`cards.rs`).
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use super::cards;
 use super::checks::{KeyEntry, Look, Nav};
 use super::course::{Step, courses, keep};
 use super::progress::run_checks;
@@ -43,8 +45,18 @@ struct Asked {
 /// `{course, step, workspace, view?, panel?, preview?, key?, actions?, answer?, courses?}` →
 /// `{checks, solve?, seed?, nav?}` of a step of work, `{right?, why?, graded?}` of a quiz,
 /// `{unported}`, `{wants: [{want: "courses"}]}` or `{error}`.
+///
+/// `{do: "cards" | "press", …, courses?}` → what `cards.rs` says.
 pub fn step_json(input: &str) -> String {
     let error = |why: String| json!({ "error": why }).to_string();
+    match from_text::<Doing>(input) {
+        Ok(Doing {
+            what: Some(what),
+            courses,
+        }) => return offered(&what, input, courses),
+        Err(why) => return error(format!("no step to ask after: {why}")),
+        Ok(_) => {}
+    }
     let mut asked: Asked = match from_text(input) {
         Ok(asked) => asked,
         Err(why) => return error(format!("no step to ask after: {why}")),
@@ -67,6 +79,44 @@ pub fn step_json(input: &str) -> String {
         return error(format!("no step {}", asked.step));
     };
     match said_of(step, &asked) {
+        Ok(said) => said.to_string(),
+        Err(NotApplied::Unported(why) | NotApplied::Odd(why)) => {
+            json!({ "unported": why }).to_string()
+        }
+    }
+}
+
+/// What is asked beside a step, by its name.
+#[derive(Deserialize)]
+struct Doing {
+    #[serde(default, rename = "do")]
+    what: Option<String>,
+    #[serde(default)]
+    courses: Option<Value>,
+}
+
+/// The courses as they are offered.
+fn offered(what: &str, input: &str, file: Option<Value>) -> String {
+    let error = |why: String| json!({ "error": why }).to_string();
+    let asked: cards::Asked = match from_text(input) {
+        Ok(asked) => asked,
+        Err(why) => return error(format!("no courses to ask after: {why}")),
+    };
+    if let Some(Err(why)) = file.map(keep) {
+        return error(why);
+    }
+    let Some(courses) = courses() else {
+        return json!({ "wants": [{ "want": "courses" }] }).to_string();
+    };
+    let said = match what {
+        "cards" => cards::cards(&courses, &asked),
+        "press" => match courses.named(asked.course()) {
+            Some(course) => cards::pressed(course, &asked),
+            None => return error(format!("no course {}", asked.course())),
+        },
+        _ => return error(format!("nothing of the courses is called {what}")),
+    };
+    match said {
         Ok(said) => said.to_string(),
         Err(NotApplied::Unported(why) | NotApplied::Odd(why)) => {
             json!({ "unported": why }).to_string()

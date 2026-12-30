@@ -927,9 +927,42 @@ export interface StepSaid {
   graded?: { right: boolean; said: { id: string; right: boolean; why: string }[]; missed?: number }
 }
 
+/** What only a client has of the courses, as they are offered: its bookmarks, by course, and its workspaces, where one that is not the learner's own has its `role`. */
+export interface CoursesAsk {
+  /** The course file, where the core is to keep one. */
+  courses?: unknown
+  bookmarks: unknown
+  workspaces: readonly { id: string; name: string; role?: string }[]
+}
+
+/** The catalogue of courses (`CourseShown`, apps/web session/courseCards.ts); `card`: a course's About card, in Markdown. */
+export interface CoursesShown {
+  title: string
+  about: string
+  courses: {
+    id: string
+    name: string
+    about: string
+    mark?: string
+    says?: string
+    progress?: { at: number; about: string }
+    buttons: { key: 'open' | 'review'; says: string; about: string; look: 'strong' | 'outline' | 'plain' }[]
+    none?: string
+    card?: string
+  }[]
+}
+
 /** The courses' steps in the core, without a session (src/tutorial/ask.rs). */
 export interface CoreCourses {
   step(ask: StepAsk): StepSaid | { unported: string } | { wants: ToolWant[] }
+  /** The catalogue (J159, J166; apps/web session/courseCards.ts): what the card of each course says and offers. */
+  cards(ask: CoursesAsk): CoursesShown | { unported: string } | { wants: ToolWant[] }
+  /**
+   * What a press on a course does: it `opens` a workspace, its `bookmark` to be kept first, whole; or one is to be made
+   * under a `name` with the `event` its one change, and the same asked again with that one as `made`. `review`: of the
+   * button of that key. `paired`: an agent is paired with the workspace that is left. `null` for a course being written.
+   */
+  press(ask: CoursesAsk & { course: string; review?: boolean; paired?: boolean; made?: string }): { opens: string; bookmark: CourseBookmark } | { makes: { name: string; event: unknown } } | null | { unported: string } | { wants: ToolWant[] }
 }
 
 /** The client's day as `dayOf` says it: its own calendar's. */
@@ -2092,7 +2125,11 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
       restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),
     },
-    courses: { step: (request) => answered(ask(core.tutorial_step, request)) },
+    courses: {
+      step: (request) => answered(ask(core.tutorial_step, request)),
+      cards: (request) => answered(ask(core.tutorial_step, { ...request, do: 'cards' })),
+      press: (request) => answered(ask(core.tutorial_step, { ...request, do: 'press' })),
+    },
     layout: {
       snap: (request) => answered(ask(core.layout_snap, request)),
       route: (request) => answered(ask(core.layout_route, request)),

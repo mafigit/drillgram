@@ -126,6 +126,9 @@ pub(crate) struct Entry {
     pub name: String,
     pub about: String,
     pub minutes: Value,
+    /// Its About card, in Markdown.
+    #[serde(default)]
+    pub card: Option<String>,
     /// The course itself; none while it is being written.
     #[serde(default)]
     pub tutorial: Option<Tutorial>,

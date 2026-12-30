@@ -1939,6 +1939,19 @@ Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials
   that is done in another workspace, which the app opens.
 - `tutorial_step` (`core.courses.step`, `ask.rs`) says all a step's functions say of a workspace,
   without a session: for the check of each, and for a lesson panel without JavaScript.
+- With `do` it answers the catalogue of courses (J159, J166; `cards.rs`; apps/web `session/courseCards.ts`, which Home and
+  "Courses" show), without a session too. The client hands in `bookmarks`, those it keeps by course (`Bookmark` of apps/web
+  `tutorials/bookmark.ts`; one that is none is left out), and `workspaces` `[{id, name, role?}]`, its own without a `role`;
+  the first time `courses`, the course file, else `{"wants": [{"want": "courses"}]}`.
+  - `{"do":"cards"}` (`core.courses.cards`) → `{title, about, courses: [{id, name, about, mark?, says?, progress?: {at,
+    about}, buttons: [{key, says, about, look}], none?, card?}]}`: `mark` said first with a tick, `says` how long it takes or
+    how far the learner is, `progress.at` 0 to 100, `about` of a button its name to a screen reader, `none` in place of
+    buttons while a course is being written, `card` its About in Markdown.
+  - `{"do":"press","course","review","paired","made"}` (`core.courses.press`) → `{opens, bookmark}`: keep the bookmark, whole,
+    in the place of the course's one, then open that workspace; `{makes: {name, event}}`: make a workspace of that name with
+    the event its one change and ask the same with its id as `made`; `null` for a course being written. `review` is the
+    button of that key, `paired` whether an agent is paired with the workspace that is left. A course that is not in the
+    file is an `error`.
 
 ## Texts read for an import (#119)
 
@@ -2714,6 +2727,11 @@ tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.
 `js/__tests__/composeCompared.spec.ts` holds `composeCompared` to apps/web's `session/composeCompared.ts` as JSON text, on
 3,000 seeded boxes and files (969 of them wrong, 261 agreeing with the box on 2026-12-30), and presses a fix: 1,017
 containers added, 484 updated, the panel compared again after each and after an undo. `COMPOSE_PANEL_COUNTS=<file>` writes the counts.
+
+`js/__tests__/courseCards.spec.ts` holds the catalogue of courses to apps/web's `session/courseCards.ts` as JSON text, on
+4,000 seeded sets of bookmarks and workspaces (two courses more, being written, beside the catalogue's), and presses every
+course: 5,354 opened where they were left, 869 begun in a workspace that is there, 4,449 made, on 2026-12-30.
+`COURSE_CARDS_COUNTS=<file>` writes the counts.
 
 `js/__tests__/hintMenu.spec.ts` holds `hints` to apps/web's `session/hintMenu.ts` as JSON text, on a tenth of the
 corpus's workspaces and 1,500 seeded ones of C4, UML, OCL and SysML (24,662 panels on 2026-12-30, 85,524 hints), and

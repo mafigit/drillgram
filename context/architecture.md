@@ -287,7 +287,7 @@ The web app needs it: see "The web app and the server" below.
   `ownedBy`, `matching`, `favourites`, `openedSaid`) through `components/home/WorkspaceRows.vue`;
   `HomeSidebar.vue` is the sidebar, in a dialog from the left on a phone (`useNarrow`);
   `StartSomethingNew.vue` makes a workspace from an example (`withLog`, one `exampleLoaded`) or
-  starts a course (`startCourse` of `useLesson.ts`); `NewWorkspaceDialog.vue` asks a name.
+  starts a course (`openCourse` of `useLesson.ts`); `NewWorkspaceDialog.vue` asks a name.
   `useWorkspaces` keeps the marks: `opened` (from `WorkspacePage.vue`, when a workspace has
   opened) and `star` change the list at once and send `POST …/opened` and `PUT …/starred`;
   `load` waits for marks on their way, so Home says what was done a moment ago; a star the

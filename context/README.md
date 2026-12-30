@@ -1982,7 +1982,7 @@ Project started 2026-11-03.
 - The critique of Home and the courses of 2026-12-13 worked off (J159 to J163). The fixture course
   is "How courses work" (it was "Try the tutorials"), and "Learn" is "Courses" everywhere, the
   agent's tool texts too. The bookmark keeps where the learner is (`at`: module and step of all),
-  which Home's courses and the rows of course workspaces say (`composables/useCourses.ts`,
+  which Home's courses and the rows of course workspaces say (`session/courseCards.ts`,
   `bookmarkOfWorkspace`, `progressOf`); `openCourse` resumes when the course's workspace is known,
   else starts it. Pictures of diagrams (`lib/previews.ts`, `components/home/DiagramPreview.vue`) are
   kept in the browser (`drillgram.previews`, the last 60 workspaces, at most 60 boxes each),

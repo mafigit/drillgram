@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { CheckIcon, GraduationCapIcon, LoaderCircleIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { useCourses } from '../../composables/useCourses'
-import { courseLength } from '../../tutorials/catalogue'
 import type { CourseEntry } from '../../tutorials/catalogue'
 
 // A course's card (J166): on Home and in the catalogue the same, so that both say the same of it.
@@ -19,7 +19,10 @@ const props = defineProps<{
   compact?: boolean
 }>()
 const emit = defineEmits<{ open: [course: CourseEntry]; review: [course: CourseEntry] }>()
-const { action, complete, finished, where } = useCourses()
+const { shown } = useCourses()
+/** What it says and offers (session/courseCards.ts). */
+const card = computed(() => shown(props.course))
+const LOOKS = { strong: 'default', outline: 'outline', plain: 'ghost' } as const
 const id = `course-card-${props.compact ? 'home' : 'catalogue'}-${props.course.id}`
 </script>
 
@@ -33,59 +36,43 @@ const id = `course-card-${props.compact ? 'home' : 'catalogue'}-${props.course.i
         <component :is="`h${level}`" :id="id" class="text-sm font-medium">{{ course.name }}</component>
         <p class="text-muted-foreground text-xs leading-snug text-pretty" :class="{ 'line-clamp-2': compact }">{{ course.about }}</p>
         <p class="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs tabular-nums">
-          <template v-if="complete(course)">
+          <template v-if="card.mark">
             <CheckIcon class="text-foreground size-3.5" stroke-width="2.5" aria-hidden="true" />
-            <span class="text-foreground font-medium">Course done</span>
+            <span class="text-foreground font-medium">{{ card.mark }}</span>
+            <span v-if="card.says" aria-hidden="true">·</span>
           </template>
-          <template v-else-if="where(course)">
-            <template v-if="finished(course)">
-              <CheckIcon class="text-foreground size-3.5" stroke-width="2.5" aria-hidden="true" />
-              <span class="text-foreground font-medium">Finished</span>
-              <span aria-hidden="true">·</span>
-            </template>
-            {{ where(course)!.said }}
-          </template>
-          <template v-else>{{ courseLength(course.minutes) }}</template>
+          {{ card.says }}
         </p>
         <!-- How far in: a hairline of ink, as the lesson's own. -->
         <div
-          v-if="where(course) && !complete(course)"
+          v-if="card.progress"
           role="progressbar"
-          :aria-label="`Progress in ${course.name}`"
+          :aria-label="card.progress.about"
           aria-valuemin="0"
           aria-valuemax="100"
-          :aria-valuenow="Math.round(where(course)!.progress * 100)"
+          :aria-valuenow="card.progress.at"
           class="bg-muted mt-0.5 h-0.5 overflow-hidden rounded-full"
         >
-          <div class="bg-foreground h-full" :style="{ width: `${Math.round(where(course)!.progress * 100)}%` }" />
+          <div class="bg-foreground h-full" :style="{ width: `${card.progress.at}%` }" />
         </div>
       </div>
-      <div v-if="course.load" class="flex shrink-0 items-center gap-1">
+      <p v-if="card.none" class="text-muted-foreground shrink-0 text-xs">{{ card.none }}</p>
+      <div v-else class="flex shrink-0 items-center gap-1">
         <Button
-          v-if="finished(course) && !complete(course)"
-          variant="ghost"
+          v-for="{ key, says, about, look } in card.buttons"
+          :key="key"
+          :variant="LOOKS[look]"
           size="sm"
           class="pointer-coarse:h-11"
-          :aria-label="`Review ${course.name}`"
+          :aria-label="about"
+          :aria-busy="key === 'open' ? starting === course.id : undefined"
           :disabled="starting !== undefined"
-          @click="emit('review', course)"
+          @click="key === 'open' ? emit('open', course) : emit('review', course)"
         >
-          Review
-        </Button>
-        <Button
-          :variant="action(course) === 'Resume' ? 'default' : 'outline'"
-          size="sm"
-          class="pointer-coarse:h-11"
-          :aria-label="`${action(course)} ${course.name}`"
-          :aria-busy="starting === course.id"
-          :disabled="starting !== undefined"
-          @click="emit('open', course)"
-        >
-          <LoaderCircleIcon v-if="starting === course.id" class="animate-spin" aria-hidden="true" />
-          {{ action(course) }}
+          <LoaderCircleIcon v-if="key === 'open' && starting === course.id" class="animate-spin" aria-hidden="true" />
+          {{ says }}
         </Button>
       </div>
-      <p v-else class="text-muted-foreground shrink-0 text-xs">Being written</p>
     </div>
     <slot />
   </article>

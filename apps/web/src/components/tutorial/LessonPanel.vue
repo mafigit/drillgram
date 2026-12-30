@@ -260,7 +260,7 @@ const openSteps = computed(() => {
 })
 /** The course to go on with after this one, and what its press does. */
 const router = useRouter()
-const { action } = useCourses()
+const { shown: courseShown } = useCourses()
 const nextCourse = computed(() => (lesson.entry.value ? courseAfter(lesson.entry.value.id) : undefined))
 
 /** The outline in the course's parts, each with its modules; one part of all when it has none (J159). */
@@ -426,8 +426,8 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
         <p v-else class="text-muted-foreground leading-relaxed">Every module is behind you. The outline still opens any of them, to look at it again.</p>
         <!-- One main button (J166): the next course, else looking back over this one. -->
         <div class="flex flex-wrap items-center gap-2 pt-1">
-          <Button v-if="nextCourse" variant="default" size="sm" :aria-label="`${action(nextCourse)} ${nextCourse.name}`" @click="openCourse(nextCourse, router)">
-            {{ action(nextCourse) }} {{ nextCourse.name }}
+          <Button v-if="nextCourse" variant="default" size="sm" :aria-label="courseShown(nextCourse).buttons.at(-1)?.about" @click="openCourse(nextCourse, router)">
+            {{ courseShown(nextCourse).buttons.at(-1)?.about }}
           </Button>
           <Button :variant="nextCourse ? 'ghost' : 'default'" size="sm" @click="lesson.review()">Review the course</Button>
           <Button variant="ghost" size="sm" as-child>

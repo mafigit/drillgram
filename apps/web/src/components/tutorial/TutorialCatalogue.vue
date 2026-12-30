@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { renderMarkdown } from '@/lib/markdown'
-import { useCourses } from '../../composables/useCourses'
+import { COURSES_ABOUT, COURSES_TITLE } from '../../session/courseCards'
 import { COURSES } from '../../tutorials/catalogue'
 import type { CourseEntry } from '../../tutorials/catalogue'
 import CourseCard from './CourseCard.vue'
@@ -16,10 +16,7 @@ const props = defineProps<{
   /** The course being started, while it is. */
   starting?: string
 }>()
-const emit = defineEmits<{ 'update:open': [open: boolean]; start: [course: CourseEntry]; resume: [course: CourseEntry, options: { review?: boolean }] }>()
-
-const { complete, action } = useCourses()
-const press = (course: CourseEntry) => (action(course) === 'Start' ? emit('start', course) : emit('resume', course, { review: complete(course) }))
+const emit = defineEmits<{ 'update:open': [open: boolean]; press: [course: CourseEntry, options: { review?: boolean }] }>()
 
 /** The About cards shown, by course, as HTML once loaded. */
 const cards = ref<Record<string, string | undefined>>({})
@@ -38,12 +35,12 @@ watch(
   <Dialog :open="open" @update:open="(now: boolean) => !starting && emit('update:open', now)">
     <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-xl" :aria-busy="starting !== undefined">
       <DialogHeader>
-        <DialogTitle>Courses</DialogTitle>
-        <DialogDescription>Learn by doing, in the editor itself. A course opens in a workspace of its own: your diagrams stay as they are.</DialogDescription>
+        <DialogTitle>{{ COURSES_TITLE }}</DialogTitle>
+        <DialogDescription>{{ COURSES_ABOUT }}</DialogDescription>
       </DialogHeader>
       <ul class="flex flex-col gap-2">
         <li v-for="course in COURSES" :key="course.id">
-          <CourseCard :course="course" :level="3" :starting="starting" @open="press" @review="emit('resume', course, { review: true })">
+          <CourseCard :course="course" :level="3" :starting="starting" @open="emit('press', course, {})" @review="emit('press', course, { review: true })">
             <template v-if="course.card">
               <button
                 type="button"

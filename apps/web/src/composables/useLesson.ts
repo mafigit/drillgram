@@ -10,6 +10,8 @@ import type { LessonPart } from '../lib/lessonArriving'
 import { PartNotLoaded, tryAgain } from '../lib/partArriving'
 import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark, partsOf } from '../tutorials/bookmark'
 import type { Bookmark } from '../tutorials/bookmark'
+import { coursePressed } from '../session/courseCards'
+import type { CoursePressed } from '../session/courseCards'
 import { courseNamed } from '../tutorials/catalogue'
 import type { CourseEntry } from '../tutorials/catalogue'
 import { showError } from './useErrors'
@@ -45,71 +47,45 @@ function didNotCome(what: string, failure: unknown, again: () => void): () => vo
 }
 
 /**
- * Starts a course in a workspace of its own, named after it: the learner's own diagrams are never
- * touched. The workspace begins at the course's first checkpoint, one change in its log. One the
- * course made before, in another browser, is taken up again: no second workspace of the name (#57).
+ * A course pressed, on Home, in the catalogue or at the end of another (J159): resumed where it was
+ * left when this browser has its place and its workspace is still there, else started, in a workspace
+ * of its own, named after it: the learner's own diagrams are never touched. It begins at the course's
+ * first checkpoint, one change in its log. One the course made before, in another browser, is taken up
+ * again: no second workspace of the name (#57). `review`: the outline opens with the lesson (J166).
+ * Whether its workspace is the one that is open (`here`): the lesson then opens in it.
  */
-export async function startCourse(entry: CourseEntry, router: Router): Promise<void> {
-  if (starting.value || !entry.load) return
+export async function openCourse(entry: CourseEntry, router: Router, { review = false, here }: { review?: boolean; here?: string } = {}): Promise<boolean> {
+  if (starting.value) return false
+  // An agent paired with the workspace that is left is paired no more: the lesson says so.
+  const paired = agentActive.value
+  const pressed = (made?: string) => coursePressed(entry, bookmarkOf(entry.id), useWorkspaces().workspaces.value, { review, paired, made })
+  const to = pressed()
+  if (!to) return false
   starting.value = entry.id
   // Somebody who went elsewhere while the course was on its way is not taken from there, and nothing is made.
   const at = placeOf(router)
   const left = () => placeOf(router) !== at
-  try {
-    // An agent paired with the workspace that is left is paired no more: the lesson says so.
-    const paired = agentActive.value && { pairAgain: true }
-    const before = named(entry.name)
-    if (before) {
-      keepBookmark({ ...newBookmark(entry.id, before.id), parts: { 0: before.id }, ...paired })
-      await router.push(`/w/${before.id}`)
-      return
-    }
-    const [tools, tutorial] = await Promise.all([lessonPart(), entry.load()])
-    if (left()) return
-    const event = tools.checkpointEvent(tutorial, 0)
-    if (!event) throw new Error(`"${entry.name}" has no start`)
-    const made = await withLog(entry.name, [{ id: crypto.randomUUID(), type: 'change', at: new Date().toISOString(), event }])
-    keepBookmark({ ...newBookmark(entry.id, made.id), parts: { 0: made.id }, ...paired })
-    await router.push(`/w/${made.id}`)
-  } catch (failure) {
-    if (!left()) didNotCome(`"${entry.name}" could not start.`, failure, () => void startCourse(entry, router))
-  } finally {
-    starting.value = undefined
-  }
-}
-
-/**
- * A course pressed on Home (J159): resumed where it was left when this browser has its place and
- * its workspace is still there, else started. Starting it again would put the lesson back at its
- * first step, over a diagram that has the later work.
- */
-export async function openCourse(entry: CourseEntry, router: Router, { review = false }: { review?: boolean } = {}): Promise<void> {
-  const kept = bookmarkOf(entry.id)
-  if (!kept || !known(kept.workspace)) return startCourse(entry, router)
-  if (starting.value) return
-  starting.value = entry.id
-  try {
-    // Review: the outline opens with the lesson, as the catalogue's Review has it (J166).
-    keepBookmark({ ...kept, open: true, ...((review || (kept.done && kept.complete !== false)) && { outline: true }) })
-    await router.push(`/w/${kept.workspace}`)
-  } finally {
-    starting.value = undefined
-  }
-}
-
-/**
- * Opens the workspace of a course that was started before, with its lesson (and its outline, to
- * review it); starts it anew when that workspace is gone.
- */
-async function resumeCourse(entry: CourseEntry, router: Router, here: string, review: boolean): Promise<boolean> {
-  const kept = bookmarkOf(entry.id)
-  if (!kept || !known(kept.workspace)) {
-    await startCourse(entry, router)
+  const opens = async (course: CoursePressed) => {
+    if (!course || !('opens' in course)) return false
+    keepBookmark(course.bookmark)
+    if (course.opens === here) return true
+    await router.push(`/w/${course.opens}`)
     return false
   }
-  keepBookmark({ ...kept, open: true, ...(review && { outline: true }) })
-  if (kept.workspace !== here) await router.push(`/w/${kept.workspace}`)
-  return kept.workspace === here
+  try {
+    if (!('makes' in to)) return await opens(to)
+    const [tools, tutorial] = await Promise.all([lessonPart(), entry.load!()])
+    if (left()) return false
+    const event = tools.checkpointEvent(tutorial, 0)
+    if (!event) throw new Error(`"${entry.name}" has no start`)
+    const made = await withLog(to.makes.name, [{ id: crypto.randomUUID(), type: 'change', at: new Date().toISOString(), event }])
+    return await opens(pressed(made.id))
+  } catch (failure) {
+    if (!left()) didNotCome(`"${entry.name}" could not start.`, failure, () => void openCourse(entry, router, { review, here }))
+    return false
+  } finally {
+    starting.value = undefined
+  }
 }
 
 /**
@@ -781,10 +757,9 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     checkNow: check,
     startHere,
     ready,
-    start: (course: CourseEntry) => startCourse(course, router),
-    /** Resumes a course, with its outline open to review it; opens its lesson here when this is its workspace. */
-    async resume(course: CourseEntry, options: { review?: boolean } = {}) {
-      if (await resumeCourse(course, router, workspace, options.review ?? false)) {
+    /** A course pressed in the catalogue: opens its lesson here when this is its workspace. */
+    async pressCourse(course: CourseEntry, options: { review?: boolean } = {}) {
+      if (await openCourse(course, router, { ...options, here: workspace })) {
         bookmark.value = bookmarkInWorkspace(workspace)
         if (tutorial.value) {
           resumeKept()

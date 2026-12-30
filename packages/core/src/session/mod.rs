@@ -58,7 +58,7 @@ mod item_drag;
 mod landing;
 #[cfg(feature = "full")]
 mod lay;
-mod lesson;
+pub(crate) mod lesson;
 pub mod look;
 #[cfg(feature = "full")]
 mod model_views;

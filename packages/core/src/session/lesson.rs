@@ -111,7 +111,7 @@ impl Before {
 /// `Bookmark`: where the learner is in a course, as the client kept it: what is not read here is
 /// carried along.
 #[derive(Clone, Debug)]
-struct Bookmark {
+pub(crate) struct Bookmark {
     kept: Map<String, Value>,
 }
 
@@ -152,7 +152,7 @@ fn is_bookmark(value: &Value, course: &str) -> bool {
 }
 
 /// `readAll`: the bookmarks there are, by their courses.
-fn read_all(kept: &Value) -> Vec<(&str, &Value)> {
+pub(crate) fn read_all(kept: &Value) -> Vec<(&str, &Value)> {
     let Some(all) = kept.as_object() else {
         return Vec::new();
     };
@@ -174,7 +174,7 @@ impl Bookmark {
     }
 
     /// `newBookmark`, with its part.
-    fn new(course: &str, workspace: &str) -> Bookmark {
+    pub(crate) fn new(course: &str, workspace: &str) -> Bookmark {
         let kept = json!({
             "course": course, "workspace": workspace, "open": true, "finished": [], "seeded": [],
             "answers": {}, "parts": { "0": workspace },
@@ -182,6 +182,11 @@ impl Bookmark {
         Bookmark {
             kept: kept.as_object().cloned().unwrap_or_default(),
         }
+    }
+
+    /// The bookmark as the client keeps it.
+    pub(crate) fn into_kept(self) -> Map<String, Value> {
+        self.kept
     }
 
     fn text(&self, key: &str) -> Option<&str> {

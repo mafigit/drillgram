@@ -116,6 +116,10 @@ for (const near of [true, false]) {
 }
 
 test.describe('what a frame has the browser do at once', () => {
+  // The browser's own frames: of those of the test's clock, a timer every 16 ms, the browser draws several as one on
+  // a busy machine, and their work would be counted together (support/ownFrames.ts).
+  test.use({ ownFrames: true })
+
   test('J193 What the page leaves for a frame each is counted as a frame each', async ({ page, editor }) => {
     await editor.open()
     await expect(editor.canvas).toBeVisible()

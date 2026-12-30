@@ -12,6 +12,28 @@ test.describe('Harness', () => {
     await expect.poll(now).toBeGreaterThan(first)
   })
 
+  test.describe('with the frames of the browser', () => {
+    test.use({ ownFrames: true })
+
+    test('the clock is the page\'s still in all but when a frame comes', async ({ page, editor }) => {
+      await editor.open()
+      const now = () => page.evaluate(() => Date.now())
+      const first = await now()
+      expect(first).toBeGreaterThanOrEqual(FIXED_TIME.getTime())
+      expect(first).toBeLessThan(FIXED_TIME.getTime() + 60_000)
+
+      await page.clock.pauseAt(first + 60_000)
+      const rung = () => page.evaluate(() => (window as Window & { rung?: boolean }).rung)
+      await page.evaluate(() => setTimeout(() => Object.assign(window, { rung: true }), 5000))
+      // A frame comes while the clock stands, and is told the clock's time.
+      expect(await page.evaluate(() => new Promise((done) => requestAnimationFrame((at) => done(at === performance.now()))))).toBe(true)
+      expect(await now()).toBe(first + 60_000)
+      expect(await rung()).toBeUndefined()
+      await page.clock.runFor(5000)
+      expect(await rung()).toBe(true)
+    })
+  })
+
   test('network outside localhost is blocked', async ({ page, editor }) => {
     await editor.open()
 

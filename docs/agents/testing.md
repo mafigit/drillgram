@@ -202,7 +202,10 @@ took its place.
   goes for a loop over `locator.all()`: say first that there are some.
 - What a large diagram costs is counted, not timed (`e2e/support/work.ts`, `workOf`): how many elements
   the browser styles anew, how often it paints, what is measured, taken away and made in one go, by
-  Chromium's own trace. A limit is a share of all there is, so that it holds on a busy machine.
+  Chromium's own trace. A limit is a share of all there is, so that it holds on a busy machine. What a
+  frame has it do at once is known where a journey says `test.use({ ownFrames: true })`: the test's clock has
+  a frame come every 16 ms by a timer, and on a busy machine several came before the browser drew one, their
+  work counted as one's (J193).
 - `src/lib/__tests__/journeysByMeaning.spec.ts` finds a file of `e2e` that names a part of the canvas
   by its class, and one that finds anything else on the page by a class. An exception would be listed
   there with its reason; there is none.

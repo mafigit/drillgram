@@ -3,6 +3,7 @@ import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { DiagramEditor } from './pages/editor.ts'
 import { gitServer } from './support/gitServer.ts'
 import type { GitServer } from './support/gitServer.ts'
+import { giveFramesBack, keepFrames } from './support/ownFrames.ts'
 import { keepWhatWasSaid, noteWhatIsSaid } from './support/said.ts'
 
 /** The admin the server of the tests starts with (e2e/serve). */
@@ -103,6 +104,8 @@ export type Options = {
   coreRefuses: boolean
   /** Whether a test that fails, or in which a direct way was silent, keeps what its browsers said to each other (J19, support/said.ts). */
   keepsWhatWasSaid: boolean
+  /** Whether a frame on the page is one the browser draws, not one of the test's clock: for what is counted of a frame (support/ownFrames.ts). */
+  ownFrames: boolean
 }
 
 type Fixtures = Options & {
@@ -139,9 +142,9 @@ const KEY_OPEN = ['drillgram.key', 'open'] as const
 
 /**
  * Known start time, no animations, no network outside localhost: for a browser of a test.
- * `tour`: whether the tour (J63) starts on its first visit.
+ * `tour`: whether the tour (J63) starts on its first visit. `ownFrames`: the browser's own.
  */
-async function makeDeterministic(context: BrowserContext, page: Page, tour = false, keyOpened = true): Promise<void> {
+async function makeDeterministic(context: BrowserContext, page: Page, tour = false, keyOpened = true, ownFrames = false): Promise<void> {
   context.on('console', (message) => {
     if (message.type() === 'error' && CORE_SAYS.some((said) => message.text().startsWith(said))) coreDiffers.push(message.text())
   })
@@ -154,7 +157,9 @@ async function makeDeterministic(context: BrowserContext, page: Page, tour = fal
   // The clock starts at a fixed time and then runs. It must not stand still: Vue ignores an
   // event handler when `Date.now()` has not moved on since the handler was attached and
   // another Vue listener has already seen the event, so clicks would silently do nothing.
+  if (ownFrames) await page.addInitScript(keepFrames)
   await page.clock.install({ time: FIXED_TIME })
+  if (ownFrames) await page.addInitScript(giveFramesBack)
   await context.addInitScript((css) => {
     const add = () => {
       const style = document.createElement('style')
@@ -177,9 +182,9 @@ let made = 0
 
 export const test = base.extend<Fixtures>({
   deterministic: [
-    async ({ context, page, tour, keyOpened, keepsWhatWasSaid }, use, testInfo) => {
+    async ({ context, page, tour, keyOpened, keepsWhatWasSaid, ownFrames }, use, testInfo) => {
       if (keepsWhatWasSaid) await noteWhatIsSaid(context, 'first', testInfo)
-      await makeDeterministic(context, page, tour, keyOpened)
+      await makeDeterministic(context, page, tour, keyOpened, ownFrames)
       await use()
       if (keepsWhatWasSaid) await keepWhatWasSaid(context, 'first', testInfo)
     },
@@ -202,6 +207,7 @@ export const test = base.extend<Fixtures>({
   coreLoads: [true, { option: true }],
   coreRefuses: [false, { option: true }],
   keepsWhatWasSaid: [false, { option: true }],
+  ownFrames: [false, { option: true }],
 
   newAccount: async ({ playwright, baseURL, server }, use, testInfo) => {
     if (!server) {

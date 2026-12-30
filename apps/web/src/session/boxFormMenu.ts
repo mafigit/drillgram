@@ -287,11 +287,13 @@ export function rowsToType(kind: ElementKind, details: BoxFormDetails): ColumnRo
  * A box that is something in UML, `picked` just now or as its form opened: the rows of its compartments to type into,
  * and where it was picked its outline: none for a classifier, which is drawn as UML draws it, an oval for a use case
  * (UML 3/15), a 3D box for a node, a folder for a package and a profile (J110, J111). A vertex of a state machine (J105)
- * keeps the outline that says what it is.
+ * keeps the outline that says what it is, and a pseudostate is an initial one until another is picked.
  */
 export function umlMade(kind: ElementKind, { shape, uml }: BoxFormDetails, picked: boolean): Pick<BoxFormDetails, 'shape' | 'uml'> {
   const { metaclass } = uml
-  if (metaclass === '' || isStateVertex(metaclass)) return { shape, uml }
+  if (metaclass === '' || isStateVertex(metaclass)) {
+    return { shape, uml: elementHas(metaclass, 'kind') && uml.kind === '' ? { ...uml, kind: 'initial' } : uml }
+  }
   const outline = kindDetails(kind).shape ? ((metaclass === 'UseCase' ? 'circle' : umlShape({ metaclass })) ?? '') : ''
   const rows = (said: string[], has: boolean) => (has && said.length === 0 ? [''] : said)
   return {

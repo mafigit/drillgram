@@ -198,8 +198,8 @@ impl UmlForm {
         }
     }
 
-    /// The box is of this kind: its fields are in the form, its compartments with a row to type into, and a
-    /// new profile is applied to the workspace (`umlMade`).
+    /// The box is of this kind: its fields are in the form, its compartments with a row to type into, a
+    /// pseudostate is an initial one, and a new profile is applied to the workspace (`umlMade`).
     pub fn made(&mut self, kind: &str) {
         let asked = PARTS.iter().map(|(part, _)| *part);
         self.held.extend(asked.filter(|part| asks(kind, part)));
@@ -207,6 +207,9 @@ impl UmlForm {
             if asks(kind, part) && self.rows(part).next().is_none() {
                 self.said.insert(part, json!([""]));
             }
+        }
+        if asks(kind, "kind") && self.text("kind").is_empty() {
+            self.said.insert("kind", json!("initial"));
         }
         if asks(kind, "applied") && self.said["applied"].is_null() {
             self.said.insert("applied", json!(true));

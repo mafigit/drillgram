@@ -2502,7 +2502,7 @@ the core is compared with.
   tried. A box in UML (`forms/uml.rs`) has the parts of its kind: a classifier (J89) its compartments as `rows`, a
   line of text each as UML writes a feature, with what one `row` is called; one that is empty is there to type into,
   and is not saved. A row nobody changed keeps what it was made from. A pseudostate says which one it is (`uml.kind`,
-  J105), a port and a part their type and multiplicity (J109), a profile whether it is applied (J111), a node of an
+  J105), an initial one until another is picked, a port and a part their type and multiplicity (J109), a profile whether it is applied (J111), a node of an
   interaction overview the interaction it stands for, by its id (J116). An object (J110) says its class, a text that
   `suggests` the workspace's classes and takes any other, and its slots: it `asks` again once the class is another,
   and each attribute without a slot has a row to fill in then, as when the form opens; the empty ones another class

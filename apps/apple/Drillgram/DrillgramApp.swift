@@ -7212,6 +7212,7 @@ struct ComposePanel: View {
   @State private var entries: [Session.ComposeDifference]?
   @State private var problem: String?
   @State private var working = false
+  @State private var picking = false
 
   var body: some View {
     NavigationStack {
@@ -7224,6 +7225,8 @@ struct ComposePanel: View {
             .autocorrectionDisabled()
             .accessibilityLabel("Docker Compose")
           if let problem { Text(problem).foregroundStyle(.red).font(.footnote) }
+          // The web's "Open a file": a Compose file from Files into the field.
+          Button("Open a file", systemImage: "doc") { pick() }
           Button { run() } label: {
             HStack { if working { ProgressView() }; Text("Compare") }
           }
@@ -7282,6 +7285,26 @@ struct ComposePanel: View {
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
     }
     .onChange(of: answers) { if entries != nil { run() } }
+    .fileImporter(isPresented: $picking, allowedContentTypes: [.yaml, .plainText, .data]) { picked in
+      if case .success(let url) = picked { read(url) }
+    }
+  }
+
+  /// Files' picker; the journeys give the file by its path (`DRILLGRAM_IMPORT_FILE`), as the picker
+  /// would.
+  private func pick() {
+    #if DEBUG
+    if let path = ProcessInfo.processInfo.environment["DRILLGRAM_IMPORT_FILE"] { read(URL(fileURLWithPath: path)); return }
+    #endif
+    picking = true
+  }
+
+  /// The file's text into the field, read off the main thread as the import reads one.
+  private func read(_ url: URL) {
+    Task {
+      do { text = try await ImportFiles.text(of: url, drawio: false).text; problem = nil }
+      catch { problem = "The file did not open: \(error.localizedDescription)" }
+    }
   }
 
   private func run() {

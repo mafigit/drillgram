@@ -617,8 +617,9 @@ one simulator, shut down after use.
   service added as its container with the file's technology and description, `add_box`) and "Update"
   (`edit_box` with the file's technology) while it may be changed, each one change; a press on an
   entry opens the box with that container selected. Compared again with every answer, so that the
-  lists follow the model; a file the core refuses is said at its line under the field. Not yet: a
-  file opened from Files into the field.
+  lists follow the model; a file the core refuses is said at its line under the field. "Open a
+  file" puts a Compose file from Files into the field, read off the main thread as the import reads
+  one (the journeys give it by its path, `DRILLGRAM_IMPORT_FILE`).
 - The quick menu (J34): a long press, or a secondary click, on a card or on the paper between the
   cards opens what the core offers there (`session_editor`'s `quickMenu`, asked as the menu opens, a
   deferred element; the card is the one the core's press says): on the paper the shapes this reader

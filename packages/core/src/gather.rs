@@ -108,9 +108,9 @@ fn source(value: &Value) -> Option<Source<'_>> {
     })
 }
 
-/// The same name as people read it: case and spaces do not count.
-fn same_name(a: &str, b: &str) -> bool {
-    lower(&collapse_spaces(trim(a))) == lower(&collapse_spaces(trim(b)))
+/// A name as people read it: case and spaces do not count.
+fn read_as(name: &str) -> String {
+    lower(&collapse_spaces(trim(name)))
 }
 
 /// `uniqueId`: the name's letters and digits, numbered on when taken.
@@ -155,6 +155,9 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
     let mut objects = ws.model.objects.clone();
     let mut connections = ws.model.connections.clone();
     let mut taken: HashSet<String> = objects.iter().map(|o| o.id.clone()).collect();
+    // Each box's name as people read it, kept beside the boxes: every gathered box is looked for by it.
+    let mut names: Vec<String> = objects.iter().map(|o| read_as(&o.name)).collect();
+    let mut used: HashSet<String> = connections.iter().map(|c| c.id.clone()).collect();
     let mut lost_objects: Vec<String> = Vec::new();
     let mut lost_connections: Vec<String> = Vec::new();
 
@@ -164,6 +167,7 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
         let mut target: HashMap<&str, usize> = HashMap::default();
         let mut matched: HashSet<usize> = HashSet::default();
         for b in &source.boxes {
+            let name = read_as(b.name);
             let linked = (0..objects.len()).find(|&i| {
                 !matched.contains(&i) && has_link(&objects[i].sources, |l| of(l) && l.id == b.id)
             });
@@ -173,7 +177,7 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
                     !matched.contains(&i)
                         && o.parent.is_none()
                         && o.kind == b.kind
-                        && same_name(&o.name, b.name)
+                        && names[i] == name
                         && !has_link(&o.sources, of)
                 })
             });
@@ -184,6 +188,7 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
                     name: trim(b.name).to_string(),
                     ..ModelObject::default()
                 }));
+                names.push(name.clone());
                 objects.len() - 1
             });
             matched.insert(at);
@@ -208,6 +213,7 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
             object.sources = Some(links);
             if says {
                 object.name = trim(b.name).to_string();
+                names[at] = name;
                 object.description = trimmed(b.description);
             }
         }
@@ -246,21 +252,20 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
                         !kept.contains(&i)
                             && c.from == from
                             && c.to == to
-                            && same_name(
-                                c.label.as_deref().unwrap_or(""),
-                                label.as_deref().unwrap_or(""),
-                            )
+                            && read_as(c.label.as_deref().unwrap_or(""))
+                                == read_as(label.as_deref().unwrap_or(""))
                             && !has_link(&c.sources, of)
                     })
                 });
             let at = found.unwrap_or_else(|| {
-                let used: HashSet<&str> = connections.iter().map(|c| c.id.as_str()).collect();
                 let mut next = connections.len() + 1;
-                while used.contains(format!("c{next}").as_str()) {
+                while used.contains(&format!("c{next}")) {
                     next += 1;
                 }
+                let id = format!("c{next}");
+                used.insert(id.clone());
                 connections.push(Shared::from(Connection {
-                    id: format!("c{next}"),
+                    id,
                     from: from.clone(),
                     to: to.clone(),
                     ..Connection::default()

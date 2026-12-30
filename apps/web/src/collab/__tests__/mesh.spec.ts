@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ROOT_VIEW_ID } from '@drillgram/model'
 import type { LogEntry } from '@drillgram/model'
 import { frames } from '../frames'
 import { MAX_DIRECT, Mesh } from '../mesh'
 import type { FromLive, LiveSeat, MemberRole, ToLive } from '../mesh'
+import { Mesh as MeshBefore } from './meshBefore'
 import type { Peer } from '../peer'
 import type { Link, Person, Pointer, Selection } from '../session'
 
@@ -88,15 +89,15 @@ function room() {
   }
 
   type Connect = (deps: { offers: boolean; signal: (data: unknown) => void }) => Peer
-  /** Somebody opens the workspace. `hear`: a browser of one's own instead of the app's; `direct`: how its browser connects. */
-  function enter(name: string, role: MemberRole, { hear, direct = connect }: { hear?: (message: FromLive) => void; direct?: Connect } = {}) {
+  /** Somebody opens the workspace. `hear`: a browser of one's own instead of the app's; `direct`: how its browser connects; `app`: the app it runs. */
+  function enter(name: string, role: MemberRole, { hear, direct = connect, app = Mesh }: { hear?: (message: FromLive) => void; direct?: Connect; app?: typeof Mesh | typeof MeshBefore } = {}) {
     const id = `seat-${++made}`
     const taken = new Set(seats.map((one) => one.seat.colour))
     let colour = 0
     while (taken.has(colour)) colour++
     const seat: LiveSeat = { id, user: `user-${name}`, name, role, colour }
     const seen: Seen = { people: [], pointers: [], entries: [], selections: [] }
-    const mesh = new Mesh({
+    const mesh = new app({
       send: (message) => said(id, message),
       connect: (deps) => direct(deps),
       onPeople: (people) => (seen.people = people),
@@ -283,6 +284,208 @@ describe('a room of browsers that work together by account', () => {
     expect(cleo.seen.selections).toEqual([[ben.id, { view: ROOT_VIEW_ID, cards: ['Shop'] }]])
     expect(cleo.seen.pointers).toEqual([[ben.id, { view: ROOT_VIEW_ID, x: 5, y: 6 }]])
     expect(cleo.seen.entries).toEqual([{ after: 3, entries: [change('a', 'Shop')] }])
+  })
+})
+
+// The connection says that it is open, and what one browser says over it, or the other, or both,
+// arrives nowhere. Neither is told: a pointer that does not come looks like one that rests.
+describe('a direct way that opened and says nothing (J134)', () => {
+  let warned: string[]
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    warned = []
+    vi.spyOn(console, 'warn').mockImplementation((...said) => void warned.push(said.join(' ')))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+  const pass = (milliseconds: number) => vi.advanceTimersByTimeAsync(milliseconds)
+
+  /** Ada has the workspace open and Ben comes in; what those in `lost` say over the direct way is lost. */
+  async function two(lost: readonly ('Ada' | 'Ben')[]) {
+    const workspace = room()
+    const connect = wires()
+    const through = (name: 'Ada' | 'Ben') => (deps: Parameters<typeof connect>[0]) => {
+      const peer = connect(deps)
+      const link = peer.link.then((end) => (lost.includes(name) ? Object.assign(end, { send: () => {} }) : end))
+      link.catch(() => {})
+      return { ...peer, link }
+    }
+    const ada = workspace.enter('Ada', 'owner', { direct: through('Ada') })
+    await pass(5)
+    ada.mesh.select({ view: ROOT_VIEW_ID, cards: ['shop'] })
+    const ben = workspace.enter('Ben', 'editor', { direct: through('Ben') })
+    await pass(5)
+    expect([ada.mesh.direct(), ben.mesh.direct()]).toEqual([[ben.id], [ada.id]])
+    return { ada, ben }
+  }
+
+  it.each([[['Ada']], [['Ben']], [['Ada', 'Ben']]] as const)('is given up for the way through the server after 3 seconds, by both, where what %s says is lost', async (lost) => {
+    const { ada, ben } = await two(lost)
+    await pass(2_900)
+    expect([ada.mesh.direct(), ben.mesh.direct()]).toEqual([[ben.id], [ada.id]])
+    await pass(200)
+    // Nobody did anything since: who heard nothing says so to the other, who may have heard all.
+    expect([ada.mesh.relayed(), ben.mesh.relayed()]).toEqual([[ben.id], [ada.id]])
+    expect(ben.seen.selections.at(-1)).toEqual([ada.id, { view: ROOT_VIEW_ID, cards: ['shop'] }])
+
+    for (const [one, other] of [[ada, ben], [ben, ada]] as const) {
+      one.mesh.point({ view: ROOT_VIEW_ID, x: 5, y: 6 })
+      one.mesh.select({ view: ROOT_VIEW_ID, cards: [one.id] })
+      one.mesh.entries(3, [change(one.id, 'Bank')])
+      await pass(1_000)
+      expect(other.seen.pointers).toEqual([[one.id, { view: ROOT_VIEW_ID, x: 5, y: 6 }]])
+      expect(other.seen.selections.at(-1)).toEqual([one.id, { view: ROOT_VIEW_ID, cards: [one.id] }])
+      expect(other.seen.entries).toEqual([{ after: 3, entries: [change(one.id, 'Bank')] }])
+    }
+    for (const { seen } of [ada, ben]) expect(seen.people.map(({ name }) => name)).toEqual(['Ada', 'Ben'])
+    // Said once: the other one goes on through the server at the word of the first.
+    expect(warned).toEqual(['The direct connection to somebody in this workspace opened, and nothing came over it within 3 seconds. Going through the server instead.'])
+  })
+
+  it('is not one over which nobody has anything to say: that stays, however long they only look', async () => {
+    const { ada, ben } = await two([])
+    await pass(120_000)
+    expect([ada.mesh.direct(), ben.mesh.direct()]).toEqual([[ben.id], [ada.id]])
+    ben.mesh.point({ view: ROOT_VIEW_ID, x: 5, y: 6 })
+    await pass(5)
+    expect(ada.seen.pointers).toEqual([[ben.id, { view: ROOT_VIEW_ID, x: 5, y: 6 }]])
+    expect(warned).toEqual([])
+  })
+
+  it('is listened to a while longer by both who go over: what was said there before is taken, a change always, and no pointer older than the newest', async () => {
+    const workspace = room()
+    /** What Ben says directly is on its way until it is let go. */
+    const late: (() => void)[] = []
+    const connect = wires()
+    const slow = (deps: Parameters<typeof connect>[0]) => {
+      const peer = connect(deps)
+      return { ...peer, link: peer.link.then((end) => ({ ...end, send: (message: unknown) => void late.push(() => end.send(message)), close: () => end.close(), set onMessage(hear: Link['onMessage']) { end.onMessage = hear }, set onClose(gone: Link['onClose']) { end.onClose = gone } }) as Link) }
+    }
+    const ada = workspace.enter('Ada', 'owner', { direct: connect })
+    await pass(5)
+    const ben = workspace.enter('Ben', 'editor', { direct: slow })
+    await pass(5)
+    ben.mesh.point({ view: ROOT_VIEW_ID, x: 1, y: 1 })
+    ben.mesh.entries(3, [change('late', 'Bank')])
+    await pass(3_100)
+    expect([ada.mesh.relayed(), ben.mesh.relayed()]).toEqual([[ben.id], [ada.id]])
+    ben.mesh.point({ view: ROOT_VIEW_ID, x: 2, y: 2 })
+    await pass(5)
+    late.forEach((arrive) => arrive())
+    await pass(5)
+    expect(ada.seen.pointers).toEqual([[ben.id, { view: ROOT_VIEW_ID, x: 2, y: 2 }]])
+    expect(ada.seen.entries).toEqual([{ after: 3, entries: [change('late', 'Bank')] }])
+    // Then it is closed: nothing of it stays.
+    await pass(3_100)
+    expect(vi.getTimerCount()).toBe(0)
+    late.forEach((arrive) => arrive())
+    await pass(5)
+    expect(ada.seen.entries).toHaveLength(1)
+  })
+
+  it('leaves no wait behind for somebody who went, or once this browser left', async () => {
+    const { ada, ben } = await two(['Ada', 'Ben'])
+    ben.mesh.close()
+    ada.mesh.close()
+    await pass(10_000)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(warned).toEqual([])
+  })
+})
+
+// A page goes on with the app it was opened with: after an update the two are in one room. The one of before never says
+// that it is here, and goes over to the server at the first word that comes through it.
+describe('a browser with the app of before the others said that they are here (J134)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+  const pass = (milliseconds: number) => vi.advanceTimersByTimeAsync(milliseconds)
+  const at = (x: number) => ({ view: ROOT_VIEW_ID, x, y: 6 })
+
+  /** Who was there first, and who came: one with the app of before. What the room says to them waits while `held` is a list. */
+  async function pairOf(first: 'before' | 'now') {
+    const workspace = room()
+    const hold = { held: undefined as (() => void)[] | undefined }
+    const enter = (app: 'before' | 'now') => {
+      if (app === 'now') return workspace.enter('Now', 'editor')
+      const one: { mesh?: MeshBefore } = {}
+      const hear = (message: FromLive) => (hold.held ? hold.held.push(() => one.mesh!.heard(message)) : one.mesh!.heard(message))
+      const entered = workspace.enter('Before', 'editor', { app: MeshBefore, hear })
+      one.mesh = entered.mesh as MeshBefore
+      return entered
+    }
+    const one = enter(first)
+    await pass(5)
+    const other = enter(first === 'before' ? 'now' : 'before')
+    await pass(5)
+    const [before, now] = first === 'before' ? [one, other] : [other, one]
+    expect([before.mesh.direct(), now.mesh.direct()]).toEqual([[now.id], [before.id]])
+    return { before, now, hold }
+  }
+
+  /** What each says from now on reaches the other, once. */
+  async function hearEachOther(...pair: Awaited<ReturnType<typeof pairOf>>['now'][]) {
+    for (const [one, other] of [pair, [...pair].reverse()] as [typeof pair[0], typeof pair[0]][]) {
+      const [pointers, entries, selections] = [other.seen.pointers.length, other.seen.entries.length, other.seen.selections.length]
+      one.mesh.point(at(5))
+      one.mesh.select({ view: ROOT_VIEW_ID, cards: [one.id] })
+      one.mesh.entries(3, [change(one.id, 'Bank')])
+      await pass(1_000)
+      expect(other.seen.pointers.slice(pointers)).toEqual([[one.id, at(5)]])
+      expect(other.seen.selections.slice(selections)).toEqual([[one.id, { view: ROOT_VIEW_ID, cards: [one.id] }]])
+      expect(other.seen.entries.slice(entries)).toEqual([{ after: 3, entries: [change(one.id, 'Bank')] }])
+    }
+  }
+
+  describe.each(['before', 'now'] as const)('where the one there first runs the app of %s', (first) => {
+    it('goes on directly once it said anything', async () => {
+      const { before, now } = await pairOf(first)
+      before.mesh.point(at(1))
+      await pass(60_000)
+      expect([before.mesh.direct(), now.mesh.direct()]).toEqual([[now.id], [before.id]])
+      await hearEachOther(before, now)
+    })
+
+    it('is taken along through the server where it said nothing for 3 seconds, and each hears the other, once', async () => {
+      const { before, now } = await pairOf(first)
+      await pass(3_100)
+      expect([before.mesh.relayed(), now.mesh.relayed()]).toEqual([[now.id], [before.id]])
+      await hearEachOther(before, now)
+      await pass(60_000)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('is still heard directly while the word that the other went over is on its way, nothing twice, and hears all of the other', async () => {
+      const { before, now, hold } = await pairOf(first)
+      hold.held = []
+      await pass(3_100)
+      expect([before.mesh.direct(), now.mesh.relayed()]).toEqual([[now.id], [before.id]])
+      before.mesh.point(at(7))
+      before.mesh.entries(3, [change('from-before', 'Bank')])
+      now.mesh.point(at(8))
+      now.mesh.entries(3, [change('from-now', 'Shop')])
+      await pass(10_000)
+      expect(now.seen.pointers).toEqual([[before.id, at(7)]])
+      expect(now.seen.entries).toEqual([{ after: 3, entries: [change('from-before', 'Bank')] }])
+      expect(before.seen.entries).toEqual([])
+
+      const held = hold.held
+      hold.held = undefined
+      held.forEach((hear) => hear())
+      await pass(1_000)
+      expect(before.mesh.relayed()).toEqual([now.id])
+      expect(before.seen.pointers).toEqual([[now.id, at(8)]])
+      expect(before.seen.entries).toEqual([{ after: 3, entries: [change('from-now', 'Shop')] }])
+      expect(now.seen.entries).toHaveLength(1)
+      await hearEachOther(before, now)
+    })
   })
 })
 

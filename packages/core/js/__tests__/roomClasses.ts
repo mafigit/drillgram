@@ -19,6 +19,7 @@ abstract class OnTheCore {
   private links = new Map<number, { link?: Link; peer?: Peer; join: (frame: string) => string | undefined }>()
   private left: RoomOutput[] = []
   private carrying = false
+  private waits: ReturnType<typeof setTimeout>[] = []
 
   constructor(
     private core: Core,
@@ -36,6 +37,8 @@ abstract class OnTheCore {
   protected signal(way: number, data: unknown): void {
     for (const output of this.core.rooms.give(this.room, Date.now(), { do: 'signal', way, data }).outputs) this.act(output)
   }
+  /** As js/room.ts when it lets go of a room: a wait that no longer matters is not taken back by the core. */
+  protected waitForNothing = () => this.waits.splice(0).forEach(clearTimeout)
   protected ways = () => this.core.rooms.ways(this.room)
 
   private carry(outputs: RoomOutput[]): void {
@@ -89,7 +92,7 @@ abstract class OnTheCore {
       if (known?.link) known.link.onClose = undefined
       known?.link?.close()
       known?.peer?.close()
-    } else if (output.do === 'wait') setTimeout(() => this.give({ do: 'waited', wait: output.wait }), output.milliseconds)
+    } else if (output.do === 'wait') this.waits.push(setTimeout(() => this.give({ do: 'waited', wait: output.wait }), output.milliseconds))
     else {
       if (output.do === 'people') this.people_ = output.people as Person[]
       this.told(output)
@@ -116,7 +119,7 @@ export const meshOn = (core: Core) =>
     point = (at: Pointer | undefined) => this.give({ do: 'point', at })
     select = (selection: Selection | undefined) => this.give({ do: 'select', selection })
     entries = (after: number, entries: LogEntry[]) => this.give({ do: 'entries', after, entries })
-    close = () => this.give({ do: 'stop' })
+    close = () => (this.give({ do: 'stop' }), this.waitForNothing())
     protected override peer({ way, offers, ice }: Of<'connect'>) {
       return this.deps.connect({ offers, ice, signal: (data) => this.signal(way, data) })
     }
@@ -128,6 +131,7 @@ export const meshOn = (core: Core) =>
       else if (output.do === 'entries') this.deps.onEntries(output.after, output.entries as LogEntry[])
       else if (output.do === 'kept') this.deps.onKept(output.head, output.entries as never)
       else if (output.do === 'role') this.deps.onRole?.(output.role as never)
+      else if (output.do === 'gaveUp') console.warn('The direct connection to somebody in this workspace opened, and nothing came over it within 3 seconds. Going through the server instead.')
     }
   }
 

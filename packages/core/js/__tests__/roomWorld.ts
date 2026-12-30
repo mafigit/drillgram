@@ -15,7 +15,7 @@ export interface Act {
   do: Kind
   r: readonly number[]
 }
-export type LiveKind = 'enter' | 'leave' | 'deliver' | 'settle' | 'cut' | 'gone' | 'restart' | 'break' | 'point' | 'select' | 'entries' | 'role' | 'kept' | 'lie' | 'clock'
+export type LiveKind = 'enter' | 'mute' | 'leave' | 'deliver' | 'settle' | 'cut' | 'gone' | 'restart' | 'break' | 'point' | 'select' | 'entries' | 'role' | 'kept' | 'lie' | 'clock'
 export type LinkKind = 'join' | 'mute' | 'leave' | 'deliver' | 'settle' | 'cut' | 'restart' | 'break' | 'point' | 'read' | 'append' | 'clear' | 'answer' | 'moved' | 'lie' | 'clock' | 'stop' | 'start'
 export type Kind = LiveKind | LinkKind
 
@@ -605,6 +605,30 @@ export class Net {
     this.slow = undefined
   }
 
+  /** Somebody enters, is directly connected, and hears nothing of those there; one of them says something or not, then time goes by. */
+  private async unheard(b: number, c: number, d: number): Promise<void> {
+    const before = this.ends.length
+    this.muting = true
+    this.enter(b)
+    await drained()
+    await this.settle()
+    this.muting = false
+    const mine = this.ends.slice(before).filter((end) => end.deps.offers && end.open && !end.closed && end.partner?.open)
+    if (mine.length === 0) return
+    this.count('muted')
+    if (d >= 0.7) return
+    await this.goOn(3000)
+    // Said over the way the other gave up, while the word of that is on its way.
+    const there = this.owners.get(mine[0]!.partner!)
+    if (c < 0.6 && there?.browser) {
+      this.as(there, () => (there.browser as LiveBrowser).entries(this.made, this.entriesBy(there, c)))
+      this.as(there, () => there.browser!.point(pointFrom(c)))
+    }
+    if (d < 0.35) return
+    await this.settle()
+    await this.goOn(3000)
+  }
+
   private async askedAgain(host: Socket): Promise<void> {
     this.count('asked for a seat still held')
     await this.settle()
@@ -649,7 +673,7 @@ export class Net {
       case 'join':
         return this.join(b, c)
       case 'mute':
-        return this.muted(b, c, d)
+        return this.parties.some(({ kind }) => kind === 'host') ? this.muted(b, c, d) : this.unheard(b, c, d)
       case 'leave':
         if (party?.kind !== 'guest') return party?.kind === 'live' ? on(({ browser }) => browser!.stop()) : undefined
         // One can leave while it reads what the others said.
@@ -903,7 +927,7 @@ async function sealed(linkKey: string, text: string): Promise<string> {
 /** Schedules in which nobody says what is not so, for the laws. */
 export const honest = (steps: readonly Act[]): Act[] => steps.filter((step) => step.do !== 'lie' && step.do !== 'kept' && step.do !== 'role' && step.do !== 'gone' && step.do !== 'stop')
 
-const LIVE: Record<LiveKind, number> = { enter: 12, leave: 3, deliver: 26, settle: 6, cut: 3, gone: 1, restart: 1, break: 4, point: 14, select: 7, entries: 9, role: 4, kept: 3, lie: 9, clock: 9 }
+const LIVE: Record<LiveKind, number> = { enter: 12, mute: 2, leave: 3, deliver: 26, settle: 6, cut: 3, gone: 1, restart: 1, break: 4, point: 14, select: 7, entries: 9, role: 4, kept: 3, lie: 9, clock: 9 }
 const LINK: Record<LinkKind, number> = { join: 9, mute: 2, leave: 2, deliver: 32, settle: 9, cut: 1.5, restart: 0.5, break: 5, point: 12, read: 6, append: 11, clear: 1, answer: 10, moved: 5, lie: 10, clock: 8, stop: 0.7, start: 4 }
 /** Many who come and stay: more than there are seats, and colours. */
 const CROWD: typeof LINK = { ...LINK, join: 30, settle: 20, leave: 1, cut: 0.3, restart: 0, clock: 3, stop: 0 }

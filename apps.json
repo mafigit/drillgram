@@ -12,6 +12,16 @@
       "iconURL": "https://raw.githubusercontent.com/mafigit/drillgram/main/apps/web/public/pwa-512x512.png",
       "versions": [
         {
+          "version": "0.1.67",
+          "buildVersion": "67",
+          "date": "2026-12-30T19:38:45.581Z",
+          "localizedDescription": "Built from https://github.com/mafigit/drillgram/commit/332ec7f82365159881ddebfb442beb6cd73c6256",
+          "downloadURL": "https://github.com/mafigit/drillgram/releases/download/app/Drillgram-0.1.67.ipa",
+          "size": 12517138,
+          "sha256": "3a1dd992289fe382f8d197a5d3f80b6708d68e5b8e34d6be55842503f961fb97",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.1.65",
           "buildVersion": "65",
           "date": "2026-12-30T18:30:04.980Z",
@@ -29,16 +39,6 @@
           "downloadURL": "https://github.com/mafigit/drillgram/releases/download/app/Drillgram-0.1.64.ipa",
           "size": 12257664,
           "sha256": "67ab668bf3fd73523e8b05ddcd70244ed1e815f577bc74c96c5bd56576b12b01",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "0.1.63",
-          "buildVersion": "63",
-          "date": "2026-12-30T15:55:58.222Z",
-          "localizedDescription": "Built from https://github.com/mafigit/drillgram/commit/f2d3fea5513548b0c8229293e44ee6797b9a6ff8",
-          "downloadURL": "https://github.com/mafigit/drillgram/releases/download/app/Drillgram-0.1.63.ipa",
-          "size": 12253708,
-          "sha256": "43ff8ce6308af094cb325357b04da04c78ac463cf929fe2f462fbacd34537801",
           "minOSVersion": "18.0"
         }
       ],

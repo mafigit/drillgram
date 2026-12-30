@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import {
   BOX_SHAPES,
@@ -19,6 +19,7 @@ import {
   tidyUmlConnection,
 } from '@drillgram/model'
 import type { ModelObject, ObjectDetails, SysmlElement, UmlElement, Workspace } from '@drillgram/model'
+import { loadOcl } from '../../lib/lazyModel'
 import { sessionEditor } from '../../session/editor'
 import { memoryStore } from '../../session/memoryStore'
 import { openSession } from '../../session/session'
@@ -31,6 +32,10 @@ import { endsFormOf, relationshipKindOf, umlOfKind } from '../canvas/umlForm'
 
 // A form opened and saved with nothing typed changes nothing, whatever the box is and whoever gave it
 // what it says: an import or an agent says things a form shows no field for, and those stay.
+
+// The form of a constraint asks for OCL's parser and waits for nothing: it is there before, or it would
+// still be on its way when the last test is over.
+beforeAll(async () => void (await loadOcl()))
 
 const platform: Platform = { cardRoom: () => CARD, labelSize: (text) => ({ width: text.length * 7 + 12, height: 22 }), engine: () => undefined }
 

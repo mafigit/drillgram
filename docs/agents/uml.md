@@ -100,7 +100,7 @@ the third (J104) the use case diagram.
 | UML's rules as hints (`UML_RULES`, registered beside C4's); each later slice's in a file beside it, what they say alike | `uml/hints.ts`, `uml/structureHints.ts`, `uml/instanceHints.ts`, `uml/overviewHints.ts`, `uml/profileHints.ts`, `uml/hintParts.ts` |
 | D2: a classifier as `shape: class`, a relationship as a block with its arrowheads, any other box's and line's UML drawn where D2 can and kept in comments (`# UML …`), both ways (issue #42, below) | `diagram/d2.ts` |
 | The SVG and PNG: a classifier's compartments, the ends of a relationship | `apps/web/src/scene/drawing.ts` (`umlCard`, `umlEndMarks`), written as SVG by `export/svg.ts` |
-| The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
+| The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `session/boxFormMenu.ts` (what each kind asks), `UmlRowsField.vue`; for the native apps `packages/core/src/session/forms/uml.rs` |
 | A classifier's card, its measure | `scene/drawing.ts`, `canvas/cardRoom.ts` (`.object-card.is-uml` in `main.css`, for what it measures) |
 | The activity: its nodes and flows, the size of a control node, what a node opens as (J106) | `uml/activity.ts` |
 | The activity in PlantUML and as a Mermaid flowchart | `uml/plantumlActivity.ts`, `uml/mermaidActivity.ts` |

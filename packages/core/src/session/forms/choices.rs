@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 
 use super::super::shape_table::{LIBRARIES, Shape};
+use crate::uml_data::PSEUDOSTATE_KINDS;
 
 /// The outlines no library offers for a plain box, after Flowchart's own.
 const ONLY_HERE: [(&str, &str); 9] = [
@@ -162,6 +163,13 @@ pub(super) fn sysml_kinds(was: &str) -> Vec<Value> {
 /// `isInterconnectionJunction`.
 fn is_junction(kind: &str) -> bool {
     matches!(kind, "ConnectionUsage" | "InterfaceUsage")
+}
+
+/// Each kind of pseudostate by its name (`PSEUDOSTATE_LABEL`): the libraries offer it as a shape of its own.
+pub(super) fn pseudostates() -> Vec<Value> {
+    let name = |kind| named(kind, |shape| shape.pseudostate == Some(kind));
+    let all = PSEUDOSTATE_KINDS.iter();
+    all.map(|kind| choice(kind, name(kind), None)).collect()
 }
 
 fn named(kind: &str, of: impl Fn(&Shape<'static>) -> bool) -> &str {

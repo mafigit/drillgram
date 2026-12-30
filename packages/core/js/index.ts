@@ -1160,8 +1160,8 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
   /**
    * What the form of a box asks (J127; apps/web session/boxFormMenu.ts): of a `box` that is there, or a `new` one as
    * `add` in `shapes` says it. `form` holds what each field says, by its id: the client keeps it, and asks again with it
-   * once a field that `asks` was `changed`. The whole of it goes to `boxSaved`. A kind of UML beyond a class
-   * diagram's is `unported`, by its name, until its fields are known here.
+   * once a field that `asks` was `changed`. The whole of it goes to `boxSaved`. An OCL constraint is `unported`, by its
+   * name, and so is what is UML where the workspace has stereotypes of a profile, until their fields are known here.
    */
   boxForm(handle: number, asked: BoxFormOf & { form?: FormHeld; changed?: string }): BoxFormShown | { refused: string } | { unported: string }
   /**

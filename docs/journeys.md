@@ -4381,6 +4381,9 @@ Played on the fixture course "How courses work" (`apps/web/src/tutorials/fixture
     cards sorted, "Rider" picked, the ride put in order with "Move … up"), then "Finish" and
     "Close". Press "Courses" and "Review How courses work"; jump to "Who uses it"; close the lesson.
     Press "Courses" and "Resume How courses work".
+14. Start the course on a slow line, add a system meanwhile; the lesson does not come. Press "Try again".
+15. Reload the course's workspace on a slow line and add "Ride Platform"; the lesson does not come. Close it,
+    press "Resume lesson", then "Try again" in its column.
 
 Expected: "Courses" opens "Courses": each course with how long it takes, Start or Resume, and its
 About card, which credits Simon Brown and links c4model.com. A course opens at once in a new

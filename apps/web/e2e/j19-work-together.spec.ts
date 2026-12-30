@@ -1,8 +1,9 @@
-import type { BrowserContext, Page, Route } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { Account } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
 import { Home } from './pages/home.ts'
+import { NOT_LOADED, onPurpose, partWaits } from './support/partWaits.ts'
 
 // J19 Work together on one diagram: docs/journeys.md#j19-work-together-on-one-diagram
 // Two browsers that find each other through the site and then talk directly. Without a server
@@ -436,26 +437,10 @@ test('J19 Where there is no way back the guest is told what did not reach the ot
 
 /** What shares a workspace under a link and what joins one: no part of the page a workspace opens with. */
 const SHARING = /\/assets\/sharing-[^/]+\.js$/
-const NOT_LOADED = 'A part of Drillgram did not load. Check the connection, then try again.'
-/** What the browser notes when a file does not come. */
-const onPurpose = (text: string) => text.startsWith('Failed to load resource') || /module script failed|due to access control checks/i.test(text)
-/** The part is on its way until it is told to fail, and comes for who asks after `asItIs`. */
-async function sharingWaits(page: Page) {
-  let asked = 0
-  let answer: ((route: Route) => Promise<void>) | undefined
-  let fail: () => void = () => {}
-  const failed = new Promise<void>((resolve) => (fail = resolve))
-  answer = (route) => failed.then(() => route.abort('internetdisconnected'))
-  await page.route(SHARING, async (route) => {
-    asked++
-    await (answer ? answer(route) : route.fallback())
-  })
-  return { asked: () => asked, fail, asItIs: () => (answer = undefined) }
-}
 
 test('J19 What shares comes with the press on "Start sharing", which shows so at once; where it does not come a card says so, and "Try again" shares all there is by then', async ({ page, editor, browserOf, account, server, consoleErrors }) => {
   test.skip(server, BY_ACCOUNT)
-  const part = await sharingWaits(page)
+  const part = await partWaits(page, SHARING)
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.fileMenu(['Share'])
@@ -496,7 +481,7 @@ test('J19 A link opened on a line that drops shows that it joins, keeps the name
   const link = await editor.share('Ada')
 
   const ben = await browserOf(account)
-  const part = await sharingWaits(ben.page)
+  const part = await partWaits(ben.page, SHARING)
   await ben.page.goto(link)
   const form = ben.page.getByRole('form', { name: 'Join' })
   await form.getByRole('textbox', { name: 'Your name' }).fill('Ben')

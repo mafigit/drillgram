@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+import { NOT_LOADED, onPurpose, partWaits } from './support/partWaits.ts'
 import { SHOW_ME } from '../src/tutorials/anchors.ts'
 
 // J118 Tutorial engine: docs/journeys.md#j118-tutorial-engine
@@ -446,4 +447,61 @@ test('J118 Courses says "Course done" while every step is done; after a jump bac
   await expect(editor.lessonWhere).toHaveText('Module 2 of 3 · Who uses it · Step 1 of 4')
   await expect(editor.lesson.getByRole('list', { name: 'Modules' })).toHaveCount(0)
   expect(consoleErrors).toEqual([])
+})
+
+/** What a course is taken with, the lesson beside the canvas and what runs its steps: no part of the page a workspace opens with. */
+const LESSON = /\/assets\/lesson-[^/]+\.js$/
+
+test('J118 A course pressed shows at once that it opens; where the lesson does not come a card says so, and "Try again" starts the course', async ({ page, editor, consoleErrors }) => {
+  const part = await partWaits(page, LESSON)
+  await editor.open()
+  const own = (await editor.workspace.getAttribute('aria-label'))!
+  await editor.learn()
+  expect(part.asked()).toBe(0)
+  await editor.tutorials.getByRole('button', { name: `Start ${COURSE}` }).click()
+  await expect(editor.lesson).toHaveAttribute('aria-busy', 'true')
+  await expect(editor.lesson.getByRole('status')).toHaveText('Opening the course…')
+  await expect(editor.errors).toHaveCount(0)
+  // The learner goes on with their own diagram meanwhile.
+  await editor.addElement('Software System', 'My Shop')
+
+  part.fail()
+  await expect(editor.errors).toContainText([`"${COURSE}" could not start. ${NOT_LOADED}`])
+  await expect(editor.lesson).toHaveCount(0)
+  await expect(editor.workspace).toHaveAttribute('aria-label', own)
+  await expect(editor.element('My Shop')).toBeVisible()
+  part.asItIs()
+  await editor.errors.getByRole('button', { name: 'Try again' }).click()
+  await expect(editor.workspace).toContainText(COURSE)
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+  await expect(editor.element('My Shop')).toHaveCount(0)
+  await expect(editor.errors).toHaveCount(0)
+  expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+})
+
+test('J118 A course opened again whose lesson does not come says so in its column, and "Try again" there counts what was drawn meanwhile', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.startTutorial(COURSE)
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+  const part = await partWaits(page, LESSON)
+  await page.reload()
+  await expect(editor.lesson).toHaveAttribute('aria-busy', 'true')
+  await editor.addElement('Software System', 'Ride Platform')
+
+  part.fail()
+  await expect(editor.errors).toContainText([`"${COURSE}" could not be loaded. ${NOT_LOADED}`])
+  await expect(editor.lesson).toHaveAttribute('aria-busy', 'false')
+  await expect(editor.lesson).toContainText('The course did not load. Your place in it is kept.')
+  // Closed, it can be opened again from the top bar, as ever.
+  await editor.lessonPress('Close the lesson')
+  await expect(editor.lesson).toHaveCount(0)
+  await expect(editor.errors).toHaveCount(0)
+  await page.getByRole('button', { name: 'Resume lesson', exact: true }).click()
+  await expect(editor.lesson).toContainText('The course did not load.')
+  part.asItIs()
+  await editor.lessonPress('Try again')
+  await expect(editor.lessonStep).toHaveText('Add the platform')
+  await expect(editor.lessonCheck('Add the software system Ride Platform')).not.toContainText('Not done')
+  await expect(editor.errors).toHaveCount(0)
+  expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
 })

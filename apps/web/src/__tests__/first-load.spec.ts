@@ -128,6 +128,16 @@ describe('working together under a link (J19)', () => {
   })
 })
 
+describe('the lesson of a course (J118)', () => {
+  it('is no part of what a workspace opens with, nor of Home, but for where it is shown: its panel and what runs its steps come with the course', () => {
+    const { files } = firstLoad(join(WEB, 'src/main.ts'), join(WEB, 'src/pages/WorkspacePage.vue'), join(WEB, 'src/pages/HomePage.vue'))
+    const lesson = [...files].map((file) => file.slice(WEB.length + 1)).filter((file) => /esson/.test(file)).sort()
+    expect(lesson).toEqual(['src/components/tutorial/LessonColumn.vue', 'src/composables/useLesson.ts', 'src/lib/lessonArriving.ts'])
+    const engine = [...files].filter((file) => /packages\/model\/src\/tutorial\/(?:checks|match|progress|quiz|solve)\.ts$/.test(file))
+    expect(engine).toEqual([])
+  })
+})
+
 describe('"Sync with git…" (J199)', () => {
   it('is no part of what a workspace opens with but for its frame: its forms come with the File menu', () => {
     const { files } = firstLoad(join(WEB, 'src/pages/WorkspacePage.vue'))

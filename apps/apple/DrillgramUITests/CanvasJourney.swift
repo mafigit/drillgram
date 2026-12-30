@@ -105,6 +105,20 @@ import XCTest
     XCTAssertGreaterThan(card("Customer").frame.width, fitted.width * 1.3, "a pinch on the canvas zooms")
   }
 
+  /// Zoomed in by one pinch, every card is reached by panning: a pinch that crosses to the near
+  /// level of detail lays the canvas anew while it goes on, and the scroll view's room is then still
+  /// the whole canvas at that zoom (it stayed at the fitted zoom's, and the last cards of a row were
+  /// out of reach).
+  func testZoomedInByAPinchEveryCardIsReached() {
+    let shop = card("Web Shop"), warehouse = card("Warehouse")
+    XCTAssertTrue(shop.waitForExistence(timeout: Journey.patience))
+    shop.pinch(withScale: 3, velocity: 3)
+    let window = app.windows.firstMatch.frame
+    XCTAssertFalse(warehouse.frame.maxX <= window.maxX, "the row's end out of sight once zoomed in")
+    for _ in 0..<8 where warehouse.frame.maxX > window.maxX { app.scrollViews.firstMatch.swipeLeft() }
+    XCTAssertLessThanOrEqual(warehouse.frame.maxX, window.maxX, "panned to the row's end: \(warehouse.frame) in \(window)")
+  }
+
   func testAPinchZoomsInAndADragMovesTheDiagram() {
     let customer = card("Customer")
     XCTAssertTrue(customer.waitForExistence(timeout: Journey.patience))

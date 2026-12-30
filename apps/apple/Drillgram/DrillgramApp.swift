@@ -234,6 +234,11 @@ final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
                          scroll.contentOffset.x, scroll.contentOffset.y, scroll.contentSize.width, scroll.contentSize.height,
                          scroll.bounds.width, scroll.bounds.height, inset.top, inset.left, inset.bottom, inset.right,
                          scroll.zoomScale, TouchWatch.said(scroll.panGestureRecognizer))
+          if let content = scroll.subviews.first(where: { String(describing: type(of: $0)) == "Tiles" }) {
+            let t = content.transform
+            line += String(format: ", its content's frame (%.0f, %.0f, %.0f, %.0f) bounds (%.0f, %.0f) scaled %.2f",
+                           content.frame.minX, content.frame.minY, content.frame.width, content.frame.height, content.bounds.width, content.bounds.height, t.a)
+          }
         }
       }
       TouchWatch.seen.append(line)

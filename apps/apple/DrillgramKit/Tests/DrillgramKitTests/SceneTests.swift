@@ -16,6 +16,19 @@ import Testing
     return scene.taken(try await session.hit(at: point, zoom: zoom, finger: finger))
   }
 
+  /// The canvas's room (`bounds`, the scroll view's content at 1×) holds every card, opened far out
+  /// in a small room, close in a large one, with the rooms said and with both levels after a zoom.
+  @Test func theCanvasRoomHoldsEveryCardAtEitherLevel() async throws {
+    let session = try await Session.open(workspace)
+    let opened = try await session.liveCanvas(fitting: CGSize(width: 448, height: 998), faces: faces, icons: library).canvas
+    let rooms = try await session.liveCanvas(faces: faces, icons: library).canvas
+    let zoomed = try await session.liveCanvas(zoom: 1, faces: faces, icons: library).canvas
+    for (said, live) in [("opened", opened), ("rooms", rooms), ("zoomed", zoomed)] {
+      let scene = Scene(workspace: workspace, view: "landscape", faces: faces, icons: library, live: live)
+      for card in scene.cards { #expect(scene.bounds.contains(card.frame), "\(said): \(card.id) at \(card.frame) outside \(scene.bounds)") }
+    }
+  }
+
   @Test func aViewShowsACardForEveryBoxPlacedOnIt() throws {
     let view = try #require(workspace.views.first { $0.id == "landscape" })
     let scene = Scene(workspace: workspace, view: "landscape")

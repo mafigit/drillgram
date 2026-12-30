@@ -36,6 +36,15 @@ test('J105 Initial, Idle with a self-transition, Running with two regions, final
   await editor.expectShape(editor.element('Done'), 'finalState')
   expect((await editor.element('Start').boundingBox())!.width).toBeLessThanOrEqual(60)
 
+  // A state made a pseudostate says at once which one it is: an initial one, until another is picked.
+  await editor.openEditForm('Idle')
+  const form = page.getByRole('form', { name: 'Edit box' })
+  const uml = form.getByRole('combobox', { name: 'UML', exact: true })
+  await uml.selectOption('Pseudostate')
+  await expect(form.getByRole('combobox', { name: 'Pseudostate kind' })).toHaveValue('initial')
+  await uml.selectOption('State')
+  await form.getByRole('button', { name: 'Cancel', exact: true }).click()
+
   // Transitions: the trigger, the guard and the effect each in a field of their own, said on the
   // line as UML writes them.
   await editor.connectTransition('Start', 'Idle')

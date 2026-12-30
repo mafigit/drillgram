@@ -3658,7 +3658,8 @@ Test: `apps/web/e2e/j105-uml-state-machine.spec.ts`
 1. Open the app, press "Notation" beside the tabs and pick "UML state machine diagram". Open
    "Add shape".
 2. From the library "UML state" add the initial pseudostate "Start", the states "Idle" and
-   "Running" and the final state "Done".
+   "Running" and the final state "Done". Open the form of "Idle", pick "Pseudostate" under "UML",
+   then "State" again, and cancel.
 3. Connect "Start" to "Idle" and pick "Transition" under "UML relationship". Connect "Idle" to
    "Running" as a transition with the trigger "start", and "Running" to "Done" with the trigger
    "stop" and the effect "save()".
@@ -3674,7 +3675,8 @@ state, Choice, Fork, Join, Shallow history, Deep history, Entry point, Exit poin
 each a box with `uml` data (UML 4/15). A pseudostate is drawn as UML draws it, on a small card:
 the initial one a filled circle, a choice a diamond, fork and join a bar, a final state a bull's
 eye, a history an H (H\* when deep) in a circle, an entry point a small circle, an exit point one
-with a cross, a terminate a cross. A transition's form has a field each for its trigger, its
+with a cross, a terminate a cross. A box made a pseudostate in its form says "Initial" under
+"Pseudostate kind" at once, which it is saved as unless another is picked. A transition's form has a field each for its trigger, its
 guard and its effect, and its line says them as UML writes them (`tick [ready] / count()`), with
 an open arrow at the state it leads to; one part changes without the others. A card connected
 with itself (a self-transition) has a line that loops out of a free corner of the card and back

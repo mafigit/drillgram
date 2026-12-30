@@ -178,6 +178,10 @@ describe('what the form of a box asks', () => {
     expect(made('UseCase', 'person')).toEqual(['', [], [], [], undefined])
     expect(made('Profile')).toEqual(['folder', [], [], [], true])
     expect(made('State')).toEqual(['cloud', [], [], [], undefined])
+    // A pseudostate says which one it is: an initial one, as it is saved, until another is picked (J105).
+    expect(umlMade('box', boxFormOf({ kind: 'box', uml: 'Pseudostate' }), true).uml.kind).toBe('initial')
+    expect(umlMade('box', boxFormOf({ kind: 'box', uml: 'Pseudostate', pseudostate: 'fork' }), true).uml.kind).toBe('fork')
+    expect(umlMade('box', boxFormOf({ kind: 'box', uml: 'State' }), true).uml.kind).toBe('')
     const typed = boxFormOf({ kind: 'box', uml: 'Class' })
     typed.uml.attributes = ['-id: UUID']
     expect(umlMade('box', typed, true).uml).toMatchObject({ attributes: ['-id: UUID'], operations: [''] })

@@ -261,6 +261,9 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
       expect(saved).toMatchObject({ event: { details: { uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'id', value: '7' }, { feature: 'total', value: '42' }] } } } })
       expect(asks('b1')).toMatchObject({ form: { 'uml.type': 'Engine', 'uml.multiplicity': '' }, fields: [{ id: 'uml.type', label: 'Type' }, { id: 'uml.multiplicity', label: 'Multiplicity' }] })
       expect(asks('b2')).toMatchObject({ form: { 'uml.interaction': '' }, fields: [{ id: 'uml.interaction', as: 'choice', choices: [{ value: '', label: 'A new one, made when it is opened' }, { value: 'i1', label: 'Place an order' }] }] })
+      // Picked just now, a pseudostate is an initial one, and says so.
+      const vertex = shownBy(core.sessions.boxForm(handle, { box: 'b1', form: { ...asks('b1').form, 'uml.metaclass': 'Pseudostate' }, changed: 'uml.metaclass' }))
+      expect(vertex.form['uml.kind']).toBe('initial')
       expect(asks('b3')).toMatchObject({ form: { 'uml.kind': 'fork' }, fields: [{ id: 'uml.kind', as: 'choice', label: 'Pseudostate kind', under: 'Style' }] })
     } finally {
       core.sessions.free(handle)

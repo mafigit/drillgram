@@ -63,6 +63,8 @@ struct BoxForm {
     icons: Option<Value>,
     /// "Add constraint" opened it (J113, #42): its OCL is asked for whatever else it is made.
     constrains: bool,
+    /// "Add port" opened it (J109): its name is asked for so.
+    is_port: bool,
 }
 
 /// What a box is in UML or SysML; `''` for nothing.
@@ -175,6 +177,7 @@ impl BoxForm {
             linked: None,
             icons: None,
             constrains: false,
+            is_port: false,
         }
     }
 
@@ -261,6 +264,7 @@ impl BoxForm {
     fn asked(ws: &Workspace, view: &View, asked: &Value) -> Result<Self, Fault> {
         let mut form = Self::started(ws, view, asked)?;
         form.constrains = form.of.is_none() && asked["constraintOn"].is_object();
+        form.is_port = form.of.is_none() && asked["portOn"].is_string();
         let changed = asked["changed"].as_str();
         let typed = asked["form"].as_object();
         if let Some(typed) = typed {
@@ -333,7 +337,7 @@ impl BoxForm {
     fn fields(&self, ws: &Workspace) -> Vec<Value> {
         let mut all = Vec::new();
         let note = self.is_note();
-        if !note || self.constrains {
+        if !note || self.constrains || self.is_port {
             all.push(field("name", "text", "Title", json!({})));
         }
         let sysml = self.in_sysml();
@@ -527,9 +531,6 @@ fn missing(field: &str, says: &str) -> Value {
 
 /// `addPortEvent`: the port the form is of, on the border of the box `id`, whatever kind it says it is.
 fn port_on(opened: &Opened, form: &BoxForm, id: &str) -> Result<Value, Fault> {
-    if trim(&form.name).is_empty() {
-        return Ok(missing("name", UNNAMED));
-    }
     port_owner(&opened.workspace, opened.view(), id)?;
     let change = event(vec![
         ("type", Some(json!("portAdded"))),
@@ -591,8 +592,9 @@ pub(in super::super) fn saved(
         }
         edit_box_event(&opened, measure, id, form.name, said)?
     } else {
-        // A note goes by its text, and so does a constraint.
-        if !form.is_note() && !form.is_constraint() && trim(&form.name).is_empty() {
+        // A note goes by its text, and so does a constraint; a port never.
+        let by_text = !form.is_port && (form.is_note() || form.is_constraint());
+        if !by_text && trim(&form.name).is_empty() {
             return Ok(missing("name", UNNAMED));
         }
         if let Some(id) = asked["portOn"].as_str() {

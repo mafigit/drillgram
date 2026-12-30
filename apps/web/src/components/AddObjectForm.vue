@@ -29,7 +29,7 @@ const props = defineProps<{
   kind: ElementKind
   /** Changing an object that is there, not making a new one. */
   edit?: boolean
-  /** Opened by "Add constraint" on a box or a line (J113, #42): then it asks for its OCL. */
+  /** Opened by "Add port" (J109) or "Add constraint" (J113, #42): then it asks for the port's name, the constraint's OCL. */
   adds?: BoxFormAsked['adds']
   /**
    * Gathered from other workspaces (J99): their names. Its name, description and external are

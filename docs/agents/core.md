@@ -2561,8 +2561,8 @@ the core is compared with.
   `{new, form, portOn: box}` gives `portAdded`, `{new, form, constraintOn: {object}}` or `{connection}` gives
   `constraintAdded` (`addPortEvent`, `addConstraintEvent` of `session/boxes.ts`). A constraint wants its OCL first
   (`{missing: {"uml.specification": "Give it its OCL."}}`) and no title. A box or a line that is gone, or that takes none, is
-  refused in the words of `add_port` and `add_constraint`. `constraintOn` goes to `boxForm` too: the OCL is then asked for,
-  and the title, whatever else the form is made.
+  refused in the words of `add_port` and `add_constraint`. `portOn` and `constraintOn` go to `boxForm` too:
+  the title is then asked for, and a constraint's OCL, whatever else the form is made, and a port wants its name even as a note.
 - `boxSaved` `{name, details, box}` or `{name, details, kind, at? | middle?}` (`addBoxEvent`, `editBoxEvent` of apps/web
   `session/boxes.ts`; `edit.rs`, which the tools use too): what a person's form of a box saves, the `event` to give
   `session_event`, with the room its card needs and its place. `details` are the form's, tidied as the event is applied.
@@ -2733,7 +2733,7 @@ beside two profiles with stereotypes of one name (5,952 and 4,170 times), 60 tim
 2026-12-30, whole and broken ones); and 900 forms of boxes of the corpus, some made UML or SysML first, and new ones by
 seed, typed into and picked in (1,557 and 418 times, 58 of the forms a table's, 114 a class's, 176 of another kind of UML,
 30 with tags, 247 of a SysML box), each saved on both sides, and `rowsPasted` by seed; the forms of "Add port" and "Add constraint" on 300 boxes and lines of
-the corpus by seed (62 ports, 49 constraints on a box and 20 on a line on 2026-12-30, 16 refused); one opened and saved with nothing
+the corpus by seed (64 ports, 55 constraints on a box and 24 on a line on 2026-12-30, 103 asked for more first, 16 refused); one opened and saved with nothing
 typed changes nothing. `BOX_FIELDS_COUNTS=<file>` writes the counts, `<file>.uml`, `<file>.rows` and `<file>.on` those of the kinds of
 UML, of the SysML rows and of the ports and constraints.
 `js/__tests__/lineFields.spec.ts` holds `lineForm` and `lineSaved` to `session/lineFormMenu.ts` so (`webLineForm.ts`), as

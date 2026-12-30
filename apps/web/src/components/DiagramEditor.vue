@@ -789,6 +789,8 @@ function startAddingPort(objectId: string) {
  * sticks the note on that box, or ties it to that line.
  */
 const addingConstraintOn = ref<ConstraintOn>()
+/** What the open form puts on a box or a line: it asks for what that needs, whatever else it is made. */
+const addsOnto = computed(() => (addingPortOn.value ? 'port' : addingConstraintOn.value && 'constraint'))
 
 /** "Add constraint" on a card (UML 10/15): the form of an OCL constraint, a note stuck on that card. */
 function startAddingConstraint(objectId: string) {
@@ -4785,7 +4787,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               v-model:name="newName"
               v-model:details="newDetails"
               :kind="addingKind"
-              :adds="addingConstraintOn && 'constraint'"
+              :adds="addsOnto"
               :classes="umlClasses"
               :interactions="interactionChoices"
               :uml-in-use="umlView"
@@ -5037,7 +5039,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           v-model:name="newName"
           v-model:details="newDetails"
           :kind="addingKind"
-          :adds="addingConstraintOn && 'constraint'"
+          :adds="addsOnto"
           :classes="umlClasses"
           :interactions="interactionChoices"
           :uml-in-use="umlView"

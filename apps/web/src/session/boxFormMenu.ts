@@ -58,8 +58,11 @@ export interface BoxFormAsked {
   kind: ElementKind
   /** Of a box that is there, not of a new one. */
   edit?: boolean
-  /** Opened by "Add constraint" on a box or a line (J113, #42): its OCL is asked for whatever else the form is made. */
-  adds?: 'constraint'
+  /**
+   * Opened by "Add port" on a box (J109) or "Add constraint" on a box or a line (J113, #42): a port's name and a
+   * constraint's OCL are asked for whatever else the form is made.
+   */
+  adds?: 'port' | 'constraint'
   details: BoxFormDetails
   /** Code's language and what it is there, as picked: together its technology. */
   code: { language: string; construct: string }
@@ -463,11 +466,12 @@ export function rowsPasted({ text, at, rows }: { text: string; at: number; rows:
 
 /**
  * What a new box is still to say before it is added, by its field: a name, as only a note and a constraint go by their
- * text, and the OCL of a constraint on a box or a line.
+ * text and a port never does, and the OCL of a constraint on a box or a line.
  */
 export function missingOf({ edit, adds, details, linked }: BoxFormAsked, name: string): Record<string, string> | undefined {
   if (edit || linked !== undefined) return undefined
-  if (!isNote(details) && !isConstraint(details) && name.trim() === '') return { name: 'Give it a name.' }
+  const goesByText = adds !== 'port' && (isNote(details) || isConstraint(details))
+  if (!goesByText && name.trim() === '') return { name: 'Give it a name.' }
   if (adds === 'constraint' && !details.uml.specification?.trim()) return { 'uml.specification': 'Give it its OCL.' }
   return undefined
 }

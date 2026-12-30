@@ -52,6 +52,10 @@ import XCTest
     app.buttons["View"].tap()
     app.buttons["view: Shop API: Checkout"].tap()
     XCTAssertTrue(card("Basket").waitForExistence(timeout: Journey.patience))
+    // The flow's cards are in the tree some 0.6 s before its canvas is laid out, without a frame
+    // yet: a pinch then is aimed at infinity (iOS 27.2, the check of 41041bd0). On screen first.
+    let shown = Expected(predicate: NSPredicate(format: "isHittable == true"), object: card("Basket"))
+    XCTAssertEqual(Waiter().wait(for: [shown], timeout: Journey.patience), .completed, "the flow's canvas shown")
     card("Basket").pinch(withScale: 3, velocity: 3)
     card("Basket").pinch(withScale: 3, velocity: 3)
     XCTAssertFalse(minimap.exists, "a flow's steps take that corner")

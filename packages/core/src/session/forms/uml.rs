@@ -344,7 +344,7 @@ impl UmlForm {
         Value::Object(all)
     }
 
-    fn text(&self, part: &str) -> &str {
+    pub(super) fn text(&self, part: &str) -> &str {
         let said = self.said.get(part).and_then(Value::as_str);
         said.unwrap_or_default()
     }

@@ -12,7 +12,7 @@ use super::edit::{box_of, constraint_called, event, relationship, text};
 use super::schema::{Schema, id, object, parse_args};
 use super::{Answered, Fault, Session, refused};
 use crate::boxes::is_placed;
-use crate::model::{ModelObject, Workspace};
+use crate::model::{ModelObject, View, Workspace};
 use crate::ocl::{Stop, Unread, check::check_constraints, parse_document};
 
 /// The tools `run` runs, in the reference's order.
@@ -106,6 +106,26 @@ fn constraint_now(ws: &Workspace, id: &str, said: &mut Map<String, Value>) -> Re
     Ok(())
 }
 
+/// That a constraint can go on this line of the open view.
+pub(super) fn constrains_line(ws: &Workspace, view: &View, line: &str) -> Result<(), Fault> {
+    relationship(ws, line)?;
+    if !view.connections.iter().any(|shown| shown == line) {
+        return refused(format!("Relationship {line} is not shown on this view."));
+    }
+    Ok(())
+}
+
+/// That a constraint can go on this box of the open view.
+pub(super) fn constrains_box(ws: &Workspace, view: &View, id: &str) -> Result<(), Fault> {
+    if !is_placed(view, id) {
+        return refused(format!("Box {id} is not on this view."));
+    }
+    if box_of(ws, id)?.shape.as_deref() == Some("stickyNote") {
+        return refused("A constraint goes on a box that is no sticky note.");
+    }
+    Ok(())
+}
+
 fn add_constraint(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
     let schema = Schema::Object {
         fields: vec![
@@ -123,19 +143,11 @@ fn add_constraint(session: &mut Session, args: Option<&Value>, at: &str) -> Answ
     let opened = session.opened()?;
     let (ws, view) = (&opened.workspace, opened.view());
     let (on, target) = if let Some(line) = text(&args, "relationship_id") {
-        relationship(ws, line)?;
-        if !view.connections.iter().any(|shown| shown == line) {
-            return refused(format!("Relationship {line} is not shown on this view."));
-        }
+        constrains_line(ws, view, line)?;
         ("connection", line)
     } else {
         let id = text(&args, "box_id").unwrap_or_default();
-        if !is_placed(view, id) {
-            return refused(format!("Box {id} is not on this view."));
-        }
-        if box_of(ws, id)?.shape.as_deref() == Some("stickyNote") {
-            return refused("A constraint goes on a box that is no sticky note.");
-        }
+        constrains_box(ws, view, id)?;
         ("object", id)
     };
     let specification = text(&args, "specification").unwrap_or_default();

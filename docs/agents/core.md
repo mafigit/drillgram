@@ -2545,7 +2545,8 @@ the core is compared with.
   what the field's `parts` ask, a text each by its id. `row` is what one is called ("Flow 1"), `adds` the button that adds
   one with the `entry` it adds and the part that gets the cursor (`focus`), `removes` the one that takes one away. What
   else an entry says, `from`, is given back with it: a flow that is not changed keeps the text it was read from. Its
-  colour, its style, "Add constraint" and "Delete" are no fields: they are events of their own, at once.
+  colour, its style, "Add constraint" and "Delete" are no fields: colour, style and "Delete" are events of their own, at
+  once, and "Add constraint" opens the form of a constraint on the line (`boxSaved` with `constraintOn`).
 - `lineSaved` `{line, form}` → `{events}`: what the form saves, each to give `session_event` in its order: one for the label
   and the technology, one for its ends and parts in UML, one for what it says in SysML, none where nothing was changed.
   **A field that `asks: "save"`, a kind, is saved as
@@ -2555,6 +2556,12 @@ the core is compared with.
 - `boxSaved` `{box, form}` or `{new, form, at? | middle?}`, the `form` of `boxForm`: `{event}`, as with `details` below, or `{missing}`:
   what is to be said first, by the field (`{name: "Give it a name."}`, of a new box alone). What the form does not hold stays as
   the box has it, and so does what is another workspace's, whatever the form says.
+  The form of "Add port" and of "Add constraint" is that of a new box, a port (`{kind: 'box', uml: {metaclass: 'Port'}}`) or
+  a constraint (`{kind: 'box', shape: 'stickyNote', uml: {metaclass: 'Constraint'}}`), and is saved with where it goes:
+  `{new, form, portOn: box}` gives `portAdded`, `{new, form, constraintOn: {object}}` or `{connection}` gives
+  `constraintAdded` (`addPortEvent`, `addConstraintEvent` of `session/boxes.ts`). A constraint wants its OCL first
+  (`{missing: {"uml.specification": "Give it its OCL."}}`) and no title. A box or a line that is gone, or that takes none, is
+  refused in the words of `add_port` and `add_constraint`.
 - `boxSaved` `{name, details, box}` or `{name, details, kind, at? | middle?}` (`addBoxEvent`, `editBoxEvent` of apps/web
   `session/boxes.ts`; `edit.rs`, which the tools use too): what a person's form of a box saves, the `event` to give
   `session_event`, with the room its card needs and its place. `details` are the form's, tidied as the event is applied.
@@ -2724,9 +2731,10 @@ of SysML that says all its kind can, saved 40 to 240 times with other texts and 
 beside two profiles with stereotypes of one name (5,952 and 4,170 times), 60 times with other rows of SysML (8,190 on
 2026-12-30, whole and broken ones); and 900 forms of boxes of the corpus, some made UML or SysML first, and new ones by
 seed, typed into and picked in (1,557 and 418 times, 58 of the forms a table's, 114 a class's, 176 of another kind of UML,
-30 with tags, 247 of a SysML box), each saved on both sides, and `rowsPasted` by seed; one opened and saved with nothing
-typed changes nothing. `BOX_FIELDS_COUNTS=<file>` writes the counts, `<file>.uml` and `<file>.rows` those of the kinds of
-UML and of the SysML rows.
+30 with tags, 247 of a SysML box), each saved on both sides, and `rowsPasted` by seed; the forms of "Add port" and "Add constraint" on 300 boxes and lines of
+the corpus by seed (62 ports, 49 constraints on a box and 20 on a line on 2026-12-30, 16 refused); one opened and saved with nothing
+typed changes nothing. `BOX_FIELDS_COUNTS=<file>` writes the counts, `<file>.uml`, `<file>.rows` and `<file>.on` those of the kinds of
+UML, of the SysML rows and of the ports and constraints.
 `js/__tests__/lineFields.spec.ts` holds `lineForm` and `lineSaved` to `session/lineFormMenu.ts` so (`webLineForm.ts`), as
 every kind of UML and of SysML, with all it can say: each made every other kind (3,360 picks), and typed into and saved by
 seed (6,934 times on 2026-12-30, 1,340 of them the flows it carries, 335 times one with the text it was read from kept); and

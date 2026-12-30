@@ -894,6 +894,20 @@ fn detach_note(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
     commit(session, &change, at)
 }
 
+/// The box a port goes on: one on the open view, or the one the view is inside.
+pub(super) fn port_owner(ws: &Workspace, view: &View, id: &str) -> Result<(), Fault> {
+    if view.scope.as_deref() != Some(id) {
+        visible(view, id)?;
+    }
+    let owner = box_of(ws, id)?;
+    if owner.shape.as_deref() == Some("stickyNote")
+        || owner.uml.as_ref().and_then(|u| u.get("metaclass")) == Some(&json!("Port"))
+    {
+        return refused("A port goes on a box that is no sticky note and no port.");
+    }
+    Ok(())
+}
+
 fn add_port(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
     let uml_text = || Schema::text(Some(1.0), 200.0);
     let names = || Schema::Array {
@@ -918,15 +932,7 @@ fn add_port(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
     let opened = session.opened()?;
     let (ws, view) = (&opened.workspace, opened.view());
     let owner_id = text(&args, "box_id").unwrap_or_default();
-    if view.scope.as_deref() != Some(owner_id) {
-        visible(view, owner_id)?;
-    }
-    let owner = box_of(ws, owner_id)?;
-    if owner.shape.as_deref() == Some("stickyNote")
-        || owner.uml.as_ref().and_then(|u| u.get("metaclass")) == Some(&json!("Port"))
-    {
-        return refused("A port goes on a box that is no sticky note and no port.");
-    }
+    port_owner(ws, view, owner_id)?;
     let name = text(&args, "name").unwrap_or_default().to_string();
     let change = event(vec![
         ("type", Some(json!("portAdded"))),

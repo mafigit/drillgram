@@ -5,9 +5,10 @@
 use serde_json::{Map, Value, json};
 
 use super::super::box_menus::box_asked;
-use super::super::edit::{Wanted, add_box_event, edit_box_event};
+use super::super::constraints::{constrains_box, constrains_line};
+use super::super::edit::{Wanted, add_box_event, edit_box_event, event, port_owner};
 use super::super::read::Stereotype;
-use super::super::{Fault, Session};
+use super::super::{Fault, Opened, Session, refused};
 use super::choices::{
     code_of, code_technology, construct_choices, constructs, languages, shapes, sysml_kinds,
     sysml_name, uml_kinds,
@@ -28,6 +29,7 @@ use crate::text::Measure;
 /// `CODE_STARTS`: what code starts as unless a language was picked.
 const CODE_STARTS: &str = "Go struct";
 const NOTHING: &str = "A form is of a box or of a kind.";
+const UNNAMED: &str = "Give it a name.";
 
 /// What the form of a box holds: what the box says, or a new one starts with, and over it what was typed.
 struct BoxForm {
@@ -511,7 +513,61 @@ pub(in super::super) fn form(ws: &Workspace, view: &View, asked: &Value) -> Resu
     Ok(BoxForm::asked(ws, view, asked)?.told(ws))
 }
 
-/// `{box, form}` or `{new, form, at? | middle?}` → `{event}`, or `{missing}`: what is to be said first, by its field.
+/// What is to be said first, by its field.
+fn missing(field: &str, says: &str) -> Value {
+    json!({ "missing": { field: says } })
+}
+
+/// `addPortEvent`: the port the form is of, on the border of the box `id`, whatever kind it says it is.
+fn port_on(opened: &Opened, form: &BoxForm, id: &str) -> Result<Value, Fault> {
+    if trim(&form.name).is_empty() {
+        return Ok(missing("name", UNNAMED));
+    }
+    port_owner(&opened.workspace, opened.view(), id)?;
+    let change = event(vec![
+        ("type", Some(json!("portAdded"))),
+        ("view", Some(json!(opened.view_id))),
+        ("object", Some(json!(id))),
+        ("name", Some(json!(form.name))),
+        ("uml", form.said().remove("uml")),
+    ]);
+    // What a part has from its definition is added there: refused as the change would be.
+    match inherited_change_problem(&opened.workspace, &change) {
+        Some(problem) => refused(problem),
+        None => Ok(json!({ "event": change })),
+    }
+}
+
+/// `addConstraintEvent`: the constraint the form is of, on a box or a line.
+fn constraint_on(opened: &Opened, form: &BoxForm, on: &Value) -> Result<Value, Fault> {
+    let specification = trim(form.members.text("specification"));
+    if specification.is_empty() {
+        return Ok(missing("uml.specification", "Give it its OCL."));
+    }
+    let (ws, view) = (&opened.workspace, opened.view());
+    let (key, id) = match (on["object"].as_str(), on["connection"].as_str()) {
+        (Some(id), None) => ("object", id),
+        (None, Some(line)) => ("connection", line),
+        _ => return refused("A constraint is on a box or on a line."),
+    };
+    if key == "object" {
+        constrains_box(ws, view, id)?;
+    } else {
+        constrains_line(ws, view, id)?;
+    }
+    // Without a title it goes by its OCL (J113).
+    let name = Some(trim(&form.name)).filter(|name| !name.is_empty());
+    let change = event(vec![
+        ("type", Some(json!("constraintAdded"))),
+        ("view", Some(json!(opened.view_id))),
+        (key, Some(json!(id))),
+        ("specification", Some(json!(specification))),
+        ("name", name.map(Value::from)),
+    ]);
+    Ok(json!({ "event": change }))
+}
+
+/// `{box, form}` or `{new, form, at? | middle? | portOn? | constraintOn?}` → `{event}`, or `{missing}`.
 pub(in super::super) fn saved(
     session: &mut Session,
     asked: &Value,
@@ -530,7 +586,13 @@ pub(in super::super) fn saved(
     } else {
         // A note goes by its text, and so does a constraint.
         if !form.is_note() && !form.is_constraint() && trim(&form.name).is_empty() {
-            return Ok(json!({ "missing": { "name": "Give it a name." } }));
+            return Ok(missing("name", UNNAMED));
+        }
+        if let Some(id) = asked["portOn"].as_str() {
+            return port_on(&opened, &form, id);
+        }
+        if asked["constraintOn"].is_object() {
+            return constraint_on(&opened, &form, &asked["constraintOn"]);
         }
         add_box_event(
             &opened,

@@ -16,19 +16,19 @@ use crate::session::lesson::{Bookmark, read_all};
 
 /// A workspace there is; without a `role` it is the learner's own.
 #[derive(Deserialize)]
-struct There {
-    id: String,
-    name: String,
+pub(crate) struct There {
+    pub id: String,
+    pub name: String,
     #[serde(default)]
     role: Option<String>,
 }
 
 #[derive(Deserialize)]
-pub(super) struct Asked {
+pub(crate) struct Asked {
     #[serde(default)]
     bookmarks: Value,
     #[serde(default)]
-    workspaces: Vec<There>,
+    pub workspaces: Vec<There>,
     /// The course pressed.
     #[serde(default)]
     course: String,
@@ -68,7 +68,7 @@ impl Asked {
     }
 
     /// The learner's own workspace of this name.
-    fn named(&self, name: &str) -> Option<&There> {
+    pub(crate) fn named(&self, name: &str) -> Option<&There> {
         let own = |one: &There| one.role.as_deref().unwrap_or("owner") == "owner";
         self.workspaces
             .iter()
@@ -197,6 +197,22 @@ fn card(course: &Entry, asked: &Asked) -> Applied<Value> {
         say("card", json!(card));
     }
     Ok(Value::Object(said))
+}
+
+/// The course after one, to go on with at its end (`courseAfter`), and what the button of its card that goes on says.
+pub(crate) fn after<'c>(
+    courses: &'c Courses,
+    id: &str,
+    asked: &Asked,
+) -> Applied<Option<(&'c str, Value)>> {
+    let after = courses.all.iter().skip_while(|course| course.id != id);
+    let next = after.skip(1).find(|course| course.tutorial.is_some());
+    let Some(next) = next else {
+        return Ok(None);
+    };
+    let card = card(next, asked)?;
+    let button = card["buttons"].as_array().and_then(|all| all.last());
+    Ok(button.map(|button| (next.id.as_str(), button["about"].clone())))
 }
 
 /// `{do: "cards", bookmarks, workspaces}` → the catalogue: its `title`, what it is `about`, and `courses`.

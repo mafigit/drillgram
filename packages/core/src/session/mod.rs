@@ -60,6 +60,8 @@ mod landing;
 #[cfg(feature = "full")]
 mod lay;
 pub(crate) mod lesson;
+#[cfg(feature = "full")]
+mod lesson_panel;
 pub mod look;
 #[cfg(feature = "full")]
 mod model_views;

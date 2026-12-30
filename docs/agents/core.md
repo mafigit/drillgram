@@ -2373,7 +2373,7 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`, `quickMenu.ts`,
-`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `boxFormMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `modelViews.ts`, `composeCompared.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
+`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `boxFormMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `modelViews.ts`, `composeCompared.ts`, `lessonShown.ts`, `quizShown.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
 the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
@@ -2581,6 +2581,24 @@ the core is compared with.
   there, on the grid, or in the free place nearest to that. Without it, as from the toolbar, the model gives it its usual
   place. A box the view has or cannot take is `{refused}` in the words of the tool `place_box`.
   `js/__tests__/boxPlaced.spec.ts` compares them.
+- `lesson` `{tutorials, workspaces, open?, quiz?, touch?, courses?, widths}` (`lessonShown` of apps/web `session/lessonShown.ts`;
+  `session/lesson_panel.rs`): the lesson of the course this workspace is for, as its panel shows it (J118, J119, J159, J166),
+  its checks run now; `null` where there is none or it is closed. `tutorials` as a tool gets them, `workspaces`
+  `[{id, name, role?}]`; `{wants: [{want: "courses"}]}` and `{needs}` as elsewhere. It only looks: a lesson nobody opened yet
+  is shown as it would open, and a step its checks finish is kept by the tools (`tutorial_status`).
+  - `where`, `brief` (the folded rail), `passed` (its tick), `progress` 0 to 100; with `open.outline` the `outline` in its
+    parts, `open` or folded, with what a jump asks first; `step` with its `text` in Markdown (`#show:<name>` lights a control),
+    `checks` with their `sign` and `why`, `quiz`, `clues`, `help` and `remember`; `foot`, a question or Back and Next or
+    Finish; at the end of the course `end` in the place of `step` and `foot`. Every button has its `key`, and `look`:
+    `strong` is the one to press. `short`: on a phone at rest its text may be cut, and `pairAgain` and `remember` wait until
+    the sheet is pulled up. A button of the help that is `off` stays there, dimmed; `lights` names the control of "Show me".
+  - `open` is what is open in the panel, which the client keeps while the step is open: `hints` asked for, `gate` (Next or
+    Finish pressed with the step not done), `back` (Back at the start of a part), `outline`, `jump` a module, `unfolded` by the
+    parts' titles, `ended`, `picking`, `solving`, `lit`, `going`.
+  - `quiz` is the draft of its quiz, a value the client keeps and does not read; without it the quiz is as the bookmark keeps
+    it. `quizPressed` `{course, step, quiz?, answer?, press, courses?}` → `{quiz}`, the draft after `{choose}`, `{hold}`,
+    `{put, card?}` or `{move, by}` (`quizPressed` of apps/web `session/quizShown.ts`); `answer`: the one kept, where there is
+    no draft yet.
 - `composeCompared` `{box, text?}` (`composeCompared` of apps/web `session/composeCompared.ts`; `session/compose_panel.rs`):
   the panel "Compare with Docker Compose" of a box (J100). Its `title`; with the `text` of a file the `lists` that have
   something, in their order, or `none`, what is said where nothing differs, or the `problem`, with its line. A line has a
@@ -2754,6 +2772,11 @@ containers added, 484 updated, the panel compared again after each and after an 
 4,000 seeded sets of bookmarks and workspaces (two courses more, being written, beside the catalogue's), and presses every
 course: 5,354 opened where they were left, 869 begun in a workspace that is there, 4,449 made, on 2026-12-30.
 `COURSE_CARDS_COUNTS=<file>` writes the counts.
+
+`js/__tests__/tutorials.spec.ts` holds `lesson` to apps/web's `session/lessonShown.ts` and `session/quizShown.ts` as JSON text,
+after the calls of its plays and at every step of every course, with this and that open in the panel by seed (5,478 panels on
+2026-12-30, 520 of them at the end of the course), and `quizPressed` press by press (2,145). `DRILLGRAM_LESSON_REPORT=<file>`
+writes the counts, under `shown`.
 
 `js/__tests__/hintMenu.spec.ts` holds `hints` to apps/web's `session/hintMenu.ts` as JSON text, on a tenth of the
 corpus's workspaces and 1,500 seeded ones of C4, UML, OCL and SysML (24,662 panels on 2026-12-30, 85,524 hints), and

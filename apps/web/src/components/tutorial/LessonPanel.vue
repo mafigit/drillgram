@@ -22,7 +22,7 @@ import { openCourse } from '../../composables/useLesson'
 import type { Lesson } from '../../composables/useLesson'
 import { courseAfter } from '../../tutorials/catalogue'
 import { SHOW_ME } from '../../tutorials/anchors'
-import { forTouch } from '../../tutorials/touch'
+import { lessonShown } from '../../session/lessonShown'
 import LessonQuiz from './LessonQuiz.vue'
 
 // The lesson of a tutorial (Tutorial 2/11, design brief on #48): a column beside the canvas, not
@@ -44,7 +44,6 @@ const props = defineProps<{
 const lesson = props.lesson
 const tutorial = lesson.tutorial
 const step = lesson.step
-const module = lesson.module
 
 /**
  * On a phone: pulled up for the whole step. A new step lets it rest again, so the canvas gets its
@@ -54,7 +53,7 @@ const module = lesson.module
  */
 const expanded = ref(false)
 const whole = computed(() => !props.narrow || expanded.value)
-const textCut = computed(() => !whole.value && step.value?.kind !== 'read' && step.value?.kind !== 'quiz')
+const textCut = computed(() => !whole.value && (now.value?.short ?? false))
 watch(
   () => step.value?.id,
   () => (expanded.value = false),
@@ -138,60 +137,70 @@ watch(
   { immediate: true },
 )
 
-// The header: where in the whole course and in the module, always whole, and the module's title
-// on a line of its own under them (#57, J159).
-const whereModule = computed(() => `Module ${lesson.place.value.module + 1} of ${tutorial.value?.modules.length ?? 0}`)
-const whereStep = computed(() => `Step ${lesson.place.value.index + 1} of ${module.value?.steps.length ?? 0}`)
-/** How far into the whole course the open step is, 0 to 100: the hairline under the header. */
-/** The steps done of all, as the end says them ("1 of 7 steps done"), from the bookmark: no check runs for it. */
-const progress = computed(() => {
-  const all = new Set(tutorial.value?.modules.flatMap((one) => one.steps.map((step) => step.id)) ?? [])
-  if (all.size === 0) return 0
-  const finished = new Set(lesson.bookmark.value?.finished ?? [])
-  return Math.round(([...all].filter((id) => finished.has(id)).length / all.size) * 100)
-})
-/** The rail's words: the step of the module, and the checks passed, said as what they are (J166). */
-const brief = computed(() => {
-  const at = lesson.place.value
-  const steps = `Step ${at.index + 1} of ${module.value?.steps.length ?? 0}`
-  const checks = lesson.checks.value
-  return checks.length > 0 ? `${steps} · ${lesson.passed.value} of ${checks.length} checks` : steps
-})
+/** The course to go on with after this one, and what its press does. */
+const router = useRouter()
+const { shown: courseShown } = useCourses()
+const nextCourse = computed(() => (lesson.entry.value ? courseAfter(lesson.entry.value.id) : undefined))
+/** The parts of the outline the learner folded or unfolded. */
+const unfolded = ref<Record<string, boolean>>({})
 
-const text = computed(() => {
-  const now = step.value
-  if (!now) return ''
-  // A finger taps: a step without words of its own for touch gets them from its text (#57).
-  return renderMarkdown(props.touch ? (now.touch ?? forTouch(now.text)) : now.text)
+/** What the lesson shows, in words and in its order (session/lessonShown.ts). */
+const shown = computed(() => {
+  const course = tutorial.value
+  if (!course) return undefined
+  const next = nextCourse.value
+  return lessonShown({
+    entry: lesson.entry.value,
+    course,
+    place: lesson.place.value,
+    bookmark: lesson.bookmark.value,
+    checks: lesson.checks.value,
+    result: lesson.result.value,
+    done: lesson.done,
+    jumpPlace: lesson.jumpPlace,
+    ...(next && { next: { course: next.id, says: courseShown(next).buttons.at(-1)?.about ?? '' } }),
+    open: {
+      hints: lesson.hintsShown.value,
+      gate: lesson.gate.value,
+      back: lesson.backAsked.value,
+      outline: lesson.outline.value,
+      jump: lesson.jumpTo.value,
+      unfolded: unfolded.value,
+      ended: lesson.ended.value,
+      picking: lesson.picking.value,
+      solving: lesson.solving.value,
+      lit: lesson.spot.value !== undefined,
+      going: lesson.starting.value !== undefined,
+    },
+    nameOf: props.nameOf,
+    touch: props.touch,
+  })
 })
-/**
- * "What to remember", on the module's last step, once that step is behind the learner: a quiz
- * answered right, a step's checks passed (J159). Shown before, it gave a quiz's answer away.
- */
-const remember = computed(() => {
-  const now = step.value
-  if (!lesson.lastOfModule.value || !module.value?.remember || !now) return undefined
-  const earned = now.kind === 'quiz' ? (lesson.result.value?.right ?? false) : now.kind === 'read' || lesson.allPassed.value
-  return earned ? renderMarkdown(module.value.remember) : undefined
-})
-/** An open check's reason, unless the open check above gave the same one (J159). */
-const whyOf = (at: number) => {
-  const checks = lesson.checks.value
-  const why = checks[at]?.why
-  if (!why || checks[at]!.pass) return undefined
-  return checks.slice(0, at).some((one) => !one.pass && one.why === why) ? undefined : why
+const now = computed(() => shown.value?.step)
+const text = computed(() => renderMarkdown(now.value?.text ?? ''))
+const remember = computed(() => now.value?.remember && renderMarkdown(now.value.remember.text))
+const VARIANTS = { strong: 'default', outline: 'outline', plain: 'ghost' } as const
+const HELP = { clue: MessageCircleQuestionMarkIcon, show: ScanSearchIcon, solve: WandSparklesIcon }
+
+/** What a button of the lesson does, by its key. */
+function press(key: string) {
+  switch (key) {
+    case 'clue': return void lesson.hintsShown.value++
+    case 'show': return lesson.showMe()
+    case 'solve': return void lesson.solve()
+    case 'cancel': return void (lesson.jumpTo.value = undefined)
+    case 'jump': return void lesson.jump(lesson.jumpTo.value!)
+    case 'anyway': return lesson.last.value ? lesson.finish() : lesson.forward(true)
+    case 'goBack': return void lesson.goBack()
+    case 'stay': return void (lesson.gate.value = lesson.backAsked.value = false)
+    case 'back': return lesson.back()
+    case 'next': return lesson.forward()
+    // Finish: the course is done; with its step not done, asked first, as Next is.
+    case 'finish': return lesson.notDone() ? void (lesson.gate.value = true) : lesson.finish()
+    case 'course': return void openCourse(nextCourse.value!, router)
+    case 'review': return lesson.review()
+  }
 }
-const hints = computed(() => (step.value?.hints ?? []).map((hint) => (props.touch ? forTouch(hint) : hint)))
-const solvable = computed(() => step.value?.kind === 'do' || step.value?.kind === 'fix')
-
-/** Next is the button to press: every check passes, the quiz is answered right, or there is nothing to do. */
-const ready = computed(() => {
-  const now = step.value
-  if (!now) return false
-  if (now.kind === 'quiz') return lesson.result.value?.right ?? false
-  if (now.kind === 'read') return true
-  return lesson.allPassed.value
-})
 
 /** A link "Show me" in the text: lights its control instead of going anywhere. */
 function onText(event: MouseEvent) {
@@ -214,68 +223,6 @@ useEventListener(
 onKeyStroke('Escape', () => {
   if (lesson.spot.value !== undefined) lesson.spot.value = undefined
 })
-
-/** What Next asks first: a quiz as a step with checks does (J166). */
-const gateWords = computed(() =>
-  step.value?.kind === 'quiz' ? 'The question is not answered right yet: continue anyway?' : `${lesson.passed.value} of ${lesson.checks.value.length} done: continue anyway?`,
-)
-const jumping = computed(() => (lesson.jumpTo.value === undefined ? undefined : tutorial.value?.modules[lesson.jumpTo.value]))
-/** What the jump asked about does, in words, before it is made: where, and what stays (#57). */
-const jumpWords = computed(() => {
-  const to = lesson.jumpTo.value
-  const title = jumping.value?.title
-  if (to === undefined || title === undefined) return ''
-  const where = lesson.jumpPlace(to)
-  if (where.kind === 'new') return `Jumping to "${title}" opens a new, empty workspace for it, "${where.name}". This workspace keeps its diagram.`
-  if (where.kind === 'there' && where.own) return `Jumping to "${title}" opens your workspace "${where.name}" again, with your diagram as you left it.`
-  if (where.kind === 'there') return `Jumping to "${title}" opens the course's workspace "${where.name}" and puts the start of that module there. "${where.here}" keeps your diagram.`
-  if (where.own) return `Jumping to "${title}" replaces your own diagram here with the start of that module. One undo brings it back.`
-  return `Jumping to "${title}" replaces the diagram with the start of that module. One undo brings it back.`
-})
-
-/** What Back from the first step of a part does, in words, before it goes to the part before's workspace (#62). */
-const backWords = computed(() => {
-  const to = lesson.place.value.module - 1
-  const title = tutorial.value?.modules[to]?.title
-  if (!lesson.backAsked.value || title === undefined) return ''
-  const where = lesson.jumpPlace(to)
-  if (where.kind === 'there' && where.own) return `Back opens your workspace "${where.name}" again, with your diagram as you left it.`
-  if (where.kind === 'there') return `Back opens the course's workspace "${where.name}" as you left it, at the end of "${title}". "${where.here}" keeps your diagram.`
-  if (where.kind === 'new') return `Back opens a new workspace "${where.name}" with the start of "${title}". This workspace keeps its diagram.`
-  return ''
-})
-
-/** Finish: the course is done; with every check passed, else asked first, as Next is. */
-const finishPressed = () => (ready.value ? lesson.finish() : (lesson.gate.value = true))
-/** The steps done of the whole course, for the moment it is finished. */
-const allSteps = computed(() => tutorial.value?.modules.flatMap((one) => one.steps) ?? [])
-const stepsDone = computed(() => (lesson.ended.value ? allSteps.value.filter(lesson.done).length : 0))
-const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
-/** The steps still open at the end, by their place: the first few are offered there (J159). */
-const OPEN_OFFERED = 3
-const openSteps = computed(() => {
-  const course = tutorial.value
-  if (!course || !lesson.ended.value) return []
-  return course.modules.flatMap((one, at) => one.steps.flatMap((each, index) => (lesson.done(each) ? [] : [{ step: each, place: { module: at, index } }])))
-})
-/** The course to go on with after this one, and what its press does. */
-const router = useRouter()
-const { shown: courseShown } = useCourses()
-const nextCourse = computed(() => (lesson.entry.value ? courseAfter(lesson.entry.value.id) : undefined))
-
-/** The outline in the course's parts, each with its modules; one part of all when it has none (J159). */
-const parts = computed(() => {
-  const modules = tutorial.value?.modules ?? []
-  const named = lesson.entry.value?.parts ?? [{ title: '', from: 0 }]
-  return named.map((part, at) => {
-    const until = named[at + 1]?.from ?? modules.length
-    return { title: part.title, modules: modules.slice(part.from, until).map((one, offset) => ({ one, at: part.from + offset })) }
-  })
-})
-/** A part whose modules are all done is folded, unless the learner is in it; the learner unfolds it. */
-const unfolded = ref<Record<string, boolean>>({})
-const partOpen = (part: { title: string; modules: { at: number }[] }) =>
-  unfolded.value[part.title] ?? (part.modules.some(({ at }) => at === lesson.place.value.module) || !part.modules.every(({ at }) => lesson.moduleDone(at)))
 </script>
 
 <template>
@@ -297,13 +244,13 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
       <Button variant="ghost" size="icon" aria-label="Open the lesson" title="Open the lesson" @click="lesson.fold(false)">
         <PanelLeftOpenIcon aria-hidden="true" />
       </Button>
-      <p class="rail-words text-muted-foreground text-xs tabular-nums" :title="brief">{{ brief }}</p>
-      <span v-if="lesson.allPassed.value" class="bg-foreground text-background grid size-4 place-items-center rounded-full" aria-hidden="true">
+      <p class="rail-words text-muted-foreground text-xs tabular-nums" :title="shown?.brief">{{ shown?.brief }}</p>
+      <span v-if="shown?.passed" class="bg-foreground text-background grid size-4 place-items-center rounded-full" aria-hidden="true">
         <CheckIcon class="size-3" stroke-width="3" />
       </span>
     </div>
 
-    <template v-else-if="step && tutorial">
+    <template v-else-if="shown">
       <!-- On a phone, the handle that pulls the sheet up. -->
       <!-- 44 px high, with its words: a finger takes it, and an eye knows what it does (J163). -->
       <button
@@ -327,11 +274,11 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
         >
           <!-- Read as one line, "Module 4 of 17 · Containers · Step 2 of 5"; seen as the counts over the title. -->
           <span class="where grid min-w-0 flex-1">
-            <span class="where-module tabular-nums">{{ whereModule }}</span>
+            <span class="where-module tabular-nums">{{ shown.where.module }}</span>
             <span class="sr-only"> · </span>
-            <span class="where-title text-foreground truncate text-sm">{{ module?.title }}</span>
+            <span class="where-title text-foreground truncate text-sm">{{ shown.where.title }}</span>
             <span class="where-dot whitespace-pre" aria-hidden="true"> · </span>
-            <span class="where-step tabular-nums">{{ whereStep }}</span>
+            <span class="where-step tabular-nums">{{ shown.where.step }}</span>
           </span>
           <ChevronDownIcon class="size-3.5 shrink-0 transition-transform" :class="{ 'rotate-180': lesson.outline.value }" aria-hidden="true" />
         </button>
@@ -347,110 +294,108 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
         aria-label="Course progress"
         aria-valuemin="0"
         aria-valuemax="100"
-        :aria-valuenow="progress"
+        :aria-valuenow="shown.progress"
         class="bg-muted mx-4 mb-1 h-0.5 shrink-0 overflow-hidden rounded-full"
       >
-        <div class="bg-foreground h-full transition-[width]" :style="{ width: `${progress}%` }" />
+        <div class="bg-foreground h-full transition-[width]" :style="{ width: `${shown.progress}%` }" />
       </div>
 
       <!-- The outline: the modules with their done marks, and a jump to any of them. -->
-      <div v-if="lesson.outline.value" class="border-b px-3 pb-3">
+      <div v-if="shown.outline" class="border-b px-3 pb-3">
         <!-- In the course's parts; a part done is folded. The whole row is the way to its module. -->
-        <div v-for="part in parts" :key="part.title" class="flex flex-col">
+        <div v-for="part in shown.outline.parts" :key="part.title" class="flex flex-col">
           <button
             v-if="part.title"
             type="button"
             class="text-muted-foreground hover:text-foreground flex items-center gap-1 pt-2 pb-1 text-left text-xs font-medium"
-            :aria-expanded="partOpen(part)"
-            @click="unfolded = { ...unfolded, [part.title]: !partOpen(part) }"
+            :aria-expanded="part.open"
+            @click="unfolded = { ...unfolded, [part.title]: !part.open }"
           >
             {{ part.title }}
-            <ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': partOpen(part) }" aria-hidden="true" />
+            <ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': part.open }" aria-hidden="true" />
           </button>
-          <ul v-show="partOpen(part)" :aria-label="part.title ? `Modules: ${part.title}` : 'Modules'" class="flex flex-col">
-            <li v-for="{ one, at } in part.modules" :key="one.id">
+          <ul v-show="part.open" :aria-label="part.title ? `Modules: ${part.title}` : 'Modules'" class="flex flex-col">
+            <li v-for="one in part.modules" :key="one.at">
               <button
                 type="button"
                 class="hover:bg-muted focus-visible:ring-ring/50 aria-[current=step]:bg-muted flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left outline-none focus-visible:ring-3"
-                :aria-label="`Jump to ${one.title}`"
-                :aria-current="at === lesson.place.value.module ? 'step' : undefined"
-                @click="lesson.jumpTo.value = at"
+                :aria-label="one.about"
+                :aria-current="one.here ? 'step' : undefined"
+                @click="lesson.jumpTo.value = one.at"
               >
                 <span
                   class="grid size-4 shrink-0 place-items-center rounded-full"
-                  :class="lesson.moduleDone(at) ? 'bg-foreground text-background' : 'border-foreground/30 border'"
+                  :class="one.done ? 'bg-foreground text-background' : 'border-foreground/30 border'"
                   aria-hidden="true"
                 >
-                  <CheckIcon v-if="lesson.moduleDone(at)" class="size-3" stroke-width="3" />
+                  <CheckIcon v-if="one.done" class="size-3" stroke-width="3" />
                 </span>
-                <span class="min-w-0 flex-1 truncate" :class="{ 'font-medium': at === lesson.place.value.module }">
-                  <span class="text-muted-foreground tabular-nums">{{ at + 1 }}</span> {{ one.title }}
-                  <span class="sr-only">{{ lesson.moduleDone(at) ? ', Done' : '' }}</span>
+                <span class="min-w-0 flex-1 truncate" :class="{ 'font-medium': one.here }">
+                  <span class="text-muted-foreground tabular-nums">{{ one.number }}</span> {{ one.title }}
+                  <span class="sr-only">{{ one.done ? ', Done' : '' }}</span>
                 </span>
-                <span v-if="at === lesson.place.value.module" class="text-muted-foreground shrink-0 text-xs">You are here</span>
+                <span v-if="one.here" class="text-muted-foreground shrink-0 text-xs">{{ one.here }}</span>
               </button>
             </li>
           </ul>
         </div>
-        <div v-if="jumping" class="bg-muted mt-2 flex flex-col gap-2 rounded-xl p-3" role="group" aria-label="Jump to a module">
-          <p class="leading-snug">{{ jumpWords }}</p>
+        <div v-if="shown.outline.asks" class="bg-muted mt-2 flex flex-col gap-2 rounded-xl p-3" role="group" :aria-label="shown.outline.asks.about">
+          <p class="leading-snug">{{ shown.outline.asks.says }}</p>
           <div class="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" @click="lesson.jumpTo.value = undefined">Cancel</Button>
-            <Button size="sm" @click="lesson.jump(lesson.jumpTo.value!)">Jump</Button>
+            <Button v-for="button in shown.outline.asks.buttons" :key="button.key" :variant="VARIANTS[button.look]" size="sm" @click="press(button.key)">{{ button.says }}</Button>
           </div>
         </div>
       </div>
 
       <!-- The moment the course is finished (#57): said once, in ink, with what is next. -->
       <!-- Done only when every step is: with steps left, the end says so and leads to them (J159). -->
-      <section v-if="lesson.ended.value" aria-labelledby="course-done" class="flex min-h-0 flex-1 flex-col items-start gap-3 overflow-y-auto px-4 pt-3 pb-4">
-        <span v-if="!stepsLeft" class="course-done-mark bg-foreground text-background grid size-9 place-items-center rounded-full" aria-hidden="true">
+      <section v-if="shown.end" aria-labelledby="course-done" class="flex min-h-0 flex-1 flex-col items-start gap-3 overflow-y-auto px-4 pt-3 pb-4">
+        <span v-if="shown.end.done" class="course-done-mark bg-foreground text-background grid size-9 place-items-center rounded-full" aria-hidden="true">
           <CheckIcon class="size-5" stroke-width="3" />
         </span>
-        <h2 id="course-done" class="text-base leading-tight font-semibold tracking-tight">{{ stepsLeft ? 'You reached the end' : 'Course done' }}</h2>
+        <h2 id="course-done" class="text-base leading-tight font-semibold tracking-tight">{{ shown.end.title }}</h2>
         <p class="leading-relaxed">
-          {{ stepsLeft ? `You went through "${tutorial.name}".` : `You finished "${tutorial.name}".` }}
-          <span class="text-muted-foreground tabular-nums">{{ stepsDone }} of {{ allSteps.length }} steps done.</span>
+          {{ shown.end.says }}
+          <span class="text-muted-foreground tabular-nums">{{ shown.end.steps }}</span>
         </p>
-        <template v-if="stepsLeft">
-          <p class="leading-relaxed">{{ openSteps.length === 1 ? '1 step is still open:' : `${openSteps.length} steps are still open:` }}</p>
+        <template v-if="shown.end.open">
+          <p class="leading-relaxed">{{ shown.end.open.says }}</p>
           <ul aria-label="Steps still open" class="flex w-full flex-col gap-1">
-            <li v-for="{ step: open, place } in openSteps.slice(0, OPEN_OFFERED)" :key="open.id">
-              <Button variant="outline" size="sm" class="w-full justify-start" :aria-label="`Open ${open.title}`" @click="lesson.openStep(place)">
+            <li v-for="open in shown.end.open.steps" :key="`${open.place.module} ${open.place.index}`">
+              <Button variant="outline" size="sm" class="w-full justify-start" :aria-label="open.about" @click="lesson.openStep(open.place)">
                 <span class="truncate">{{ open.title }}</span>
               </Button>
             </li>
           </ul>
-          <p v-if="openSteps.length > OPEN_OFFERED" class="text-muted-foreground text-xs">{{ openSteps.length - OPEN_OFFERED }} more in the outline.</p>
+          <p v-if="shown.end.open.more" class="text-muted-foreground text-xs">{{ shown.end.open.more }}</p>
         </template>
-        <p v-else class="text-muted-foreground leading-relaxed">Every module is behind you. The outline still opens any of them, to look at it again.</p>
+        <p v-else class="text-muted-foreground leading-relaxed">{{ shown.end.then }}</p>
         <!-- One main button (J166): the next course, else looking back over this one. -->
         <div class="flex flex-wrap items-center gap-2 pt-1">
-          <Button v-if="nextCourse" variant="default" size="sm" :aria-label="courseShown(nextCourse).buttons.at(-1)?.about" @click="openCourse(nextCourse, router)">
-            {{ courseShown(nextCourse).buttons.at(-1)?.about }}
-          </Button>
-          <Button :variant="nextCourse ? 'ghost' : 'default'" size="sm" @click="lesson.review()">Review the course</Button>
-          <Button variant="ghost" size="sm" as-child>
-            <RouterLink to="/">Home</RouterLink>
-          </Button>
+          <template v-for="button in shown.end.buttons" :key="button.key">
+            <Button v-if="button.key === 'home'" :variant="VARIANTS[button.look]" size="sm" as-child>
+              <RouterLink to="/">{{ button.says }}</RouterLink>
+            </Button>
+            <Button v-else :variant="VARIANTS[button.look]" size="sm" @click="press(button.key)">{{ button.says }}</Button>
+          </template>
         </div>
       </section>
 
-      <div v-else ref="body" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-1 pb-3">
-        <h2 class="text-base leading-tight font-semibold tracking-tight">{{ step.title }}</h2>
+      <div v-else-if="now && step" ref="body" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-1 pb-3">
+        <h2 class="text-base leading-tight font-semibold tracking-tight">{{ now.title }}</h2>
 
-        <p v-if="lesson.bookmark.value?.pairAgain && whole" class="bg-muted flex items-start gap-2 rounded-xl p-2.5 text-xs leading-snug">
-          <span class="flex-1">The course has a workspace of its own, so your agent was left behind: pair it again here with "Connect agent".</span>
+        <p v-if="now.pairAgain && whole" class="bg-muted flex items-start gap-2 rounded-xl p-2.5 text-xs leading-snug">
+          <span class="flex-1">{{ now.pairAgain.says }}</span>
           <button type="button" class="font-medium underline underline-offset-2" @click="lesson.pairedAgain()">
-            Got it
+            {{ now.pairAgain.button }}
           </button>
         </p>
 
         <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
         <div v-copy-code class="lesson-text leading-relaxed" :class="{ 'line-clamp-2': textCut }" @click="onText" v-html="text" />
 
-        <ul v-if="lesson.checks.value.length > 0" aria-label="Checks" class="flex flex-col gap-2">
-          <li v-for="status in lesson.checks.value" :key="status.id" class="flex items-start gap-2.5">
+        <ul v-if="now.checks.length > 0" aria-label="Checks" class="flex flex-col gap-2">
+          <li v-for="status in now.checks" :key="status.id" class="flex items-start gap-2.5">
             <span class="relative mt-0.5 size-4 shrink-0" aria-hidden="true">
               <Transition name="tick">
                 <span v-if="status.pass" class="bg-foreground text-background absolute inset-0 grid place-items-center rounded-full">
@@ -460,9 +405,9 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
               </Transition>
             </span>
             <span class="min-w-0 leading-snug">
-              <span class="sr-only">{{ status.pass ? 'Done:' : 'Not done:' }}</span>
+              <span class="sr-only">{{ status.sign }}</span>
               <span :class="{ 'text-muted-foreground': status.pass }">{{ status.says }}</span>
-              <span v-if="whyOf(lesson.checks.value.indexOf(status))" class="text-muted-foreground block text-xs">{{ whyOf(lesson.checks.value.indexOf(status)) }}</span>
+              <span v-if="status.why" class="text-muted-foreground block text-xs">{{ status.why }}</span>
             </span>
           </li>
         </ul>
@@ -482,8 +427,8 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
 
         <!-- A clue of the lesson, not a hint: the canvas's hints are notation rules (J159). At rest too
              on a phone (J167): the sheet stays down, and the bar a clue names in sight. -->
-        <ol v-if="lesson.hintsShown.value > 0" ref="clues" aria-label="Clues for this step" class="flex flex-col gap-1.5">
-          <li v-for="(hint, at) in hints.slice(0, lesson.hintsShown.value)" :key="at" class="bg-muted flex items-start gap-2 rounded-xl px-2.5 py-2 text-xs leading-snug">
+        <ol v-if="now.clues.length > 0" ref="clues" aria-label="Clues for this step" class="flex flex-col gap-1.5">
+          <li v-for="(hint, at) in now.clues" :key="at" class="bg-muted flex items-start gap-2 rounded-xl px-2.5 py-2 text-xs leading-snug">
             <MessageCircleQuestionMarkIcon class="text-muted-foreground mt-px size-3.5 shrink-0" aria-hidden="true" />
             <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
             <span class="lesson-text" @click="onText" v-html="renderMarkdown(hint)" />
@@ -492,58 +437,43 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
 
         <!-- The help for the step, at rest too on a phone (J163); dimmed once every check is done
              (J166): nothing is left to help with, and "Do it for me" still says its work ended. -->
-        <div
-          v-if="hints.length > lesson.hintsShown.value || step.showMe?.length || solvable"
-          class="-ml-2.5 flex flex-wrap gap-1"
-          :title="lesson.allPassed.value ? 'Every check is done: no help needed' : undefined"
-        >
-            <Button v-if="hints.length > lesson.hintsShown.value" variant="ghost" size="sm" :disabled="lesson.allPassed.value" @click="lesson.hintsShown.value++">
-              <MessageCircleQuestionMarkIcon aria-hidden="true" />
-              {{ lesson.hintsShown.value === 0 ? 'Clue' : 'Another clue' }}
-            </Button>
-            <Button v-if="step.showMe?.length" variant="ghost" size="sm" :disabled="lesson.allPassed.value" :aria-pressed="lesson.spot.value !== undefined" @click="lesson.showMe()">
-              <ScanSearchIcon aria-hidden="true" />
-              Show me
-            </Button>
-            <Button v-if="solvable" variant="ghost" size="sm" :aria-busy="lesson.solving.value" :disabled="lesson.solving.value || lesson.allPassed.value" @click="lesson.solve()">
-              <LoaderCircleIcon v-if="lesson.solving.value" class="animate-spin" aria-hidden="true" />
-              <WandSparklesIcon v-else aria-hidden="true" />
-              Do it for me
-            </Button>
+        <div v-if="now.help.buttons.length > 0" class="-ml-2.5 flex flex-wrap gap-1" :title="now.help.about">
+          <Button
+            v-for="button in now.help.buttons"
+            :key="button.key"
+            variant="ghost"
+            size="sm"
+            :disabled="button.off"
+            :aria-pressed="button.on"
+            :aria-busy="button.key === 'solve' ? (button.busy ?? false) : undefined"
+            @click="press(button.key)"
+          >
+            <LoaderCircleIcon v-if="button.busy" class="animate-spin" aria-hidden="true" />
+            <component :is="HELP[button.key]" v-else aria-hidden="true" />
+            {{ button.says }}
+          </Button>
         </div>
 
-        <section v-if="!textCut && remember" aria-label="What to remember" class="rounded-xl border p-3">
-          <h3 class="text-muted-foreground mb-1 text-xs font-medium">What to remember</h3>
+        <section v-if="!textCut && now.remember" :aria-label="now.remember.title" class="rounded-xl border p-3">
+          <h3 class="text-muted-foreground mb-1 text-xs font-medium">{{ now.remember.title }}</h3>
           <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
           <div class="lesson-text leading-relaxed" v-html="remember" />
         </section>
       </div>
 
       <!-- At the end its buttons are the end's own, and the header closes the lesson (J166). -->
-      <footer v-if="!lesson.ended.value" class="flex shrink-0 flex-col gap-2 border-t px-3 py-2.5">
-        <div v-if="lesson.gate.value" class="flex flex-col gap-2" role="group" aria-label="Continue anyway?">
-          <p class="leading-snug">{{ gateWords }}</p>
+      <footer v-if="shown.foot" class="flex shrink-0 flex-col gap-2 border-t px-3 py-2.5">
+        <div v-if="'asks' in shown.foot" class="flex flex-col gap-2" role="group" :aria-label="shown.foot.asks.about">
+          <p class="leading-snug">{{ shown.foot.asks.says }}</p>
           <div class="flex justify-end gap-2">
-            <!-- Staying is the way the lesson suggests; going on anyway is the quiet one (J159). -->
-            <Button variant="ghost" size="sm" @click="lesson.last.value ? lesson.finish() : lesson.forward(true)">Continue anyway</Button>
-            <Button variant="default" size="sm" @click="lesson.gate.value = false">Stay</Button>
-          </div>
-        </div>
-        <div v-else-if="lesson.backAsked.value" class="flex flex-col gap-2" role="group" aria-label="Back to the module before">
-          <p class="leading-snug">{{ backWords }}</p>
-          <!-- Staying is the way the lesson suggests, as at Next's question (J166). -->
-          <div class="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" :aria-busy="lesson.starting.value !== undefined" :disabled="lesson.starting.value !== undefined" @click="lesson.goBack()">
-              <LoaderCircleIcon v-if="lesson.starting.value !== undefined" class="animate-spin" aria-hidden="true" />
-              Go back
+            <Button v-for="button in shown.foot.asks.buttons" :key="button.key" :variant="VARIANTS[button.look]" size="sm" :aria-busy="button.busy" :disabled="button.off" @click="press(button.key)">
+              <LoaderCircleIcon v-if="button.busy" class="animate-spin" aria-hidden="true" />
+              {{ button.says }}
             </Button>
-            <Button variant="default" size="sm" @click="lesson.backAsked.value = false">Stay</Button>
           </div>
         </div>
         <div v-else class="flex items-center justify-between gap-2">
-          <Button variant="ghost" :disabled="lesson.first.value" @click="lesson.back()">Back</Button>
-          <Button v-if="lesson.last.value" :variant="ready ? 'default' : 'outline'" @click="finishPressed">Finish</Button>
-          <Button v-else :variant="ready ? 'default' : 'outline'" @click="lesson.forward(ready)">Next</Button>
+          <Button v-for="button in shown.foot.buttons" :key="button.key" :variant="VARIANTS[button.look]" :disabled="button.off" @click="press(button.key)">{{ button.says }}</Button>
         </div>
       </footer>
     </template>

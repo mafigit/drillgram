@@ -1220,6 +1220,17 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
    */
   modelViews(handle: number, asked?: { tags?: boolean; decisions?: boolean }): ModelViewsMenu | { unported: string }
   /**
+   * The lesson of the course this workspace is for, as its panel shows it (`lessonShown`, apps/web session/lessonShown.ts), its
+   * checks run now: ask again after every change and every press. `null`: no lesson is open here. `quiz`: the draft of its
+   * quiz, without which it is as the bookmark keeps it. The session and the bookmark stay as they are.
+   */
+  lesson(handle: number, asked: LessonAsk, measure?: ClientMeasure): LessonShown | null | { refused: string } | { unported: string } | { wants: ToolWant[] }
+  /**
+   * What a press in a quiz that is no answer yet makes of its draft (`quizPressed`, apps/web session/quizShown.ts): an option
+   * chosen, a card held or put in a group, an item moved. `answer`: the one the bookmark keeps, where there is no draft yet.
+   */
+  quizPressed(handle: number, asked: { course: string; step: string; quiz?: QuizDraft; answer?: unknown; press: QuizPress; courses?: unknown }): { quiz: QuizDraft } | { refused: string } | { unported: string } | { wants: ToolWant[] }
+  /**
    * The panel "Compare with Docker Compose" of a `box` (J100; apps/web session/composeCompared.ts): with a `text` what
    * differs, in lists, each line with what a press `shows` and the `event` its `fix` gives `event`; without one the title
    * alone. `null` for a box that is gone: the panel goes. Asked again after every change.
@@ -1716,6 +1727,98 @@ export interface RequirementsShown {
   none?: string
 }
 
+/** What is open in the panel of a lesson (`LessonOpen`, apps/web session/lessonShown.ts): the client keeps it while the step is open. */
+export interface LessonOpen {
+  hints?: number
+  gate?: boolean
+  back?: boolean
+  outline?: boolean
+  jump?: number
+  unfolded?: Readonly<Record<string, boolean>>
+  ended?: boolean
+  picking?: boolean
+  solving?: boolean
+  lit?: boolean
+  going?: boolean
+}
+/** What the learner is at in a quiz (`QuizDraft`, apps/web session/quizShown.ts), kept by the client as it is given. */
+export interface QuizDraft {
+  chosen?: string[]
+  groups?: Record<string, string>
+  held?: string
+  order?: string[]
+  checked?: unknown
+}
+export type QuizPress = { choose: string } | { hold: string } | { put: string; card?: string } | { move: string; by: -1 | 1 }
+export interface LessonAsk {
+  tutorials: ClientTutorials
+  /** The client's workspaces, where one that is not the learner's own has its `role`. */
+  workspaces: readonly { id: string; name: string; role?: string }[]
+  open?: LessonOpen
+  quiz?: QuizDraft
+  /** A finger: the texts for touch. */
+  touch?: boolean
+  /** The course file, where the core is to keep one. */
+  courses?: unknown
+}
+export interface LessonButton {
+  key: string
+  says: string
+  look: 'strong' | 'outline' | 'plain'
+  off?: true
+  busy?: true
+}
+export interface LessonQuestion {
+  about: string
+  says: string
+  buttons: LessonButton[]
+}
+/** A lesson as its panel shows it (`LessonShown`, apps/web session/lessonShown.ts; docs/agents/core.md). */
+export interface LessonShown {
+  where: { module: string; title: string; step: string }
+  brief: string
+  passed: boolean
+  progress: number
+  outline?: { parts: { title: string; open: boolean; modules: { at: number; number: string; title: string; about: string; done: boolean; here?: string }[] }[]; asks?: LessonQuestion }
+  end?: {
+    done: boolean
+    title: string
+    says: string
+    steps: string
+    open?: { says: string; steps: { title: string; about: string; place: { module: number; index: number } }[]; more?: string }
+    then?: string
+    buttons: (LessonButton & { course?: string })[]
+  }
+  step?: {
+    id: string
+    kind: 'read' | 'do' | 'fix' | 'quiz'
+    title: string
+    pairAgain?: { says: string; button: string }
+    text: string
+    short: boolean
+    checks: { id: string; pass: boolean; sign: string; says: string; why?: string }[]
+    quiz?: QuizShown
+    clues: string[]
+    help: { about?: string; buttons: { key: 'clue' | 'show' | 'solve'; says: string; off: boolean; on?: boolean; lights?: string; busy?: true }[] }
+    remember?: { title: string; text: string }
+  }
+  foot?: { asks: LessonQuestion } | { buttons: LessonButton[] }
+}
+/** A quiz as it is shown (`QuizShown`, apps/web session/quizShown.ts). */
+export interface QuizShown {
+  type: 'choose' | 'sort' | 'order' | 'pick'
+  question: string
+  how?: string
+  options?: { several: boolean; all: { id: string; text: string; chosen: boolean }[] }
+  cards?: { id: string; text: string; held: boolean }[]
+  asks?: string
+  groups?: { id: string; name: string; cards: { id: string; text: string; held: boolean }[]; put?: { says: string; about: string } }[]
+  items?: { id: string; text: string; up: { about: string; off: boolean }; down: { about: string; off: boolean } }[]
+  pick?: { says: string; on: boolean; status?: string; found?: string }
+  check?: { says: string; off: boolean }
+  feedback?: { parts: { id: string; right: boolean; says: string; why: string }[]; last?: string }
+}
+
 /** The panel of a box compared with a Docker Compose file (J100; `ComposeCompared`, apps/web session/composeCompared.ts). */
 export interface ComposeShown {
   title: string
@@ -2119,6 +2222,8 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       lineForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'lineForm' })),
       lineSaved: (handle: number, asked: object) => answered(ask(core.session_editor, { ...asked, handle, do: 'lineSaved' })),
       modelViews: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'modelViews' })),
+      lesson: (handle, asked, measure) => measuredRounds(core.session_editor, { ...asked, handle, do: 'lesson', widths: [] } as object, measure) as ReturnType<CoreSessions['lesson']>,
+      quizPressed: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'quizPressed' })),
       composeCompared: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'composeCompared' })),
       modelTree: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'modelTree' })),
       dependencyMatrix: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'dependencyMatrix' })),

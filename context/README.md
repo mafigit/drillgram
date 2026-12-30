@@ -1577,7 +1577,7 @@ Project started 2026-11-03.
   Start or Resume and its About card. A course opens in a new workspace named after it
   (`withLog`, its first entry the course's first checkpoint), so the learner's diagrams are
   never touched and the tour stays away. Its lesson (`components/tutorial/LessonPanel.vue`,
-  logic in `composables/useLesson.ts`) is a column beside the canvas, 352px, not over it: the
+  what it says in `session/lessonShown.ts`, logic in `composables/useLesson.ts`) is a column beside the canvas, 352px, not over it: the
   canvas gives it room and its key, bar, zoom and "Fit" keep to its edge; it folds to a rail
   ("4/8 · 2/4"). Below 640px (`useNarrow`, a phone) it is a sheet under the canvas, resting at
   the step's line and checks, pulled up for the whole step over the canvas (a negative top margin
@@ -1591,7 +1591,7 @@ Project started 2026-11-03.
   run 150 ms after a change (an open check says why; a passed one is an ink tick, no hue),
   hints one at a time, "Show me" (the registry `SHOW_ME` in `tutorials/anchors.ts`), "Do it
   for me" (one `changesApplied`, one undo), Back and Next. The gate is soft: Next asks while a
-  check is open. A module ends with "What to remember". Quizzes (`LessonQuiz.vue`): choose,
+  check is open. A module ends with "What to remember". Quizzes (`LessonQuiz.vue`, `session/quizShown.ts`): choose,
   sort (dragged with the pointer, or a tap on the card and one on its group), order (move
   up and down), and pick on the canvas (a pick mode in the editor: the card under the pointer
   outlined, a press answers, Escape stops). The header opens the outline, with a jump to any

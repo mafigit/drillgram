@@ -129,9 +129,19 @@ pub(crate) struct Entry {
     /// Its About card, in Markdown.
     #[serde(default)]
     pub card: Option<String>,
+    /// The parts its outline groups the modules in (J159).
+    #[serde(default)]
+    pub parts: Option<Vec<PartNamed>>,
     /// The course itself; none while it is being written.
     #[serde(default)]
     pub tutorial: Option<Tutorial>,
+}
+
+/// A part of the outline, by the module it begins with.
+#[derive(Deserialize)]
+pub(crate) struct PartNamed {
+    pub title: String,
+    pub from: usize,
 }
 
 /// `Tutorial`.
@@ -164,6 +174,11 @@ impl Module {
     pub(crate) fn is_fresh(&self) -> bool {
         self.fresh.is_some()
     }
+
+    /// What the workspace of its own is called.
+    pub(crate) fn fresh_name(&self) -> Option<&str> {
+        self.fresh.as_ref()?.get("name")?.as_str()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -188,11 +203,18 @@ impl StepKind {
 
 /// `Step`, with its functions.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Step {
     pub id: String,
     pub kind: StepKind,
     pub title: String,
     pub text: String,
+    /// What it says on a touch screen, where it differs.
+    #[serde(default)]
+    pub touch: Option<String>,
+    /// The controls "Show me" points at.
+    #[serde(default)]
+    pub show_me: Vec<String>,
     #[serde(default)]
     pub hints: Vec<String>,
     #[serde(default)]

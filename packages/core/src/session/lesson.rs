@@ -45,7 +45,7 @@ pub(crate) const TOOLS: [&str; 6] = [
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct Tutorials {
     /// The open workspace's id.
-    workspace: String,
+    pub workspace: String,
     /// The bookmark of each course, by its id, as the client kept them (`drillgram.tutorials`).
     #[serde(default)]
     bookmarks: Value,
@@ -184,6 +184,11 @@ impl Bookmark {
         }
     }
 
+    /// What it says under a name, for what the lesson only shows.
+    pub(crate) fn said(&self, key: &str) -> &Value {
+        self.kept.get(key).unwrap_or(&Value::Null)
+    }
+
     /// The bookmark as the client keeps it.
     pub(crate) fn into_kept(self) -> Map<String, Value> {
         self.kept
@@ -193,7 +198,7 @@ impl Bookmark {
         self.kept.get(key).and_then(Value::as_str)
     }
 
-    fn says(&self, key: &str) -> bool {
+    pub(crate) fn says(&self, key: &str) -> bool {
         truthy(self.kept.get(key))
     }
 
@@ -362,7 +367,7 @@ const NO_COURSE: &str = "This workspace is no tutorial's. Start one with start_t
 (Courses in the workspace menu, then Resume) and pairs the agent again there.";
 
 /// The course a bookmark or a tool names, where its words and its functions agree.
-fn whole(entry: &Entry) -> Applied<Option<&Tutorial>> {
+pub(super) fn whole(entry: &Entry) -> Applied<Option<&Tutorial>> {
     match &entry.tutorial {
         Some(Tutorial {
             apart: Some(why), ..
@@ -1035,15 +1040,7 @@ jumps from the outline of the lesson, which opens the course's own workspace for
             return Err(Fault::Unported("a lesson without its bookmark".into()));
         };
         // Which steps are done, each asked after once.
-        let done: Vec<Vec<bool>> = self.progressed(course, &kept, |now| {
-            let modules = course.modules.iter().enumerate();
-            modules
-                .map(|(at, module)| {
-                    let steps = module.steps.iter();
-                    steps.map(|step| course.step_done(at, step, now)).collect()
-                })
-                .collect()
-        })?;
+        let done = self.progressed(course, &kept, |now| course.steps_done(now))?;
         let module = &course.modules[place.module];
         let modules = course.modules.iter().zip(&done).enumerate();
         let modules: Vec<Value> = modules
@@ -1083,6 +1080,83 @@ jumps from the outline of the lesson, which opens the course's own workspace for
         said["steps"] = json!(done.clone().count());
         said["steps_done"] = json!(done.filter(|done| **done).count());
         Ok(said)
+    }
+}
+
+/// The lesson as a panel shows it (`lesson_panel.rs`), its checks run as they are now.
+#[cfg(feature = "full")]
+pub(super) struct Standing {
+    pub place: Place,
+    pub bookmark: Bookmark,
+    pub checks: Vec<CheckStatus>,
+    /// How the answer kept for the open quiz is graded.
+    pub result: Option<quiz::Graded>,
+    /// Which steps are done, by their module; empty where nobody asked.
+    pub done: Vec<Vec<bool>>,
+    /// Where the part of the course this workspace is for begins.
+    pub part: usize,
+}
+
+#[cfg(feature = "full")]
+impl Standing {
+    /// Of the course of this workspace, its lesson open; none in a workspace of no course, or where the lesson is
+    /// closed. The session stays as it is: a lesson nobody opened yet, or a step the checks finish, is told by
+    /// the tools.
+    pub(super) fn of(
+        session: &mut Session,
+        courses: &Rc<Courses>,
+        tutorials: &Tutorials,
+        measure: &Measure,
+        wants_done: bool,
+    ) -> Result<Option<Standing>, Fault> {
+        session.before = Some(Box::new(Before::of(session)));
+        let stands = Standing::worked_out(session, courses, tutorials, measure, wants_done);
+        if let Some(as_it_was) = session.before.take() {
+            as_it_was.restore(session);
+        }
+        session.settle();
+        stands
+    }
+
+    fn worked_out(
+        session: &mut Session,
+        courses: &Rc<Courses>,
+        tutorials: &Tutorials,
+        measure: &Measure,
+        wants_done: bool,
+    ) -> Result<Option<Standing>, Fault> {
+        // Of a change that is taken back at once.
+        let at = "1970-01-01T00:00:00.000Z";
+        let mut run = Run::begin(session, at, measure, courses.clone(), tutorials)?;
+        let open = run.bookmark.as_ref().is_some_and(|kept| kept.says("open"));
+        if !open || !run.ready()? {
+            return Ok(None);
+        }
+        run.check()?;
+        let (Some(course), Some(kept)) = (run.tutorial(courses)?, run.bookmark.clone()) else {
+            return Ok(None);
+        };
+        let done = if wants_done {
+            run.progressed(course, &kept, |now| course.steps_done(now))?
+        } else {
+            Vec::new()
+        };
+        let step = run.step(courses)?;
+        let result = match (&step.quiz, kept.answer(&step.id)?) {
+            (Some(asked), Some(answer)) => {
+                let ws = run.session.history.now();
+                Some(grade(asked, step.pick(), &answer, ws)?)
+            }
+            _ => None,
+        };
+        Ok(Some(Standing {
+            place: run.session.lesson.place,
+            checks: std::mem::take(&mut run.checks),
+            result,
+            done,
+            part: run.part(course)?,
+            bookmark: kept,
+        }))
     }
 }
 

@@ -12,6 +12,7 @@ import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark, p
 import type { Bookmark } from '../tutorials/bookmark'
 import { coursePressed } from '../session/courseCards'
 import type { CoursePressed } from '../session/courseCards'
+import type { JumpPlace } from '../session/lessonShown'
 import { courseNamed } from '../tutorials/catalogue'
 import type { CourseEntry } from '../tutorials/catalogue'
 import { showError } from './useErrors'
@@ -93,15 +94,6 @@ export async function openCourse(entry: CourseEntry, router: Router, { review = 
  * (Tutorial 3/11) hands over its own, which waits until the change is saved.
  */
 export type LessonDispatch = (event: WorkspaceEvent) => unknown
-
-/** What a jump to a module does, said before it is made (#57). */
-export type JumpPlace =
-  /** Here: the module's start takes the place of this diagram (the learner's own, `own`). */
-  | { kind: 'here'; own: boolean }
-  /** In another workspace of the course, by its name: the learner's own diagram there stays (`own`). */
-  | { kind: 'there'; name: string; own: boolean; here: string }
-  /** In a new workspace of this name. */
-  | { kind: 'new'; name: string }
 
 export interface LessonInputs {
   store: WorkspaceStore
@@ -737,6 +729,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     answer,
     result,
     forward,
+    notDone,
     back,
     goBack,
     finish,

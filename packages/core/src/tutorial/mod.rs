@@ -8,7 +8,7 @@
 
 pub mod ask;
 mod c4;
-mod cards;
+pub(crate) mod cards;
 pub(crate) mod checks;
 pub(crate) mod course;
 mod fixture;
@@ -16,4 +16,5 @@ pub(crate) mod matching;
 pub(crate) mod plan;
 pub(crate) mod progress;
 pub(crate) mod quiz;
+pub(crate) mod touch;
 mod view_key;

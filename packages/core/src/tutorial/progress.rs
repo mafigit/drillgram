@@ -106,6 +106,17 @@ impl Tutorial {
         }
     }
 
+    /// Which steps are done, by their module.
+    pub(crate) fn steps_done(&self, now: &Now) -> Applied<Vec<Vec<bool>>> {
+        let modules = self.modules.iter().enumerate();
+        modules
+            .map(|(at, module)| {
+                let steps = module.steps.iter();
+                steps.map(|step| self.step_done(at, step, now)).collect()
+            })
+            .collect()
+    }
+
     /// Whether every step of the course is done.
     pub(crate) fn all_done(&self, now: &Now) -> Applied<bool> {
         for (at, module) in self.modules.iter().enumerate() {

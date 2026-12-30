@@ -2,7 +2,8 @@ import XCTest
 
 /// Hints (J87): the count in the bar, the core's hints in a panel. A container added without
 /// technology or description is hinted in the core's words; a press opens its card, its pencil its
-/// form, where the technology typed takes that hint away.
+/// form, where the technology typed takes that hint away. "Ignore here" and the rule sets'
+/// switches give the core's events.
 @MainActor final class HintsJourney: XCTestCase {
   let app = XCUIApplication.journey()
 
@@ -16,9 +17,10 @@ import XCTest
   var hints: XCUIElement { app.buttons["Hints"] }
   let technology = "Container 'API' has no technology: C4 asks for one on every container"
 
-  func testAHintOpensItsCardAndItsFormPutsItRight() {
+  /// Inside Web Shop, a container "API" added without technology or description: two hints.
+  func addAPI() {
     XCTAssertTrue(hints.waitForExistence(timeout: Journey.patience), "the example uses C4's shapes")
-    XCTAssertEqual(hints.label, "0 hints")
+    XCTAssertEqual(hints.label, "No hints")
     app.buttons["Edit"].tap()
     XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
     card("Web Shop").doubleTap()
@@ -35,6 +37,10 @@ import XCTest
     name.typeText("API\n")
     XCTAssertTrue(card("API").waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(hints.waitForLabel("2 hints"), hints.label)
+  }
+
+  func testAHintOpensItsCardAndItsFormPutsItRight() {
+    addAPI()
     hints.tap()
     let hint = app.buttons[technology]
     XCTAssertTrue(hint.waitForExistence(timeout: Journey.patience), "in the core's words")
@@ -52,6 +58,39 @@ import XCTest
     field.typeText("Go\n")
     XCTAssertTrue(hints.waitForLabel("1 hint"), "put right: \(hints.label)")
   }
+
+  /// "Ignore here" takes a hint away, one change an undo takes back; the C4 rules switched off take
+  /// every hint away, the bar and the panel say so, and on again they are back.
+  func testIgnoreHereAndTheRuleSetsSwitch() {
+    addAPI()
+    hints.tap()
+    let hint = app.buttons[technology]
+    XCTAssertTrue(hint.waitForExistence(timeout: Journey.patience))
+    let look = XCTAttachment(string: app.debugDescription)
+    look.lifetime = .keepAlways
+    add(look)
+    let ignore = app.cells.containing(NSPredicate(format: "label == %@", technology)).buttons["Ignore here"]
+    XCTAssertTrue(ignore.waitForExistence(timeout: Journey.patience), "beside its hint")
+    ignore.tap()
+    XCTAssertTrue(hints.waitForLabel("1 hint"), "ignored: \(hints.label)")
+    XCTAssertTrue(hint.waitForNonExistence(timeout: Journey.patience), "gone from the panel")
+    hints.tap()
+    undo.tap()
+    XCTAssertTrue(hints.waitForLabel("2 hints"), "back after an undo: \(hints.label)")
+    hints.tap()
+    let c4 = app.switches["C4 rules"]
+    XCTAssertTrue(c4.waitForExistence(timeout: Journey.patience), "the rule set's switch")
+    XCTAssertEqual(c4.value as? String, "1")
+    c4.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+    XCTAssertTrue(hints.waitForLabel("Hints off"), "switched off: \(hints.label)")
+    XCTAssertTrue(app.staticTexts["The rules are off: switch them on to see the hints."].waitForExistence(timeout: Journey.patience))
+    keep("rules off")
+    c4.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+    XCTAssertTrue(hints.waitForLabel("2 hints"), "on again: \(hints.label)")
+  }
+
+  /// The bar's Undo, by its identifier.
+  var undo: XCUIElement { app.buttons.matching(identifier: "Undo").firstMatch }
 
   func keep(_ name: String) {
     let shot = XCTAttachment(screenshot: app.screenshot())

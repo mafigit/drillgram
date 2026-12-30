@@ -1,32 +1,17 @@
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import type { ComputedRef } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import type { Component, ComputedRef } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import type { Router } from 'vue-router'
-import {
-  actionsSince,
-  checkpointEvent,
-  flatEvents,
-  forgetFrom,
-  gradeQuiz,
-  keptPart,
-  markStep,
-  partStart,
-  resumeAt,
-  runChecks,
-  seedEvent,
-  solveEvent,
-  stepAt,
-  stepDoneIn,
-  stillDone,
-} from '@drillgram/model'
 import type { CheckStatus, Nav, QuizAnswer, QuizResult, Step, StepMark, StepPlace, Tutorial, TutorialKeyEntry, WorkspaceEvent } from '@drillgram/model'
 import { agentActive } from '../lib/agentSharing'
 import { failureText } from '../lib/api'
+import { lessonPart } from '../lib/lessonArriving'
+import type { LessonPart } from '../lib/lessonArriving'
+import { PartNotLoaded, tryAgain } from '../lib/partArriving'
 import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark, partsOf } from '../tutorials/bookmark'
 import type { Bookmark } from '../tutorials/bookmark'
 import { courseNamed } from '../tutorials/catalogue'
 import type { CourseEntry } from '../tutorials/catalogue'
-import { SHOW_ME } from '../tutorials/anchors'
 import { showError } from './useErrors'
 import { useWorkspaces, withLog } from './useWorkspaces'
 import type { WorkspaceStore } from './useWorkspaceStore'
@@ -34,7 +19,8 @@ import type { WorkspaceStore } from './useWorkspaceStore'
 // A tutorial's lesson in the editor (Tutorial 2/11): which course this workspace is the course
 // of, the step that is open, its checks as the learner works, and what the lesson's buttons do.
 // The panel (LessonPanel.vue) shows it; DiagramEditor.vue hands over where the learner is (`nav`)
-// and the key of the open view.
+// and the key of the open view. The panel and what runs a course's steps come with the course
+// (lib/lessonArriving.ts): nothing here needs them before `tutorial` is there.
 
 /** As the hints, the checks wait this long after a change before they are run again (useHints). */
 const CHECK_DELAY = 150
@@ -49,6 +35,15 @@ const known = (id: string | undefined) => (id === undefined ? undefined : useWor
 /** The learner's own workspace of this name, made by a course before (in another browser, say); none when there is none. */
 const named = (name: string) => useWorkspaces().workspaces.value.find((one) => one.name === name && one.role === 'owner')
 
+/** Where in the app somebody is: the workspace, or else the page. */
+const placeOf = (router: Router) => router.currentRoute.value.params.workspace ?? router.currentRoute.value.name
+/** Says that something of a course failed, and why: with "Try again" where a part of the app did not come. Gives what closes the card. */
+function didNotCome(what: string, failure: unknown, again: () => void): () => void {
+  if (!(failure instanceof PartNotLoaded)) return showError(`${what} ${failureText(failure)}`)
+  const close = showError(`${what} ${failure.message}`, { label: 'Try again', press: () => (close(), tryAgain(failure, again)) })
+  return close
+}
+
 /**
  * Starts a course in a workspace of its own, named after it: the learner's own diagrams are never
  * touched. The workspace begins at the course's first checkpoint, one change in its log. One the
@@ -57,6 +52,9 @@ const named = (name: string) => useWorkspaces().workspaces.value.find((one) => o
 export async function startCourse(entry: CourseEntry, router: Router): Promise<void> {
   if (starting.value || !entry.load) return
   starting.value = entry.id
+  // Somebody who went elsewhere while the course was on its way is not taken from there, and nothing is made.
+  const at = placeOf(router)
+  const left = () => placeOf(router) !== at
   try {
     // An agent paired with the workspace that is left is paired no more: the lesson says so.
     const paired = agentActive.value && { pairAgain: true }
@@ -66,14 +64,15 @@ export async function startCourse(entry: CourseEntry, router: Router): Promise<v
       await router.push(`/w/${before.id}`)
       return
     }
-    const tutorial = await entry.load()
-    const event = checkpointEvent(tutorial, 0)
+    const [tools, tutorial] = await Promise.all([lessonPart(), entry.load()])
+    if (left()) return
+    const event = tools.checkpointEvent(tutorial, 0)
     if (!event) throw new Error(`"${entry.name}" has no start`)
     const made = await withLog(entry.name, [{ id: crypto.randomUUID(), type: 'change', at: new Date().toISOString(), event }])
     keepBookmark({ ...newBookmark(entry.id, made.id), parts: { 0: made.id }, ...paired })
     await router.push(`/w/${made.id}`)
   } catch (failure) {
-    showError(`"${entry.name}" could not start. ${failureText(failure)}`)
+    if (!left()) didNotCome(`"${entry.name}" could not start.`, failure, () => void startCourse(entry, router))
   } finally {
     starting.value = undefined
   }
@@ -148,16 +147,24 @@ export interface LessonInputs {
   fit?: () => unknown
   /** Brings the cards "Do it for me" put on the diagram into sight, by their ids: on a phone they landed off it (J167). */
   reveal?: (objects: string[]) => unknown
+  /** What shows the lesson (LessonPanel.vue), which comes with the course; none where nothing shows one. */
+  panel?: () => Promise<Component>
 }
 
-export function useLesson({ store, workspace, router, nav, keyEntries, go, closePanel, fit, reveal }: LessonInputs) {
+export function useLesson({ store, workspace, router, nav, keyEntries, go, closePanel, fit, reveal, panel: panelPart }: LessonInputs) {
   const bookmark = shallowRef<Bookmark | undefined>(bookmarkInWorkspace(workspace))
   const tutorial = shallowRef<Tutorial>()
+  /** What runs the course's steps: there before `tutorial` is, and nothing asks for it earlier. */
+  let tools: LessonPart
+  /** What shows the lesson, once it is there. */
+  const panel = shallowRef<Component>()
+  /** Why the course did not come, until it is tried again. */
+  const failed = shallowRef<unknown>()
   const entry = computed(() => (bookmark.value ? courseNamed(bookmark.value.course) : undefined))
   /** The column is there: the course of this workspace, not closed. */
   const shown = computed(() => starting.value !== undefined || (bookmark.value?.open ?? false))
   /** Loading the course, or starting one: the lesson is busy. */
-  const loading = computed(() => starting.value !== undefined || (bookmark.value?.open === true && tutorial.value === undefined))
+  const loading = computed(() => starting.value !== undefined || (bookmark.value?.open === true && tutorial.value === undefined && failed.value === undefined))
 
   function keep(change: Partial<Bookmark>) {
     if (!bookmark.value) return
@@ -174,7 +181,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     const course = tutorial.value
     if (!course) return kept.complete
     const now = { ...context(), progress: kept, part: part.value }
-    return course.modules.every((one, at) => one.steps.every((each) => stepDoneIn(course, at, each, now)))
+    return course.modules.every((one, at) => one.steps.every((each) => tools.stepDoneIn(course, at, each, now)))
   }
 
   const place = ref<StepPlace>({ module: 0, index: 0 })
@@ -187,13 +194,13 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
    * Where the part of the course this workspace is for begins: a module done in a workspace of
    * its own (`fresh`) begins one. The checkpoint loaded last says which part it is.
    */
-  const part = computed(() => (tutorial.value ? partStart(tutorial.value, loaded()) : 0))
+  const part = computed(() => (tutorial.value ? tools.partStart(tutorial.value, loaded()) : 0))
   /** The first step of the course: there is nothing to go back to. From the first of a part in a workspace of its own, Back goes into the part before (#62). */
   const first = computed(() => place.value.module === 0 && place.value.index === 0)
   const last = computed(() => tutorial.value !== undefined && place.value.module === tutorial.value.modules.length - 1 && lastOfModule.value)
 
   /** Where the change log stood as the step began: its action checks count from there. */
-  let mark: StepMark = markStep(store.history.value)
+  let mark: StepMark
   /** Where it stood when every check of the open step passed, on this visit: an undo back before it takes the step's tick away. */
   let passedAt: StepMark | undefined
   /** The action checks of the open step that passed on this visit: they stay passed (#57). */
@@ -234,18 +241,18 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     }
     const history = store.history.value
     let finished = bookmark.value?.finished.includes(now.id) ?? false
-    if (finished && passedAt && !stillDone(history, passedAt)) {
+    if (finished && passedAt && !tools.stillDone(history, passedAt)) {
       keep({ finished: bookmark.value!.finished.filter((id) => id !== now.id) })
       passedAt = undefined
       latched = new Set()
       finished = false
     }
-    const ran = runChecks(now.checks, { ...context(), actions: actionsSince(history, mark) })
+    const ran = tools.runChecks(now.checks, { ...context(), actions: tools.actionsSince(history, mark) })
     ran.forEach((status, at) => status.pass && now.checks[at]!.kind === 'action' && latched.add(status.id))
     checks.value = ran.map((status) => (finished || latched.has(status.id) ? { id: status.id, says: status.says, pass: true } : status))
     if (!finished && checks.value.length > 0 && checks.value.every((status) => status.pass)) {
       keep({ finished: [...(bookmark.value?.finished ?? []), now.id] })
-      passedAt = markStep(history)
+      passedAt = tools.markStep(history)
     }
   }
   watchDebounced([() => store.history.value, nav, keyEntries], check, { debounce: CHECK_DELAY })
@@ -262,7 +269,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     const course = tutorial.value
     const next = course?.modules[to.module]?.steps[to.index]
     if (!course || !next) return
-    if (partStart(course, to.module) !== part.value) {
+    if (tools.partStart(course, to.module) !== part.value) {
       void toPart(to.module)
       return
     }
@@ -274,7 +281,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     if (visited && panel !== undefined && panelOf(step.value) === panel && panelOf(next) !== panel) void go({ panel: 'none' })
     visited = true
     place.value = to
-    mark = markStep(store.history.value)
+    mark = tools.markStep(store.history.value)
     passedAt = undefined
     latched = new Set()
     hintsShown.value = 0
@@ -294,13 +301,13 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       ...(next.kind === 'read' && !finished.includes(next.id) && { finished: [...finished, next.id] }),
     })
     if (next.kind === 'fix' && !bookmark.value?.seeded.includes(next.id)) {
-      const seed = seedEvent(next, store.workspace.value)
+      const seed = tools.seedEvent(next, store.workspace.value)
       keep({ seeded: [...(bookmark.value?.seeded ?? []), next.id] })
       if (seed) {
         store.dispatch(seed)
         void showFaults(seed)
       }
-      mark = markStep(store.history.value)
+      mark = tools.markStep(store.history.value)
     }
     check()
   }
@@ -322,7 +329,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   function openStep(to: StepPlace) {
     const course = tutorial.value
     if (!course) return
-    if (partStart(course, to.module) !== part.value) {
+    if (tools.partStart(course, to.module) !== part.value) {
       void toPart(to.module, { index: to.index })
       return
     }
@@ -331,7 +338,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
 
   /** Shows the faults a step put in place: the view they are on, when it is one and not the open one, and the diagram whole. */
   async function showFaults(seed: WorkspaceEvent) {
-    const views = new Set(flatEvents([seed]).flatMap((event) => ('view' in event && typeof event.view === 'string' ? [event.view] : [])))
+    const views = new Set(tools.flatEvents([seed]).flatMap((event) => ('view' in event && typeof event.view === 'string' ? [event.view] : [])))
     const [view] = views
     if (views.size === 1 && view !== nav.value.view && store.workspace.value.views.some((one) => one.id === view)) await go({ view })
     await fit?.()
@@ -344,7 +351,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   function resume() {
     const course = tutorial.value
     if (!course || !bookmark.value) return
-    open(resumeAt(course, { ...context(), progress: bookmark.value, part: part.value }, loaded()))
+    open(tools.resumeAt(course, { ...context(), progress: bookmark.value, part: part.value }, loaded()))
   }
 
   /** The workspace of each part of the course, as this lesson knows them. */
@@ -355,7 +362,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     const course = tutorial.value
     const own = course?.modules[part.value]?.fresh !== undefined && store.workspace.value.model.objects.length > 0
     if (!course) return { kind: 'here', own }
-    const start = partStart(course, to)
+    const start = tools.partStart(course, to)
     const there = parts()[start]
     if (start === part.value || there === workspace) return { kind: 'here', own }
     const fresh = course.modules[start]?.fresh
@@ -376,9 +383,9 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     const course = tutorial.value
     const kept = bookmark.value
     if (!course || !kept || starting.value) return
-    const start = partStart(course, to)
+    const start = tools.partStart(course, to)
     const fresh = course.modules[start]?.fresh
-    const progress = { ...kept, ...keptPart(course, { ...context(), progress: kept, part: part.value }, part.value) }
+    const progress = { ...kept, ...tools.keptPart(course, { ...context(), progress: kept, part: part.value }, part.value) }
     const map = parts()
     const other = known(map[start]) ?? named(fresh?.name ?? entry.value?.name ?? course.name)
     const paired = agentActive.value && { pairAgain: true }
@@ -391,7 +398,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       const stay = last || asked
       keepBookmark({
         // A jump forgets the module's steps: a course finished once is not done any more (#64).
-        ...(load ? { ...progress, ...forgetFrom(course, progress, to), ...(progress.done && { complete: false }) } : progress),
+        ...(load ? { ...progress, ...tools.forgetFrom(course, progress, to), ...(progress.done && { complete: false }) } : progress),
         workspace: other.id,
         parts: { ...map, [start]: other.id },
         loaded: load || stay ? to : start,
@@ -404,13 +411,13 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       await router.push(`/w/${other.id}`)
       return
     }
-    const event = checkpointEvent(course, to)
+    const event = tools.checkpointEvent(course, to)
     if (!event) return
     const name = fresh?.name ?? entry.value?.name ?? course.name
     starting.value = course.id
     try {
       const made = await withLog(name, [{ id: crypto.randomUUID(), type: 'change', at: new Date().toISOString(), event }])
-      keepBookmark({ ...progress, ...forgetFrom(course, progress, to), ...(progress.done && { complete: false }), workspace: made.id, parts: { ...map, [start]: made.id }, loaded: to, step: first, open: true, ...paired })
+      keepBookmark({ ...progress, ...tools.forgetFrom(course, progress, to), ...(progress.done && { complete: false }), workspace: made.id, parts: { ...map, [start]: made.id }, loaded: to, step: first, open: true, ...paired })
       bookmark.value = undefined
       await router.push(`/w/${made.id}`)
     } catch (failure) {
@@ -420,20 +427,47 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     }
   }
 
+  /** A course and all it is taken with, on their way. */
+  const coming = (load: () => Promise<Tutorial>) => Promise.all([lessonPart(), load(), panelPart?.()])
+  /** They are there. */
+  function came([part, course, shows]: Awaited<ReturnType<typeof coming>>) {
+    tools = part
+    panel.value = shows
+    mark = tools.markStep(store.history.value)
+    failed.value = undefined
+    tutorial.value = course
+  }
+  /** The editor was left: what is still on its way is for nobody. */
+  let left = false
+  /** Closes the card that says that the course did not come. */
+  let closeFailed = () => {}
+  onScopeDispose(() => {
+    left = true
+    closeFailed()
+  }, true)
+
   async function load() {
     const course = entry.value
     if (!bookmark.value?.open || !course?.load || tutorial.value) return
+    closeFailed()
+    failed.value = undefined
+    let all: Awaited<ReturnType<typeof coming>>
     try {
-      tutorial.value = await course.load()
-    } catch {
-      showError(`"${course.name}" could not be loaded. Reload the page to try again.`)
+      all = await coming(course.load)
+    } catch (failure) {
+      if (left) return
+      failed.value = failure
+      closeFailed = didNotCome(`"${course.name}" could not be loaded.`, failure, () => void load())
       return
     }
+    // Left or closed meanwhile, the course waits with its bookmark, a jump asked for too; or another call opened it.
+    if (left || !bookmark.value?.open || tutorial.value) return
+    came(all)
     // A jump asked in another workspace: its module's start loaded here, the lesson at its first step.
     const asked = bookmark.value.jump
     if (asked) {
       keep({ jump: undefined })
-      const event = asked.load ? checkpointEvent(tutorial.value, asked.module) : undefined
+      const event = asked.load ? tools.checkpointEvent(all[1], asked.module) : undefined
       if (event) store.dispatch(event)
       open({ module: asked.module, index: asked.index ?? 0 })
     } else resumeKept()
@@ -484,7 +518,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     if (place.value.index > 0) return open({ module: place.value.module, index: place.value.index - 1 })
     const to = place.value.module - 1
     // The module before is in another workspace of the course: said first, as a jump is (#62).
-    if (partStart(course, to) !== part.value) {
+    if (tools.partStart(course, to) !== part.value) {
       gate.value = false
       backAsked.value = true
       return
@@ -527,7 +561,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
         await nextTick()
         await new Promise((done) => requestAnimationFrame(() => done(undefined)))
       }
-      const event = solveEvent(now, store.workspace.value)
+      const event = tools.solveEvent(now, store.workspace.value)
       const before = new Set(store.workspace.value.model.objects.map((object) => object.id))
       if (event) await (by ?? store.dispatch)(event)
       const made = store.workspace.value.model.objects.filter((object) => !before.has(object.id)).map((object) => object.id)
@@ -548,13 +582,13 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   const answer = computed(() => (step.value ? bookmark.value?.answers[step.value.id] : undefined))
   const result = computed((): QuizResult | undefined => {
     const now = step.value
-    return now?.kind === 'quiz' && answer.value ? gradeQuiz(now.quiz, answer.value, store.workspace.value) : undefined
+    return now?.kind === 'quiz' && answer.value ? tools.gradeQuiz(now.quiz, answer.value, store.workspace.value) : undefined
   })
   function answerQuiz(given: QuizAnswer) {
     const now = step.value
     if (now?.kind !== 'quiz') return
     // Answered right, the quiz is a step done: the bar, the end and Home count it (J166).
-    const right = gradeQuiz(now.quiz, given, store.workspace.value).right
+    const right = tools.gradeQuiz(now.quiz, given, store.workspace.value).right
     const finished = (bookmark.value?.finished ?? []).filter((id) => id !== now.id)
     keep({ answers: { ...bookmark.value?.answers, [now.id]: given }, finished: right ? [...finished, now.id] : finished })
   }
@@ -579,7 +613,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
    */
   async function jump(to: number, by?: LessonDispatch): Promise<boolean> {
     const course = tutorial.value
-    const event = course && checkpointEvent(course, to)
+    const event = course && tools.checkpointEvent(course, to)
     jumpTo.value = undefined
     if (!event) return false
     if (!by && jumpPlace(to).kind !== 'here') {
@@ -588,7 +622,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     }
     const map = parts()
     await (by ?? store.dispatch)(event)
-    keep({ ...forgetFrom(course, bookmark.value!, to), loaded: to, parts: { ...map, [partStart(course, to)]: workspace } })
+    keep({ ...tools.forgetFrom(course, bookmark.value!, to), loaded: to, parts: { ...map, [tools.partStart(course, to)]: workspace } })
     open({ module: to, index: 0 })
     return true
   }
@@ -600,13 +634,13 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
    */
   async function startHere(course: CourseEntry, by: LessonDispatch): Promise<void> {
     if (!course.load) throw new Error(`"${course.name}" is not ready yet.`)
-    const loaded = await course.load()
-    const event = checkpointEvent(loaded, 0)
+    const all = await coming(course.load)
+    const event = all[0].checkpointEvent(all[1], 0)
     if (!event) throw new Error(`"${course.name}" has no start.`)
     await by(event)
     bookmark.value = { ...newBookmark(course.id, workspace), parts: { 0: workspace } }
     keepBookmark(bookmark.value)
-    tutorial.value = loaded
+    came(all)
     resume()
   }
 
@@ -619,6 +653,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       if (tutorial.value) resume()
     }
     await load()
+    if (failed.value) throw failed.value
     return tutorial.value
   }
 
@@ -629,20 +664,20 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   function moduleDone(at: number): boolean {
     const course = tutorial.value
     const now = progressContext()
-    return course !== undefined && now !== undefined && (course.modules[at]?.steps.every((one) => stepDoneIn(course, at, one, now)) ?? false)
+    return course !== undefined && now !== undefined && (course.modules[at]?.steps.every((one) => tools.stepDoneIn(course, at, one, now)) ?? false)
   }
 
   /** Whether a step is done, as the outline and an agent (tutorial_status) see it: the same from any workspace of the course (#57). */
   function done(one: Step): boolean {
     const course = tutorial.value
     const now = progressContext()
-    const at = course && stepAt(course, one.id)
-    return at !== undefined && now !== undefined && stepDoneIn(course!, at.module, one, now)
+    const at = course && tools.stepAt(course, one.id)
+    return at !== undefined && now !== undefined && tools.stepDoneIn(course!, at.module, one, now)
   }
 
   function showMe(name?: string) {
     const target = name ?? step.value?.showMe?.[0]
-    spot.value = target !== undefined && SHOW_ME[target] ? target : undefined
+    spot.value = target !== undefined && tools.SHOW_ME[target] ? target : undefined
   }
 
   const folded = computed(() => bookmark.value?.folded ?? false)
@@ -651,6 +686,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   const closed = ref(false)
   let closedFor: ReturnType<typeof setTimeout> | undefined
   const close = () => {
+    closeFailed()
     ended.value = false
     keep({ open: false })
     closed.value = true
@@ -673,7 +709,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
    */
   const hintsQuiet = computed(() => {
     const course = tutorial.value
-    const from = course?.hintsFrom === undefined ? undefined : stepAt(course, course.hintsFrom)
+    const from = course?.hintsFrom === undefined ? undefined : tools.stepAt(course, course.hintsFrom)
     if (!shown.value || !from) return false
     const here = place.value
     return here.module < from.module || (here.module === from.module && here.index < from.index)
@@ -690,6 +726,10 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   return {
     shown,
     loading,
+    failed,
+    /** Loads the course again that did not come. */
+    retry: () => (failed.value instanceof PartNotLoaded ? tryAgain(failed.value, () => void load()) : void load()),
+    panel,
     starting,
     tutorial,
     entry,

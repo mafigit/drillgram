@@ -282,7 +282,6 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
   <aside
     ref="panel"
     aria-label="Lesson"
-    :aria-busy="lesson.loading.value"
     class="lesson bg-background text-foreground relative z-10 flex shrink-0 flex-col text-sm"
     :style="sheetStyle"
     :class="
@@ -293,14 +292,8 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
           : 'w-88 border-r'
     "
   >
-    <!-- Busy at once: the course is being opened. -->
-    <div v-if="lesson.loading.value" class="text-muted-foreground flex items-center gap-2 p-4" role="status">
-      <LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
-      Opening the course…
-    </div>
-
     <!-- The rail: the step and the checks, the rest of the room is the map's. -->
-    <div v-else-if="lesson.folded.value && !narrow" class="flex h-full flex-col items-center gap-3 py-2">
+    <div v-if="lesson.folded.value && !narrow" class="flex h-full flex-col items-center gap-3 py-2">
       <Button variant="ghost" size="icon" aria-label="Open the lesson" title="Open the lesson" @click="lesson.fold(false)">
         <PanelLeftOpenIcon aria-hidden="true" />
       </Button>

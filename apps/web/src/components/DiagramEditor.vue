@@ -331,7 +331,8 @@ import type { TourPlace, TourScene } from '../tour/steps'
 import type { Nav } from '@drillgram/model'
 import { customIcon } from '@drillgram/model'
 import type { History } from '@drillgram/model'
-import LessonPanel from './tutorial/LessonPanel.vue'
+import LessonColumn from './tutorial/LessonColumn.vue'
+import { lessonPanel } from '../lib/lessonPanelArriving'
 import { keepPreview, previewOfWorkspace } from '../lib/previews'
 import { sameData } from '../lib/sameData'
 import TutorialCatalogue from './tutorial/TutorialCatalogue.vue'
@@ -3961,7 +3962,7 @@ function lessonReveal(objects: string[]) {
   const id = [...objects].reverse().find((one) => one in view.value.positions)
   if (id !== undefined) added.value = narrow.value ? { id } : { id, fitted: true }
 }
-const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo, closePanel: lessonFreshModule, fit: tourShowWhole, reveal: lessonReveal })
+const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo, closePanel: lessonFreshModule, fit: tourShowWhole, reveal: lessonReveal, panel: lessonPanel })
 const lessonShown = computed(() => !guest && !readOnly && !viewer && lesson.shown.value)
 watchEffect(() => (hintsQuiet.value = lessonShown.value && lesson.hintsQuiet.value))
 /** The course of this workspace, its lesson closed: the top bar resumes it for as long as it is (J168). */
@@ -4287,7 +4288,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       class="bg-popover text-foreground sr-only z-50 rounded-lg border px-3 py-2 text-sm shadow-lg focus:not-sr-only focus:absolute focus:top-4 focus:left-4"
       @click.prevent="skipToTools"
     >Skip to the diagram tools</a>
-    <LessonPanel v-if="lessonShown" class="max-sm:order-last" :lesson="lesson" :narrow="narrow" :touch="touch" :name-of="objectName" :panel-open="!!cornerTaken" />
+    <LessonColumn v-if="lessonShown" class="max-sm:order-last" :lesson="lesson" :narrow="narrow" :touch="touch" :name-of="objectName" :panel-open="!!cornerTaken" />
     <!-- The lesson closed: its place is kept, said with the way back, for as long as a card (J159);
          "Resume lesson" in the top bar stays after it (J168). On a phone over the toolbar, not the tabs (J167). -->
     <div

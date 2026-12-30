@@ -24,10 +24,6 @@ export interface TutorialProgress {
   answers: Readonly<Record<string, QuizAnswer>>
 }
 
-export function newProgress(): TutorialProgress {
-  return { finished: [], seeded: [], answers: {} }
-}
-
 /** What deciding whether a step is done needs: the workspace now, where the learner is, the key and what was kept. */
 export interface ProgressContext {
   ws: Workspace

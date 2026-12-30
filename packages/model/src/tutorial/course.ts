@@ -3,6 +3,7 @@ import type { WorkspaceEvent } from '../diagram/events'
 import { ROOT_VIEW_ID, emptyWorkspace, parseWorkspace } from '../diagram/workspace'
 import type { Workspace } from '../diagram/workspace'
 import type { History } from '../diagram/history'
+import type { TutorialProgress } from './progress'
 import type { Nav, Step, Tutorial } from './types'
 
 // A course as a whole: the checkpoint each module starts from, and the one change that each
@@ -43,6 +44,11 @@ export function deriveCheckpoints(tutorial: Tutorial): Workspace[] {
 export function partStart(tutorial: Tutorial, module: number): number {
   for (let at = Math.min(module, tutorial.modules.length - 1); at > 0; at--) if (tutorial.modules[at]?.fresh) return at
   return 0
+}
+
+/** What is kept of a learner in a course as it starts: nothing done. Not in progress.ts, which brings the checks along. */
+export function newProgress(): TutorialProgress {
+  return { finished: [], seeded: [], answers: {} }
 }
 
 /**

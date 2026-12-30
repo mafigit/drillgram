@@ -49,6 +49,8 @@ import Testing
     #expect(mass.shortName == "R1" && mass.depth == 0 && mass.satisfiedBy == "vehicle", "\(mass)")
     let fuel = try #require(grid.rows.first { $0.name == "fuelLimit" })
     #expect(fuel.depth == 1 && names.firstIndex(of: "massLimit")! < names.firstIndex(of: "fuelLimit")!)
+    let at = try #require(try await session.boxShownAt(fuel.id))
+    #expect(try await session.open(view: at.view).view == at.view, "the inside of massLimit, though never opened")
   }
 
   @Test func aBoxPressedOpensWhereTheCoreSays() async throws {

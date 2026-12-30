@@ -2998,7 +2998,7 @@ edit, off the page's thread. An agent checks the same (J7).
 
 ## J88 Where a box is used, and what depends on it
 
-Test: `apps/web/e2e/j88-where-used.spec.ts`
+Test: `apps/web/e2e/j88-where-used.spec.ts`; iPad and iPhone (the dependency matrix and what a cell lists): `apps/apple/DrillgramUITests/ModelViewsJourney.swift`
 
 1. Open the app, add the software system "Online Shop", open it and add the containers "API" and
    "Database"; connect "API" to "Database" ("Reads from", SQL). Open "API", add the component
@@ -3393,7 +3393,7 @@ draws the lines again; undo brings the sequence back. Locked, the switch cannot 
 
 ## J98 See the model as a graph and as a tree
 
-Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`; iPad and iPhone (the graph, a box opened on its diagram, its export as SVG, PNG and JSON; not the tree): `apps/apple/DrillgramUITests/ModelGraphJourney.swift`
+Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`; iPad and iPhone (the graph, a box opened on its diagram, its export as SVG, PNG and JSON): `apps/apple/DrillgramUITests/ModelGraphJourney.swift`; the tree, filtered, a box opened from it: `apps/apple/DrillgramUITests/ModelViewsJourney.swift`
 
 1. Open the app, add "Customer", "Online Shop" and the external system "Payments"; inside "Online
    Shop" the containers "Web App" (Vue), "API" (Go, "Takes the orders") and "Database"
@@ -5477,7 +5477,7 @@ foot now, and the name has all of its line.
 
 ## J144 SysML requirements
 
-Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`
+Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`; iPad and iPhone (the requirements of a model imported, one opened on its diagram): `apps/apple/DrillgramUITests/ModelViewsJourney.swift`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle" and
    "Engine", the parts "vehicle" and "engine", the requirement "massLimit" (id `R1`, a doc, the

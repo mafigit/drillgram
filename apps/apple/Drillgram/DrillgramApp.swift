@@ -359,6 +359,11 @@ struct WorkspaceScreen: View {
   @State private var canvasLink = CanvasLink()
   /// "Model graph" (J98) is up.
   @State private var modelGraphShown = false
+  /// The dialogs of the core's "Model views" (J98, J88, J144), in its order, and the one up.
+  @State private var modelViewsMenu: [Session.ModelViews.Entry] = []
+  @State private var modelViewAsk: ModelViewAsk?
+  /// The icons of those dialogs, by the core's keys.
+  private static let modelViewIcons = ["matrix": "tablecells", "graph": "circle.hexagongrid", "tree": "list.bullet.indent", "requirements": "checklist"]
   /// Counts the answers to changes, refused or not: the inspector's fields say the workspace again.
   @State private var answers = 0
   /// The inspector put away on the phone, until another selection.
@@ -730,6 +735,13 @@ struct WorkspaceScreen: View {
       }
       .sheet(isPresented: $modelGraphShown) {
         if let session { ModelGraphSheet(session: session, open: openOnItsDiagram, failed: { failed = $0 }) }
+      }
+      .sheet(item: $modelViewAsk) { asked in
+        if let session { ModelViewSheet(key: asked.key, session: session, open: openOnItsDiagram, failed: { failed = $0 }, said: said) }
+      }
+      .task(id: ModelViewsAsked(session: session.map(ObjectIdentifier.init), place: shown?.place, locked: shown?.locked)) {
+        guard let session else { modelViewsMenu = []; return }
+        do { modelViewsMenu = try await session.modelViews().entries } catch { failed = said(error) }
       }
       .sheet(item: $decisionsAsk) { asked in
         if let session {
@@ -1614,11 +1626,16 @@ struct WorkspaceScreen: View {
       Button(titled) { show(shown.id) }
         .accessibilityIdentifier("view: \(titled)")
     }
-    // The web's "Model graph" (J98): the whole model as a graph, read-only, also while locked.
+    // The web's "Model views" that open a dialog (J98, J88, J144): read-only, also while locked;
+    // which there are is the core's ("Requirements" where SysML is used).
     Divider()
-    Button("Model graph", systemImage: "circle.hexagongrid") { modelGraphShown = true }
+    ForEach(modelViewsMenu.filter { $0.opens == "dialog" }) { entry in
+      Button(entry.says, systemImage: Self.modelViewIcons[entry.key] ?? "square.grid.2x2") {
+        if entry.key == "graph" { modelGraphShown = true } else { modelViewAsk = ModelViewAsk(key: entry.key) }
+      }
       .disabled(session == nil)
-      .accessibilityIdentifier("Model graph")
+      .accessibilityIdentifier(entry.says)
+    }
     // The web's tabs (J51): a view added, an added one renamed or deleted; the first view is
     // neither, as the core says ("Choose an added view").
     Divider()
@@ -3002,19 +3019,14 @@ struct WorkspaceScreen: View {
     }
   }
 
-  /// A box of the model graph opened on its diagram (J98): where the core finds it (`find_usages`),
-  /// the view open where it stands there, else the first; its card selected and in sight.
+  /// A box of the model graph, the tree or the requirements opened on its diagram (J98, J144):
+  /// where the core says (`boxShownAt`), its card selected and in sight.
   private func openOnItsDiagram(_ box: String) {
     guard let session else { return }
-    let open = view
     Task {
       do {
-        let views = try await session.usages(of: box).views.filter { $0.as != "lifted" }
-        guard let there = views.first(where: { $0.viewId == open }) ?? views.first else {
-          failed = "\"\(names[box] ?? box)\" stands on no diagram."
-          return
-        }
-        openWhereItStands(view: there.viewId, box: box)
+        guard let at = try await session.boxShownAt(box) else { return }
+        openWhereItStands(view: at.view, box: at.card)
       } catch {
         failed = said(error)
       }

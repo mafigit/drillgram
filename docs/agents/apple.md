@@ -144,16 +144,25 @@ one simulator, shut down after use.
   while a past version is shown. The badges (`decisionBadges`) are the app's, buttons on each
   card's top edge as the web's (`CanvasView.badges`): the display list draws none. A menu in a
   list row fills its row: it opens only where its label is.
+- "Model views" under View (J98, J88, J144): the core's dialogs in its order (`modelViews`, asked
+  off the main thread again after every change and the lock): "Dependency matrix", "Model graph",
+  "Model tree" and, where the workspace uses SysML, "Requirements"; its panels (tags, decisions) and
+  "New sequence diagram" stay where the app has them. Each read-only, also while locked, every word
+  the core's: the tree (`modelTree`, its filter asked again as it is typed), the matrix of the box
+  the open view is of (`dependencyMatrix`, "Hide empty rows and columns"; a cell lists its
+  connections), the requirements (`requirements`, an owner before what is nested in it). A box
+  pressed in the tree, the grid or the graph opens where `boxShownAt` says, its card selected
+  (`ModelViewSheet`, `ModelViewsJourney`).
 - "Model graph" under View (J98): the whole model as a graph, read-only, also while locked. What it
   draws is the core's (`modelGraph`: each box a node with its type and size, each connection, part
   and deployment an edge with what it says, the key), where each node goes too (`graph_layout`, a
   seeded simulation), asked off the main thread while "Laying out the graph" says so. A press on a
   node keeps it and its neighbours clear (every edge either way, the client's as on the web) and
   fades the rest; a pinch zooms, a drag pans, "Fit" shows it all again; "Open on its diagram" opens
-  the box where `find_usages` says it stands. "Export" saves it through the share sheet: SVG and
+  the box where `boxShownAt` says. "Export" saves it through the share sheet: SVG and
   JSON as the core writes them (`graphFile`, the SVG with the places shown, named after the
   workspace), PNG the app's own picture of the graph, all of it alike (no node in focus, no zoom or pan) on
-  white in the light look, at twice its size, under the name the core gives it (the core's PNG is that SVG for the client to paint). Not yet: the tree.
+  white in the light look, at twice its size, under the name the core gives it (the core's PNG is that SVG for the client to paint).
 - Hints (J87): the core's panel (`session_editor`'s `hints`, `Session.hints`), asked off the main
   thread again after every answer: a bulb in the bottom bar with the count as a badge (the item an
   icon's width: wider, it is the first the bar leaves out while the inspector takes room), said in

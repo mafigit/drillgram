@@ -91,7 +91,6 @@ import {
   effectiveNotation,
   isViewNotation,
   stateDiagramOfView,
-  driftView,
   linkedFrom,
   workspaceSources,
   combinedFragments,
@@ -107,7 +106,6 @@ import {
   sysmlDiagramOfView,
   inheritedChangeProblem,
 } from '@drillgram/model'
-import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
 import { endsFormOf, relationshipKindOf, umlOfForm } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind } from './canvas/umlForm'
@@ -240,6 +238,7 @@ import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { movedWords } from './canvas/movedWords'
 import type { Standing } from './canvas/movedWords'
 import { cardFits, cardRoom } from './canvas/cardRoom'
+import { composeCompared } from '../session/composeCompared'
 import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf, placeBoxEvent } from '../session/boxes'
 import type { Wanted } from '../session/boxes'
 import { hintsMenu } from '../session/hintMenu'
@@ -1108,16 +1107,7 @@ const driftOf = ref<{ box: string; text?: string }>()
 /** What compares them reads YAML, and comes when it is needed (lib/otherFormats.ts). */
 const composeDrift = shallowRef<Awaited<ReturnType<typeof otherFormats>>['composeDrift']>()
 const comparing = ref(false)
-const drift = computed<{ entries?: DriftEntry[]; problem?: string }>(() => {
-  const asked = driftOf.value
-  if (asked?.text === undefined || !composeDrift.value) return {}
-  try {
-    return { entries: composeDrift.value(workspace.value, asked.box, asked.text) }
-  } catch (error) {
-    const line = (error as { line?: number }).line
-    return { problem: `${line !== undefined ? `Line ${line}: ` : ''}${error instanceof Error ? error.message : String(error)}` }
-  }
-})
+const drift = computed(() => driftOf.value && composeCompared(workspace.value, driftOf.value.box, { text: driftOf.value.text, read: composeDrift.value, locked: frozen.value }))
 async function compareWithCompose(text: string) {
   const box = driftOf.value?.box
   if (box === undefined || comparing.value) return
@@ -1142,24 +1132,9 @@ function showDrift(objectId: string) {
   showComments.value = false
   showHints.value = false
 }
-/** Open the box with a container of the comparison selected. */
-function goToDrift(objectId: string) {
-  if (driftOf.value) goToCard(driftView(workspace.value, driftOf.value.box), objectId)
-}
-function addFromCompose(entry: DriftEntry & { kind: 'missing' }) {
-  const box = driftOf.value?.box
-  if (box === undefined || frozen.value) return
-  dispatch({
-    type: 'objectAdded',
-    view: driftView(workspace.value, box),
-    kind: 'container',
-    name: entry.service,
-    details: { ...(entry.technology && { technology: entry.technology }), ...(entry.description && { description: entry.description }) },
-  })
-}
-function updateFromCompose(entry: DriftEntry & { kind: 'differing' }) {
-  if (frozen.value) return
-  dispatch({ type: 'objectEdited', object: entry.box, name: entry.name, details: { technology: entry.file ?? '' } })
+/** "Add" and "Update" of an entry: one change. */
+function fixDrift(event: WorkspaceEvent) {
+  if (!frozen.value) dispatch(event)
 }
 
 // "From other workspaces" (J99): the landscape of other workspaces, read through the API, comes
@@ -4567,17 +4542,13 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         @close="usagesOf = undefined"
       />
       <ComposeDriftPanel
-        v-if="driftOf && !showHistory && !showComments && !showHints"
+        v-if="drift && !showHistory && !showComments && !showHints"
         class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
-        :name="objectName(driftOf.box)"
-        :entries="drift.entries"
-        :problem="drift.problem"
-        :locked="frozen"
+        :shown="drift"
         :working="comparing"
         @compare="compareWithCompose"
-        @select="goToDrift"
-        @add="addFromCompose"
-        @update="updateFromCompose"
+        @select="goToCard"
+        @fix="fixDrift"
         @close="driftOf = undefined"
       />
       <DependencyMatrix v-if="matrix" v-model:open="matrixOpen" :workspace="workspace" :matrix="matrix" />

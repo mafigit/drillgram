@@ -1185,6 +1185,12 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
    * `opens`: a dialog, a panel, or a form. `asked`: whether the panels of the tags and of the decisions are open.
    */
   modelViews(handle: number, asked?: { tags?: boolean; decisions?: boolean }): ModelViewsMenu | { unported: string }
+  /**
+   * The panel "Compare with Docker Compose" of a `box` (J100; apps/web session/composeCompared.ts): with a `text` what
+   * differs, in lists, each line with what a press `shows` and the `event` its `fix` gives `event`; without one the title
+   * alone. `null` for a box that is gone: the panel goes. Asked again after every change.
+   */
+  composeCompared(handle: number, asked: { box: string; text?: string }): ComposeShown | null | { unported: string }
   /** The model's tree (J98; `treeShown`): of its lines those whose name or type has the word of the `filter`, and what they are in. */
   modelTree(handle: number, asked?: { filter?: string }): TreeShown | { unported: string }
   /** The dependency matrix of the box that is open, or of the Overview (J88; `matrixShown`); `hideEmpty`: without the rows and the columns that have no cell. */
@@ -1663,6 +1669,14 @@ export interface RequirementsShown {
   none?: string
 }
 
+/** The panel of a box compared with a Docker Compose file (J100; `ComposeCompared`, apps/web session/composeCompared.ts). */
+export interface ComposeShown {
+  title: string
+  problem?: string
+  none?: string
+  lists: { title: string; entries: { key: string; says: string; technology?: string; about?: string; shows?: { view: string; card: string }; fix?: { key: 'add' | 'update'; says: string; about: string; event: unknown } }[] }[]
+}
+
 /**
  * Where a new card is wanted, in the diagram: `at` its corner, or `middle` the point pressed, as in the quick menu (J34): the
  * card, as large as its text needs, then lies with its middle there, on the grid, or in the nearest free place.
@@ -2058,6 +2072,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       lineForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'lineForm' })),
       lineSaved: (handle: number, asked: object) => answered(ask(core.session_editor, { ...asked, handle, do: 'lineSaved' })),
       modelViews: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'modelViews' })),
+      composeCompared: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'composeCompared' })),
       modelTree: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'modelTree' })),
       dependencyMatrix: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'dependencyMatrix' })),
       requirements: (handle) => answered(ask(core.session_editor, { handle, do: 'requirements' })),

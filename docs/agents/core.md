@@ -2358,7 +2358,7 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`, `quickMenu.ts`,
-`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `boxFormMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `modelViews.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
+`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `boxFormMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `modelViews.ts`, `composeCompared.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
 the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
@@ -2549,6 +2549,13 @@ the core is compared with.
   there, on the grid, or in the free place nearest to that. Without it, as from the toolbar, the model gives it its usual
   place. A box the view has or cannot take is `{refused}` in the words of the tool `place_box`.
   `js/__tests__/boxPlaced.spec.ts` compares them.
+- `composeCompared` `{box, text?}` (`composeCompared` of apps/web `session/composeCompared.ts`; `session/compose_panel.rs`):
+  the panel "Compare with Docker Compose" of a box (J100). Its `title`; with the `text` of a file the `lists` that have
+  something, in their order, or `none`, what is said where nothing differs, or the `problem`, with its line. A line has a
+  `key`, what it `says`, its `technology` or what differs in words (`about`), the view a press `shows` with the `card`
+  selected (none for a service that is no container yet), and a `fix`: the button "Add" or "Update" in its words and
+  the `event` it gives `session_event`, none while the session is locked. The client keeps the text and asks again after every change,
+  its own or another's; without a text it is the title alone, and `null` for a box that is gone: the panel goes.
 - **"Model views"** (J98, J88; `session/model_views.rs`, apps/web `session/modelViews.ts`), five questions, all but the
   last with their `title`, what they are `about` and, where there is nothing, what is said instead (`none`):
   - `modelViews` `{tags?, decisions?}` (`modelViewsMenu`; whether those panels are open, which the client knows): the
@@ -2703,6 +2710,10 @@ times and a kind picked 185 times), each change on both sides; one opened and sa
 `js/__tests__/boxForm.spec.ts` holds `boxSaved` to apps/web's `session/boxes.ts` as JSON text, on views of the corpus with
 forms by seed (406 added, 128 of them where a point was pressed, and 494 edited on 2026-12-30, 552 of them tables, 132 with an icon), and by hand that the form keeps what the
 tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.
+
+`js/__tests__/composeCompared.spec.ts` holds `composeCompared` to apps/web's `session/composeCompared.ts` as JSON text, on
+3,000 seeded boxes and files (969 of them wrong, 261 agreeing with the box on 2026-12-30), and presses a fix: 1,017
+containers added, 484 updated, the panel compared again after each and after an undo. `COMPOSE_PANEL_COUNTS=<file>` writes the counts.
 
 `js/__tests__/hintMenu.spec.ts` holds `hints` to apps/web's `session/hintMenu.ts` as JSON text, on a tenth of the
 corpus's workspaces and 1,500 seeded ones of C4, UML, OCL and SysML (24,662 panels on 2026-12-30, 85,524 hints), and

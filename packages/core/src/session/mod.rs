@@ -25,6 +25,8 @@ pub(crate) mod checks;
 mod client;
 #[cfg(feature = "full")]
 mod column_menu;
+#[cfg(feature = "full")]
+mod compose_panel;
 mod compose_tool;
 mod connect;
 mod constraints;

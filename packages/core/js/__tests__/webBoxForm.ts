@@ -12,6 +12,8 @@ import { codeOf, codeTechnology } from '../../../../apps/web/src/components/canv
 import type { Shape } from '../../../../apps/web/src/components/canvas/kinds'
 import { boxFormMenu, classesOffered, codePicked, inheritedOf, nameProblem, rowsToType, slotsToFill, stereotypesOffered, sysmlMade, tagOf, tagTyped, tagValue, tagsAsked, umlMade } from '../../../../apps/web/src/session/boxFormMenu'
 import type { BoxFormAsked } from '../../../../apps/web/src/session/boxFormMenu'
+import { addConstraintEvent, addPortEvent } from '../../../../apps/web/src/session/boxes'
+import type { ConstraintOn } from '../../../../apps/web/src/session/boxes'
 
 const UML_PARTS = ['isAbstract', 'kind', 'stereotypes', 'applied', 'literals', 'classifier', 'slots', 'attributes', 'operations', 'type', 'multiplicity', 'interaction', 'provided', 'required', 'specification'] as const
 /** In the order the form asks for them. */
@@ -124,5 +126,15 @@ export class WebBoxForm {
   said(): ObjectDetails {
     const said = boxSaid(this.details, this.before)
     return this.before ? said : { ...said, uml: said.uml ?? undefined, sysml: said.sysml ?? undefined }
+  }
+
+  /** What is saved of a form "Add port" on a box opened. */
+  port(view: string, object: string) {
+    return addPortEvent(view, object, this.name, this.said())
+  }
+
+  /** What is saved of one "Add constraint" on a box or a line opened; nothing without its OCL. */
+  constraint(view: string, on: ConstraintOn) {
+    return addConstraintEvent(view, on, this.name, this.details.uml.specification)
   }
 }

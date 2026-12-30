@@ -66,6 +66,9 @@ const withProfiles = (ws: Workspace): Workspace => {
 }
 /** What `add` in `shapes` says a shape is in UML: a vertex which one, a new profile that it is applied. */
 const umlOf = ({ uml, pseudostate }: { uml?: string; pseudostate?: string }) => (uml ? { metaclass: uml, ...(pseudostate && { kind: pseudostate }), ...(uml === 'Profile' && { applied: true }) } : undefined)
+/** The forms "Add port" and "Add constraint" open. */
+const PORT = { kind: 'box', uml: { metaclass: 'Port' } }
+const CONSTRAINT = { kind: 'box', shape: 'stickyNote', uml: { metaclass: 'Constraint' } }
 const WORDS = ['', ' ', 'Orders', ' orders ', 'Go', 'Go struct', 'C++ class', 'C', 'Zig  struct', 'Ωmega ẞ', '注文', 'Keeps **every** order\n\n- once']
 /** Rows of a class as people type them: attributes, operations and literals, some read as neither. */
 const FEATURES = ['', ' ', '-id: UUID', ' + total : Money [0..1] = 0 {readOnly} ', '/age: Integer', '#$count', 'RED', '+place(items: Item [*]): Order', 'cancel()', '~find(in id: UUID, out found: Boolean) {query}', 'place(', ': Order', '«key» id', 'name with spaces', '+Größe: 名前']
@@ -474,6 +477,100 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
     }
   })
 
+  it('saves of the forms "Add port" and "Add constraint" open the port on that box and the constraint on that box or line (J109, J113, #42)', () => {
+    const { handle, client } = begun(inUml({ metaclass: 'Component' }, { metaclass: 'Port' }))
+    const event = (type: string, more: object) => ({ event: { type, view: ROOT_VIEW_ID, ...more } })
+    try {
+      const port = { new: PORT, portOn: 'b0' } as const
+      const { form } = shownBy(core.sessions.boxForm(handle, port))
+      expect(core.sessions.boxSaved(handle, { ...port, form }, client.measure)).toEqual({ missing: { name: 'Give it a name.' } })
+      const orders = { ...form, name: 'orders', 'uml.provided': 'IOrders, IPayments' }
+      same(core.sessions.boxSaved(handle, { ...port, form: orders }, client.measure), event('portAdded', { object: 'b0', name: 'orders', uml: { metaclass: 'Port', stereotypes: [], provided: ['IOrders', 'IPayments'] } }), 'a port')
+
+      const constraint = { new: CONSTRAINT } as const
+      const rule = shownBy(core.sessions.boxForm(handle, constraint)).form
+      const [box, line] = [{ constraintOn: { object: 'order' } }, { constraintOn: { connection: 'g' } }]
+      expect(core.sessions.boxSaved(handle, { ...constraint, ...box, form: rule }, client.measure)).toEqual({ missing: { 'uml.specification': 'Give it its OCL.' } })
+      const adult = { ...rule, 'uml.specification': ' inv: self.age >= 18 ' }
+      same(core.sessions.boxSaved(handle, { ...constraint, ...box, form: adult }, client.measure), event('constraintAdded', { object: 'order', specification: 'inv: self.age >= 18' }), 'a constraint on a box')
+      same(core.sessions.boxSaved(handle, { ...constraint, ...line, form: { ...adult, name: ' Of age ' } }, client.measure), event('constraintAdded', { connection: 'g', specification: 'inv: self.age >= 18', name: 'Of age' }), 'and on a line, with a title')
+
+      // The box or the line may be gone while its form is open, and some take none.
+      const refused = (asked: object) => core.sessions.boxSaved(handle, { ...constraint, form: { ...adult, name: 'x' }, ...asked } as never, client.measure)
+      expect(refused({ portOn: 'nobody' })).toEqual({ refused: 'Box nobody is not on this view.' })
+      expect(refused({ portOn: 'b1' })).toEqual({ refused: 'A port goes on a box that is no sticky note and no port.' })
+      expect(refused({ constraintOn: { object: 'nobody' } })).toEqual({ refused: 'Box nobody is not on this view.' })
+      expect(refused({ constraintOn: { connection: 'nothing' } })).toEqual({ refused: 'Unknown relationship: nothing.' })
+      expect(refused({ constraintOn: {} })).toEqual({ refused: 'A constraint is on a box or on a line.' })
+    } finally {
+      core.sessions.free(handle)
+    }
+  })
+
+  it('saves of both what the web does, on boxes and lines of the corpus with fields by seed', () => {
+    const all = oneChain(chains())
+    const counts = { ports: 0, onBoxes: 0, onLines: 0, titled: 0, missing: 0, refused: 0 }
+    for (let start = 0; start < 300; start++) {
+      const random = drawnFor(`added on ${start}`)
+      const chain = all(random)
+      const client = clientCounting(measured)
+      const { reference, handle } = bothOf(historyOf(chain.base, chain.events), client.measure)
+      try {
+        const view = pick(random, reference.state().workspace.views).id
+        reference.view = view
+        core.sessions.set(handle, { view, person: true })
+        const { workspace } = reference.state()
+        const { positions, connections } = reference.editor.view()
+        const boxes = Object.keys(positions)
+        if (boxes.length === 0) continue
+        const isPort = random() < 0.4
+        const on = connections.length > 0 && random() < 0.75 ? { connection: pick(random, connections) } : { object: pick(random, boxes) }
+        const owner = pick(random, boxes)
+        const asked = isPort ? { new: PORT, portOn: owner } : { new: CONSTRAINT, constraintOn: on }
+        const where = `${chain.file}, start ${start}, ${JSON.stringify(asked)}`
+        const theirs = new WebBoxForm(workspace, view, isPort ? { kind: 'box', uml: 'Port' } : { kind: 'box', shape: 'stickyNote', uml: 'Constraint' })
+        let ours = shownBy(core.sessions.boxForm(handle, asked))
+        same(ours, theirs.answer(), where)
+        for (let touch = 2 + Math.floor(random() * 5); touch > 0; touch--) {
+          const said = ours.fields.find(({ id }) => id === (random() < 0.5 ? 'name' : 'uml.specification'))
+          const field = said && random() < 0.7 ? said : pick(random, ours.fields)
+          const value = another(random, field, ours.form[field.id])
+          const form = { ...ours.form, [field.id]: value }
+          theirs.put(field.id, value)
+          ours = field.asks ? shownBy(core.sessions.boxForm(handle, { ...asked, form, changed: field.id })) : { ...ours, form }
+        }
+        const saved = core.sessions.boxSaved(handle, { ...asked, form: ours.form }, client.measure)
+        const event = isPort ? theirs.port(view, owner) : theirs.constraint(view, on)
+        const unnamed = theirs.missing()
+        // A port the form made a note or a constraint goes unnamed past the web's form, and is then not added.
+        if (unnamed !== undefined || (isPort && theirs.name.trim() === '')) {
+          same(saved, { missing: { name: 'Give it a name.' } }, where)
+          counts.missing++
+        } else if (event === undefined) {
+          same(saved, { missing: { 'uml.specification': 'Give it its OCL.' } }, where)
+          counts.missing++
+        } else if ('refused' in saved) {
+          reference.store.dispatch(event)
+          expect(reference.state().workspace, `${where}, ${saved.refused}`).toEqual(workspace)
+          counts.refused++
+        } else {
+          same(saved, { event }, where)
+          reference.store.dispatch(event)
+          core.sessions.event(handle, (saved as { event: WorkspaceEvent }).event, AT)
+          const [now, after] = [(core.sessions.shown(handle).workspace as Workspace).model, reference.state().workspace.model]
+          if (canonical(now) !== canonical(after)) expect.fail(`${where}, applied: ${firstDifference(now, JSON.parse(JSON.stringify(after)))}`)
+          expect(after.objects.length, where).toBe(workspace.model.objects.length + 1)
+          counts[isPort ? 'ports' : 'object' in on ? 'onBoxes' : 'onLines']++
+          if (event.type === 'constraintAdded' && event.name) counts.titled++
+        }
+      } finally {
+        core.sessions.free(handle)
+      }
+    }
+    if (process.env['BOX_FIELDS_COUNTS']) writeFileSync(`${process.env['BOX_FIELDS_COUNTS']}.on`, JSON.stringify(counts))
+    for (const [what, floor] of Object.entries(ON_FLOORS)) expect(counts[what as keyof typeof counts], what).toBeGreaterThan(floor)
+  })
+
   // The same seeds in parts, so that a part takes seconds and says where it was.
   const counts = { edited: 0, added: 0, tagged: 0, constraints: 0, picked: 0, typed: 0, tables: 0, notes: 0, code: 0, classes: 0, otherUml: 0, umlPicked: 0, sysml: 0, sysmlPicked: 0, untouched: 0, missing: 0, measured: 0 }
   it.each([0, 1, 2])('asks and saves what the web does, on the boxes of the corpus with fields by seed, part %i', (part) => {
@@ -583,4 +680,5 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
 
 /** Half of what ran on 2026-12-30 (BOX_FIELDS_COUNTS=<file> writes it there). */
 const FLOORS = { edited: 314, added: 41, tagged: 15, constraints: 3, picked: 209, typed: 778, tables: 29, notes: 13, code: 15, classes: 57, otherUml: 88, umlPicked: 60, sysml: 123, sysmlPicked: 39, untouched: 77, missing: 94, measured: 1 }
+const ON_FLOORS = { ports: 31, onBoxes: 24, onLines: 10, titled: 26, missing: 57, refused: 8 }
 const UML_FLOORS = { typed: 2976, picked: 2085, slots: 126, tags: 635, problems: 9 }

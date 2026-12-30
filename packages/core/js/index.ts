@@ -1178,11 +1178,12 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
    * give `event`, with the room its card needs and its place; of `box`, else a new one of a `kind`, `at` where it is
    * wanted. It takes what the web's form keeps: more columns and longer names than the tools `add_box` and `edit_box`.
    * Without `at` and `middle` a new one has no place: `placeNew` puts it in sight. With the `form` of `boxForm` in place of `name` and
-   * `details`, `missing` says what is to be filled in first, by the field.
+   * `details`, `missing` says what is to be filled in first, by the field. The form of "Add port" has `portOn`, that of
+   * "Add constraint" `constraintOn`: the `event` then puts it there (`addPortEvent`, `addConstraintEvent`).
    */
   boxSaved(
     handle: number,
-    form: ({ name: string; details: object } & ({ box: string } | ({ kind: string } & NewCardAt))) | (BoxFormOf & { form: FormHeld } & NewCardAt),
+    form: ({ name: string; details: object } & ({ box: string } | ({ kind: string } & NewCardAt))) | (BoxFormOf & { form: FormHeld } & NewCardAt & BoxFormOn),
     measure?: ClientMeasure,
   ): { event: unknown } | { missing: Record<string, string> } | { refused: string } | { unported: string }
   /**
@@ -1328,6 +1329,12 @@ export interface ExportsOffered {
 
 /** Whose form it is: a box's by its id, or a new one's, as `add` in `shapes` has it. */
 export type BoxFormOf = { box: string } | { new: { kind: string; shape?: string; technology?: string; icons?: readonly string[]; uml?: object; sysml?: object } }
+
+/**
+ * Where a new box goes whose form a thing on the diagram opened: a port (`uml: {metaclass: 'Port'}`) on the border of a
+ * box, a constraint (`shape: 'stickyNote'`, `uml: {metaclass: 'Constraint'}`) on a box or a line, by their ids.
+ */
+export type BoxFormOn = { portOn?: undefined; constraintOn?: undefined } | { portOn: string } | { constraintOn: { object: string } | { connection: string } }
 
 /** What the fields of a form say, by their ids; what it keeps for a field not shown now is in it too. */
 export type FormHeld = Record<string, unknown>

@@ -441,8 +441,6 @@ struct WorkspaceScreen: View {
   @State private var typedName = ""
   /// "New view…" (J51): its form is up.
   @State private var addingView = false
-  /// A table's rows as typed, not saved yet (J56): saved for it when the selection moves away.
-  @State private var columnsTyped: (box: String, rows: [DatabaseColumn])?
   /// ⌘G pressed (J35): the form of "Group" the core offers for the cards selected, shown by the
   /// app itself, whether the inspector is there or not.
   @State private var groupKeyed: GroupAsk?
@@ -562,11 +560,9 @@ struct WorkspaceScreen: View {
       if let path = ProcessInfo.processInfo.environment["DRILLGRAM_OPEN_FILE"] { openFile(URL(fileURLWithPath: path)) }
     }
     .onOpenURL { openFile($0) }
-    .onChange(of: selected) { was, now in
-      // Typed in a field of the card before and not sent: sent for it now.
+    .onChange(of: selected) { _, now in
+      // Typed for the card before and not sent: sent for it now.
       fieldEdit.flush()
-      // A table's rows typed in and left by a tap on another card: saved for that table.
-      if case .card(let box)? = was, now != was, let typed = columnsTyped, typed.box == box { saveColumns(typed) }
       // While "Select several" holds, the phone's sheet put away stays away: it would lie over
       // the cards still to be tapped.
       if !several { inspectorAway = false }
@@ -973,15 +969,18 @@ struct WorkspaceScreen: View {
       keysBack: keysBack, link: canvasLink) { open($0) }
   }
 
-  /// A table's rows saved as the core takes them, where they differ from the table's (J56).
-  private func saveColumns(_ typed: (box: String, rows: [DatabaseColumn])) {
-    columnsTyped = nil
-    guard let session else { return }
-    let saved = shown?.workspace.model.objects.first { $0.id == typed.box }?.columns ?? []
-    Task {
-      guard let take = try? await session.columnsMenu(typed.rows).take, take != saved,
-            let given = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(take)) else { return }
-      change("edit_box", ["box_id": typed.box, "columns": given])
+  /// A table's rows saved as the core takes them, where they differ from the table's then (J56):
+  /// in the queue of changes at the press, so that a Lock after it comes after it.
+  private func saveColumns(_ box: String, _ rows: [DatabaseColumn]) {
+    guard let session, editing else { return }
+    ask(failing: { said($0) }, keep: true) {
+      let now = try await session.shown()
+      let saved = now.workspace.model.objects.first { $0.id == box }?.columns ?? []
+      guard let take = try await session.columnsMenu(rows).take, take != saved else { return (session, now, nil) }
+      let given = try JSONSerialization.jsonObject(with: JSONEncoder().encode(take))
+      let after = try await session.change("edit_box", Arguments(["box_id": box, "columns": given])).shown
+      if let sentence = try await session.said(at: after.place.cursor) { say(sentence) }
+      return (session, after, nil)
     }
   }
 
@@ -1562,7 +1561,7 @@ struct WorkspaceScreen: View {
               kindMenu: { [session] id in try? await session?.kindMenu(box: id) },
               columnsAsk: ColumnsAsk(menu: { [session] rows in try? await session?.columnsMenu(rows) },
                                      pasted: { [session] text, at, rows in try? await session?.columnsPasted(text, at: at, into: rows) },
-                                     typed: { box, rows in columnsTyped = rows.map { (box, $0) } }),
+                                     save: { box, rows in saveColumns(box, rows) }),
               importIcons: { [session] files, form, chosen in
                 guard let session else { throw CoreError.refused("No workspace is open.") }
                 return try await session.importIcons(files: files, form: form, chosen: chosen)
@@ -1855,6 +1854,8 @@ struct WorkspaceScreen: View {
   /// changes until "Back to now"; now, the editor edits again.
   private func lookBack(_ position: Int) {
     guard let session else { return }
+    // While it may still be changed: the past is looked at read only.
+    fieldEdit.flush()
     ask(failing: { said($0) }, keep: true) {
       let now = try await session.go(to: position)
       viewingPast = now.place.cursor < now.place.length
@@ -2143,15 +2144,17 @@ struct WorkspaceScreen: View {
 
   /// `then`, once the changes kept in this app only are saved, or left on purpose.
   private func replace(_ then: @escaping () -> Void) {
+    // What is typed goes to its own workspace first: a change not saved yet, so it asks too.
+    let typed = fieldEdit.holds
+    fieldEdit.flush()
     // Kept in the folder, a workspace stays on Home: only one the app could not keep asks.
-    if unsaved && !inFile { replacing = Replacing(then: then) } else { then() }
+    if (unsaved || typed) && !inFile { replacing = Replacing(then: then) } else { then() }
   }
 
   /// Another view of the workspace, opened by the session, nothing selected in it.
   private func show(_ id: String) {
     guard let session else { return }
     fieldEdit.flush()
-    if let typed = columnsTyped { saveColumns(typed) }
     ask(failing: { "The view did not open: \(said($0))" }) { (session, try await session.open(view: id), nil) }
   }
 
@@ -2185,6 +2188,8 @@ struct WorkspaceScreen: View {
     // Another view ends the play, as on the web.
     if now.view != shown?.view { playing = nil }
     let same = keep && now.view == shown?.view && session === self.session
+    // Another session: nothing typed for the one before goes to it.
+    if session !== self.session { fieldEdit.drop() }
     if session !== self.session, let keeping = keepings[session] {
       show(keeping)
       keepings.keep(only: [session, self.session])
@@ -2382,7 +2387,6 @@ struct WorkspaceScreen: View {
     // While it may still be changed: what a field has typed is saved first.
     if on {
       fieldEdit.flush()
-      if let typed = columnsTyped { saveColumns(typed) }
       several = false
     }
     ask(failing: { "The lock did not change: \(said($0))" }, keep: true) { (session, try await session.lock(on), nil) }
@@ -2408,7 +2412,6 @@ struct WorkspaceScreen: View {
     // While the past is viewed too (J149): undo and redo step along the log as ever.
     guard let session, unlocked else { return }
     fieldEdit.drop()
-    columnsTyped = nil
     ask(failing: { said($0) }, keep: true) {
       let moved = try await back ? session.undo() : session.redo()
       say(moved.words)
@@ -2555,7 +2558,6 @@ struct WorkspaceScreen: View {
     guard editing, let session else { return }
     // What was typed for the card that goes goes with it.
     fieldEdit.drop()
-    columnsTyped = nil
     switch selected {
     case .line(let id):
       Task {
@@ -4210,15 +4212,7 @@ struct Field: View {
     }
     .onAppear { text = value; report("made") }
     .onDisappear { report("gone") }
-    .onChange(of: text) { _, now in
-      report("text '\(now)'")
-      // Typed and not sent: the app sends it as the selection moves, the workspace is locked or
-      // another view opens, and drops it as the card is deleted.
-      if focused, now != value, now != sent {
-        let send = self.send
-        fieldEdit?.pending = { send(now) }
-      }
-    }
+    .onChange(of: text) { _, now in report("text '\(now)'") }
     .onChange(of: value) {
       report("value '\(value)' at answer \(answers), focused \(focused)")
       if !focused { text = value; report("text set from answer \(answers)") }
@@ -4250,14 +4244,14 @@ struct Field: View {
   @ViewBuilder private var field: some View {
     if lines {
       // Markdown, written with its pad (#122): the bar over the keyboard ends the typing.
-      MarkdownField(title: title, text: $text, focused: $focusedLines, selectAll: $selectAll, fixed: fixed)
+      MarkdownField(title: title, text: typed, focused: $focusedLines, selectAll: $selectAll, fixed: fixed)
     } else {
       line
     }
   }
 
   private var line: some View {
-    TextField(title, text: $text, selection: $selection, prompt: Text("None"))
+    TextField(title, text: typed, selection: $selection, prompt: Text("None"))
       .lineLimit(1...1)
       .multilineTextAlignment(.leading)
       .focused($focusedLine)
@@ -4278,10 +4272,32 @@ struct Field: View {
     #endif
   }
 
+  /// The text as typed: held by the app where it is written (`FieldEdit`), none once it is what
+  /// the workspace says again, so that a Return in the same turn finds it.
+  private var typed: Binding<String> {
+    Binding(get: { text }, set: { now in
+      // UIKit writes the same text again as a field lets go of the keys: that is no typing, and it
+      // must neither hold again what was dropped nor let go of another field's.
+      guard now != text else { return }
+      text = now
+      guard let fieldEdit else { return }
+      if now != value, now != sent {
+        let send = self.send
+        fieldEdit.hold { send(now) }
+      } else {
+        fieldEdit.hold(nil)
+      }
+    })
+  }
+
   private func commit() {
-    // Sent already by the app (`FieldEdit.flush`), or dropped with its card: not again.
-    guard text != value, text != sent, fieldEdit?.pending != nil else { return }
-    fieldEdit?.pending = nil
+    // Sent already by the app (`FieldEdit.flush`), dropped with its card or an undo: not again,
+    // and it says the workspace again.
+    guard text != value, text != sent, fieldEdit?.holds ?? true else {
+      if text != value, text != sent { text = value }
+      return
+    }
+    fieldEdit?.hold(nil)
     sent = text
     send(text)
   }
@@ -6870,7 +6886,11 @@ struct ActionLabelStyle: LabelStyle {
 /// from it, so the app sends it for its own card as the selection moves, the workspace is locked or
 /// another view opens, and drops it as that card is deleted or a step undone.
 @MainActor final class FieldEdit {
-  var pending: (() -> Void)?
+  /// What sends it: a field's text, a table's rows (J56). Set where the text is written, none once
+  /// it is the saved one again, sent or dropped.
+  private(set) var pending: (() -> Void)?
+  var holds: Bool { pending != nil }
+  func hold(_ edit: (() -> Void)?) { pending = edit }
   func flush() { let edit = pending; pending = nil; edit?() }
   func drop() { pending = nil }
 }
@@ -6891,8 +6911,8 @@ extension EnvironmentValues {
 struct ColumnsAsk {
   let menu: ([DatabaseColumn]?) async -> Session.ColumnsMenu?
   let pasted: (String, Int, [DatabaseColumn]) async -> (columns: [DatabaseColumn], focus: Int)?
-  /// The rows as typed, not saved yet, by table; none once they are.
-  let typed: (String, [DatabaseColumn]?) -> Void
+  /// The rows saved for a table, in the queue of changes (`saveColumns`).
+  let save: (String, [DatabaseColumn]) -> Void
 }
 
 /// A table's columns (J56, the web's ColumnsField): a row each, its key by the core's signs, its name
@@ -6907,8 +6927,7 @@ struct ColumnsSection: View {
   let change: (String, [String: Any]) -> Void
   enum Spot: Hashable { case name(Int), type(Int) }
   @State private var rows: [DatabaseColumn] = []
-  /// What was saved last, or the box's as it came: a deed is saved once.
-  @State private var saved: [DatabaseColumn]?
+  @Environment(\.fieldEdit) private var fieldEdit
   @State private var menu: Session.ColumnsMenu?
   @FocusState private var spot: Spot?
   /// The last line break taken as Return: the field sets the same text twice for one key.
@@ -6920,6 +6939,7 @@ struct ColumnsSection: View {
       ForEach(rows.indices, id: \.self) { at in row(at) }
       Button("Add column", systemImage: "plus") {
         rows.append(Self.empty)
+        hold()
         spot = .name(rows.count - 1)
       }
     } header: {
@@ -6929,14 +6949,15 @@ struct ColumnsSection: View {
     }
     .task { menu = await ask.menu(nil) }
     .onAppear { rows = Self.start(box.columns) }
-    .onChange(of: answers) {
-      saved = nil
-      if spot == nil { rows = Self.start(box.columns) }
+    .onChange(of: answers) { if spot == nil { rows = Self.start(box.columns) } }
+    .onChange(of: spot) { was, now in
+      guard was != nil else { return }
+      let held = fieldEdit?.holds ?? false
+      save()
+      // Left with nothing held (dropped by an undo or a delete): the table's rows again. What was
+      // held is on its way, and the answer brings the rows.
+      if now == nil, !held { rows = Self.start(box.columns) }
     }
-    .onChange(of: spot) { was, _ in if was != nil { save() } }
-    // Told to the app as typed: a tap on another card makes the inspector anew before this one
-    // could save them, and the app saves them for this table then.
-    .onChange(of: rows) { if rows != Self.start(saved ?? box.columns) { ask.typed(box.id, rows) } }
   }
 
   static func start(_ saved: [DatabaseColumn]?) -> [DatabaseColumn] { (saved ?? []).isEmpty ? [empty] : saved! }
@@ -6948,6 +6969,17 @@ struct ColumnsSection: View {
   private func set(_ at: Int, _ change: (inout DatabaseColumn) -> Void) {
     guard rows.indices.contains(at) else { return }
     change(&rows[at])
+    hold()
+  }
+
+  /// The rows as typed, held by the app where they are written (`FieldEdit`): sent as the
+  /// selection moves, the workspace is locked, another view or workspace opens; none once they
+  /// are the table's again.
+  private func hold() {
+    guard let fieldEdit else { return }
+    if rows == Self.start(box.columns) { fieldEdit.hold(nil); return }
+    let (id, typed, save) = (box.id, rows, ask.save)
+    fieldEdit.hold { save(id, typed) }
   }
 
   /// The web's words for a row: its name, else its place.
@@ -6973,7 +7005,7 @@ struct ColumnsSection: View {
         .autocorrectionDisabled()
         .focused($spot, equals: .name(at))
         .accessibilityIdentifier("Column")
-      TextField("Type of \(said(at))", text: Binding(get: { row(at: at).type }, set: { typed in set(at) { $0.type = typed } }), prompt: Text("type"))
+      TextField("Type of \(said(at))", text: Binding(get: { row(at: at).type }, set: { typed in if typed != row(at: at).type { set(at) { $0.type = typed } } }), prompt: Text("type"))
         .monospaced()
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
@@ -6993,6 +7025,7 @@ struct ColumnsSection: View {
         guard rows.indices.contains(at) else { return }
         rows.remove(at: at)
         if rows.isEmpty { rows = [Self.empty] }
+        hold()
         save()
       }
       .labelStyle(.iconOnly)
@@ -7004,9 +7037,10 @@ struct ColumnsSection: View {
   /// lines it reads as columns take the row's place; a line break alone is Return, which saves and
   /// starts the next row, the name as it was.
   private func named(_ typed: String, _ at: Int) {
-    guard rows.indices.contains(at) else { return }
+    // The same text written again as the field lets go is no typing.
+    guard rows.indices.contains(at), typed != rows[at].name else { return }
     let came = DatabaseColumn.typedIn(typed, over: rows[at].name)
-    guard came.contains(where: \.isNewline) else { rows[at].name = typed; broke = nil; return }
+    guard came.contains(where: \.isNewline) else { rows[at].name = typed; broke = nil; hold(); return }
     if came.allSatisfy(\.isNewline) {
       guard broke?.at != at || broke?.text != typed else { return }
       broke = (at, typed)
@@ -7017,8 +7051,9 @@ struct ColumnsSection: View {
     Task {
       if let pasted = await ask.pasted(came, at, before) {
         rows = pasted.columns
-        spot = .name(pasted.focus)
+        hold()
         save()
+        spot = .name(pasted.focus)
       } else {
         set(at) { $0.name = typed.filter { !$0.isNewline } }
       }
@@ -7027,19 +7062,11 @@ struct ColumnsSection: View {
 
   private func next(after at: Int) {
     rows.insert(Self.empty, at: at + 1)
+    hold()
     spot = .name(at + 1)
   }
 
-  /// The rows as the core takes them, where they differ from what was saved last: a paste or a
-  /// removal moves the cursor too, and that save finds nothing new.
-  private func save() {
-    let now = rows, id = box.id, last = saved ?? box.columns ?? []
-    Task {
-      guard let take = await ask.menu(now)?.take, take != last,
-            let given = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(take)) else { return }
-      saved = take
-      ask.typed(id, nil)
-      change("edit_box", ["box_id": id, "columns": given])
-    }
-  }
+  /// What is held of this table sent, once: a paste or a removal moves the cursor too, and that
+  /// save finds nothing held; after an undo or a delete nothing is.
+  private func save() { fieldEdit?.flush() }
 }

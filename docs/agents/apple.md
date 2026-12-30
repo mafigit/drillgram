@@ -564,9 +564,14 @@ one simulator, shut down after use.
   is pressed and differs from what the workspace says, and says the workspace again after every
   answer. A tap on the canvas takes no keys from a field: the inspector's form is made anew for each
   selection (it kept the first card's text in the second's field, and would have sent it there),
-  and what a field has typed and not sent the app holds (`FieldEdit`): sent for its own card as the
-  selection moves, the workspace is locked or another view opens; dropped as that card is deleted or
-  a step undone, so nothing goes to a box that is gone. A box gathered from other workspaces (J99) has them read only, with the web's note of
+  and what is typed and not sent the app holds (`FieldEdit`), a field's text and a table's rows alike:
+  held where the text is written (not when UIKit writes the same text again as a field lets go), none
+  once it is the saved one again; sent for its own card as the selection moves, the workspace is
+  locked, another view opens, before the past is looked at and before another workspace (then it is a
+  change not saved yet, and "Save the changes…?" asks); dropped as that card is deleted, a step
+  undone or another session comes, so nothing goes to a box that is gone or to another workspace. A
+  table's rows go into the queue of changes at once (`saveColumns`, `take` asked inside), so that a
+  Lock pressed after them comes after them. A box gathered from other workspaces (J99) has them read only, with the web's note of
   where to change them. A line the view lifts from inside its cards is changed on its own view.
 - Adding (the web's "Add shape", J41's palette and J37's "Connect to…"): "+" in the bar offers
   the core's libraries that have a tab, in its words and order (`session_editor`'s `shapes`,
@@ -597,9 +602,9 @@ one simulator, shut down after use.
   reads as columns take the row's place, the last one gets the cursor; a line break alone is Return,
   taken once though the field sets it twice. Saved with `edit_box` as the core takes the rows
   (`take`: none without a name; a key or type not said left out, as the tools refuse an empty one),
-  when a field is left, a key picked or a row removed, once a deed (the last saved kept); rows typed
-  and left by a tap on another card the app saves for their table as the selection moves (the
-  section is gone by then). A row's reads are safe once it is removed. Backspace in an empty row
+  when a field is left, a key picked or a row removed: what is held is sent, once (`FieldEdit`, as
+  for any field); left after an undo or a delete, nothing is held and the table's rows show again. A
+  row's reads are safe once it is removed. Backspace in an empty row
   does not take it away yet. `DatabaseColumn`, not `TableColumn`: SwiftUI has one.
 - A line drawn by hand (J194): the one card selected while editing has a dot where the core puts
   its handle (`session_look`'s `connect`, its `from`: the middle of the right side), reaching 22

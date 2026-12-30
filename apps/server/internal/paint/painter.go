@@ -58,6 +58,8 @@ const mostPNG = 16 << 20
 var (
 	// ErrBusy: there was no room beside the pictures of others all the time.
 	ErrBusy = errors.New("others are being painted")
+	// ErrNotFetched: the person had as many finished pictures as one may, and fetched none of them.
+	ErrNotFetched = errors.New("earlier pictures are not fetched yet")
 	// ErrTooLong: the painting took longer than it may.
 	ErrTooLong = errors.New("the painting took too long")
 	// ErrNoRoom: it needs more memory than there is for it.
@@ -327,9 +329,9 @@ type Order struct {
 	Draw func(ctx context.Context, canvas *Canvas) (about json.RawMessage, err error)
 }
 
-// Picture gives a picture. It is counted until it is dropped: whoever gets one drops it once it is sent.
+// Picture gives a picture. It is counted until it is dropped: whoever gets one drops it for the order's person once it is sent.
 func (p *Painter) Picture(ctx context.Context, order Order) (*Picture, error) {
-	return p.shelf.get(ctx, order.Key, func(ctx context.Context) (*Picture, error) { return p.make(ctx, order) })
+	return p.shelf.get(ctx, order.Person, order.Key, func(ctx context.Context) (*Picture, error) { return p.make(ctx, order) })
 }
 
 func (p *Painter) make(ctx context.Context, order Order) (*Picture, error) {

@@ -14,6 +14,10 @@ const (
 	aheadPerson = 2
 )
 
+// shares is how many people's finished pictures, not yet sent, fit into the memory: who has as much as a share of
+// them begins no other until some are sent. One who asks and does not fetch would else hold all of it, a minute at a time.
+const shares = 4
+
 // room counts the memory of all pictures together, from the SVG to the answer that is sent, and says whose turn
 // it is. A picture waits twice at most: to begin, in turn with those of others, and, read, to be painted.
 type room struct {
@@ -25,6 +29,8 @@ type room struct {
 	used     int64
 	ahead    int
 	painting int
+	// unsent is what the finished pictures have that a person has asked for and not fetched yet.
+	unsent map[string]int64
 	// lines are the people with pictures that wait or are ahead, whose turn is next first.
 	lines []*line
 	// read are the pictures that wait to be painted, the oldest first.
@@ -90,13 +96,27 @@ func (p *place) await(ctx context.Context) error {
 	case <-p.turn:
 		return nil
 	case <-late.C:
-		err = ErrBusy
+		err = p.why()
 	case <-ctx.Done():
 		err = ctx.Err()
 	}
 	p.leave()
 	return err
 }
+
+// why says what a picture waited for in vain.
+func (p *place) why() error {
+	r := p.room
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if p.stage == waits && r.full(p.line.who) {
+		return ErrNotFetched
+	}
+	return ErrBusy
+}
+
+// full says whether a person has their share of finished pictures.
+func (r *room) full(who string) bool { return r.unsent[who] >= r.bytes/shares }
 
 // may says whether its memory may be that large, and counts it. An SVG that is read has to stand somewhere; who
 // paints has what was promised, and more while there is some, or while nobody else paints.
@@ -158,6 +178,25 @@ func (r *room) drop(size int64) {
 	r.next()
 }
 
+// owes counts what a person has not fetched yet, and fetched takes it back.
+func (r *room) owes(who string, size int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.unsent == nil {
+		r.unsent = map[string]int64{}
+	}
+	r.unsent[who] += size
+}
+
+func (r *room) fetched(who string, size int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.unsent[who] -= size; r.unsent[who] <= 0 {
+		delete(r.unsent, who)
+	}
+	r.next()
+}
+
 // next lets go on whoever may now.
 func (r *room) next() {
 	for len(r.read) > 0 && r.painting < r.atOnce {
@@ -174,7 +213,7 @@ func (r *room) next() {
 		close(p.turn)
 	}
 	for r.ahead < aheadAll && r.used < r.bytes {
-		at := slices.IndexFunc(r.lines, func(l *line) bool { return len(l.waiting) > 0 && l.ahead < aheadPerson })
+		at := slices.IndexFunc(r.lines, func(l *line) bool { return len(l.waiting) > 0 && l.ahead < aheadPerson && !r.full(l.who) })
 		if at < 0 {
 			break
 		}

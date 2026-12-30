@@ -199,6 +199,8 @@ names). Everything else is a tab's agent (J7), as before.
 - **All pictures together have 64 MiB** (`config.AgentWork.Pictures`, no setting), counted from the SVG to the last byte sent (`room.go`); one that
   needs more than that is refused in words. An instance cannot grow past what is counted for it. People take turns: two pictures of one person and four in all are ahead of
   their painting at most, and half the processors paint, so that others are answered meanwhile. Who has no turn within 30 seconds is told so.
+  A finished picture counts until it is sent, a minute at most. Who has a quarter of the memory in such pictures begins no other before some are
+  fetched, and is told that after the same 30 seconds: one who asks and does not fetch does not take the room of all. What was begun before that is still finished.
 - **Who hangs up is waited for no longer** (`whileThere`, which looks every quarter of a second; fasthttp tells nobody). The module asks the host at every
   4,096th allocation and every band whether to go on. The runtime's own way (`WithCloseOnContextDone`) made the painting four times as slow.
 - **The same picture is made once** for all who ask for it at the same time, whoever they are, and the last 8 MiB of them are kept (`shelf.go`): by the

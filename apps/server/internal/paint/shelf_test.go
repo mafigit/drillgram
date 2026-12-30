@@ -29,7 +29,7 @@ func TestTheSamePictureAskedAtOnceIsMadeOnce(t *testing.T) {
 				ctx = first
 			}
 			go func() {
-				picture, err := s.get(ctx, Key{View: "a"}, work)
+				picture, err := s.get(ctx, "ada", Key{View: "a"}, work)
 				if (err != nil) != (i == 0) {
 					t.Error(i, err)
 				}
@@ -50,7 +50,7 @@ func TestTheSamePictureAskedAtOnceIsMadeOnce(t *testing.T) {
 		}
 		r.is(t, 10, 0, 0)
 		for _, picture := range all {
-			picture.Drop()
+			picture.Drop("ada")
 		}
 		r.is(t, 0, 0, 0)
 	})
@@ -67,7 +67,7 @@ func TestAPictureNobodyWaitsForIsStopped(t *testing.T) {
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		if _, err := s.get(ctx, Key{}, work); !errors.Is(err, context.DeadlineExceeded) {
+		if _, err := s.get(ctx, "ada", Key{}, work); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -91,9 +91,9 @@ func TestOneWhoseTurnDidNotComeTakesNobodyElsesPicture(t *testing.T) {
 			return &Picture{room: r}, nil
 		}
 		began := make(chan error)
-		go func() { _, err := s.get(t.Context(), Key{}, work); began <- err }()
+		go func() { _, err := s.get(t.Context(), "ada", Key{}, work); began <- err }()
 		synctest.Wait()
-		go func() { _, err := s.get(t.Context(), Key{}, work); began <- err }()
+		go func() { _, err := s.get(t.Context(), "ada", Key{}, work); began <- err }()
 		if one, two := <-began, <-began; !errors.Is(one, ErrBusy) || two != nil {
 			t.Fatal(one, two)
 		}
@@ -105,14 +105,14 @@ func TestTheLastPicturesAreKeptUpToTheirSize(t *testing.T) {
 	made := map[string]int{}
 	ask := func(view string, bytes int64) {
 		t.Helper()
-		picture, err := s.get(t.Context(), Key{View: view}, func(context.Context) (*Picture, error) {
+		picture, err := s.get(t.Context(), "ada", Key{View: view}, func(context.Context) (*Picture, error) {
 			made[view]++
 			return &Picture{room: r, bytes: bytes}, nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		picture.Drop()
+		picture.Drop("ada")
 	}
 	ask("a", 40)
 	ask("b", 40)

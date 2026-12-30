@@ -33,23 +33,33 @@ type Picture struct {
 	room  *room
 	bytes int64
 	mu    sync.Mutex
-	users int
+	// users says how often each person has it.
+	users map[string]int
 }
 
-// take counts one more who has it.
-func (p *Picture) take() {
+// take counts that a person has it once more. Its memory is there once, for all, and once in what each has not fetched.
+func (p *Picture) take(who string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.users++; p.users == 1 {
+	if len(p.users) == 0 {
+		p.users = map[string]int{}
 		p.room.hold(p.bytes)
+	}
+	if p.users[who]++; p.users[who] == 1 {
+		p.room.owes(who, p.bytes)
 	}
 }
 
-// Drop says that somebody has sent it.
-func (p *Picture) Drop() {
+// Drop says that it was sent to a person, or never will be.
+func (p *Picture) Drop(who string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.users--; p.users == 0 {
+	if p.users[who]--; p.users[who] > 0 {
+		return
+	}
+	delete(p.users, who)
+	p.room.fetched(who, p.bytes)
+	if len(p.users) == 0 {
 		p.room.drop(p.bytes)
 	}
 }
@@ -76,13 +86,13 @@ type making struct {
 	err     error
 }
 
-// get gives a picture that is there or being made, or has it made by work, which is told to stop once nobody waits.
-func (s *shelf) get(ctx context.Context, key Key, work func(context.Context) (*Picture, error)) (*Picture, error) {
+// get gives a person a picture that is there or being made, or has it made by work, which is told to stop once nobody waits.
+func (s *shelf) get(ctx context.Context, who string, key Key, work func(context.Context) (*Picture, error)) (*Picture, error) {
 	for again := false; ; again = true {
 		began := false
 		s.mu.Lock()
 		if picture := s.kept[key]; picture != nil {
-			picture.take()
+			picture.take(who)
 			s.touch(key)
 			s.mu.Unlock()
 			return picture, nil
@@ -108,13 +118,13 @@ func (s *shelf) get(ctx context.Context, key Key, work func(context.Context) (*P
 			s.mu.Unlock()
 			return nil, ctx.Err()
 		}
-		if errors.Is(m.err, ErrBusy) && !began && !again {
+		if (errors.Is(m.err, ErrBusy) || errors.Is(m.err, ErrNotFetched)) && !began && !again {
 			continue // Whoever began it had no turn. This one may have.
 		}
 		if m.err != nil {
 			return nil, m.err
 		}
-		m.picture.take()
+		m.picture.take(who)
 		return m.picture, nil
 	}
 }

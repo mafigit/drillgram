@@ -447,6 +447,7 @@ Two at a time also keep up to two processor cores busy. An SVG with very many li
 call is stopped after 20 seconds. So on a machine with a single slow core, or a container held to less than half a core, such an SVG may be refused as too long, and others who
 ask meanwhile are told after 10 seconds that the server is busy. Smaller diagrams are not affected. Give the server a whole core, better two, if agents make many pictures.
 PNGs take 64 MiB together at most, however many are asked for at once, and up to half the processor cores while they are painted. Who has no turn within 30 seconds is told so.
+Nobody holds all of that with pictures they do not fetch: with 16 MiB of those, a person's next one waits.
 
 ##### Behind a proxy that signs people in (an MCP portal)
 

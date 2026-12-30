@@ -56,7 +56,7 @@ func TestAPictureIsAPNGOfItsSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer got.Drop()
+	defer got.Drop("a")
 	data, err := base64.StdEncoding.DecodeString(string(bytes.Join(got.Base64, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestAPictureIsStoppedInItsTimeAndWhenItsCallerGoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	whole.Drop()
+	whole.Drop("whole")
 	takes := time.Since(began)
 
 	short := limits()
@@ -137,7 +137,7 @@ func TestAPictureIsStoppedInItsTimeAndWhenItsCallerGoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next.Drop()
+	next.Drop("next")
 }
 
 // One that wants more than all pictures may take is refused, and the server lives on.
@@ -201,7 +201,7 @@ func TestManyLargePicturesKeepToTheirMemory(t *testing.T) {
 		go func() {
 			got, err := painter.Picture(t.Context(), drawn(fmt.Sprint(i), 5000, 3000, 8000))
 			if err == nil {
-				got.Drop()
+				got.Drop(fmt.Sprint(i))
 			}
 			errs <- err
 		}()

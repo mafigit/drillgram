@@ -74,9 +74,9 @@ func (s *server) pictureOf(c fiber.Ctx, user store.User, token store.AccessToken
 	if err != nil {
 		return nil, s.toldOfPicture(err)
 	}
-	answer := picture{base64: made.Base64, sent: made.Drop, Width: made.Size.Width, Height: made.Size.Height, Scale: math.Round(made.Size.Scale*1000) / 1000}
+	answer := picture{base64: made.Base64, sent: func() { made.Drop(user.ID) }, Width: made.Size.Width, Height: made.Size.Height, Scale: math.Round(made.Size.Scale*1000) / 1000}
 	if err := json.Unmarshal(made.About, &answer); err != nil {
-		made.Drop()
+		made.Drop(user.ID)
 		return nil, err
 	}
 	answer.Format = "png"
@@ -113,6 +113,8 @@ func (s *server) toldOfPicture(err error) error {
 	switch {
 	case errors.Is(err, paint.ErrBusy):
 		return refusal(fmt.Sprintf("The server is painting the pictures of other calls, and this one did not get its turn within %.0f seconds. Try again in a moment, or export it as SVG.", s.cfg.AgentWork.PictureWait.Seconds()))
+	case errors.Is(err, paint.ErrNotFetched):
+		return refusal("Earlier pictures of yours are still on their way: they are finished, and nobody has fetched them. Take their answers first, then ask for this one again.")
 	case errors.Is(err, paint.ErrTooLong):
 		return refusal("Painting this picture took too long, so it was stopped." + asSVG + inTheBrowser)
 	case errors.Is(err, paint.ErrNoRoom):

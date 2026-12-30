@@ -181,14 +181,84 @@ func TestWhatIsNotSentYetHasItsRoom(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(100, 1)
 		picture := &Picture{room: r, bytes: 100}
-		picture.take()
-		picture.take()
+		picture.take("ben")
+		picture.take("cleo")
 		if _, err := r.begin(t.Context(), "ada"); !errors.Is(err, ErrBusy) {
 			t.Fatal(err)
 		}
-		picture.Drop()
+		picture.Drop("ben")
 		r.is(t, 100, 0, 0)
-		picture.Drop()
+		picture.Drop("cleo")
+		r.is(t, 0, 0, 0)
+	})
+}
+
+// One who asks for pictures and does not fetch them waits with the next, and nobody else does.
+func TestWhoFetchesNothingLeavesRoomForTheOthers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(100, 8)
+		var hers []*Picture
+		for range 3 {
+			picture := &Picture{room: r, bytes: 10}
+			picture.take("ada")
+			hers = append(hers, picture)
+		}
+		// The same once more is no more memory, neither in all nor of hers.
+		hers[0].take("ada")
+		r.is(t, 30, 0, 0)
+		began := time.Now()
+		if _, err := r.begin(t.Context(), "ada"); !errors.Is(err, ErrNotFetched) || time.Since(began) != 30*time.Second {
+			t.Fatalf("%v after %v", err, time.Since(began))
+		}
+		// What she has of a picture that others wait for as well is hers alone.
+		hers[1].take("ben")
+		bens := read(t, r, "ben", 5)
+
+		// She goes on at once with one that is sent, and not before all of it is.
+		waits := make(chan error)
+		go func() {
+			p, err := r.begin(t.Context(), "ada")
+			if err == nil {
+				p.leave()
+			}
+			waits <- err
+		}()
+		synctest.Wait()
+		hers[0].Drop("ada")
+		synctest.Wait()
+		if len(r.lines) != 2 {
+			t.Fatal("she went on with a picture that was sent to one of two")
+		}
+		hers[0].Drop("ada")
+		if err := <-waits; err != nil {
+			t.Fatal(err)
+		}
+		bens.leave()
+		hers[1].Drop("ada")
+		hers[1].Drop("ben")
+		hers[2].Drop("ada")
+		r.is(t, 0, 0, 0)
+		if len(r.unsent) != 0 {
+			t.Errorf("%v are left", r.unsent)
+		}
+	})
+}
+
+// Whoever waits because the room is full, and has less than a share, is told that others are painted.
+func TestWhoHasLessThanAShareIsBusyAndNotLate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(100, 1)
+		small, large := &Picture{room: r, bytes: 24}, &Picture{room: r, bytes: 76}
+		small.take("ada")
+		large.take("ben")
+		if _, err := r.begin(t.Context(), "ada"); !errors.Is(err, ErrBusy) {
+			t.Fatal(err)
+		}
+		if _, err := r.begin(t.Context(), "ben"); !errors.Is(err, ErrNotFetched) {
+			t.Fatal(err)
+		}
+		small.Drop("ada")
+		large.Drop("ben")
 		r.is(t, 0, 0, 0)
 	})
 }

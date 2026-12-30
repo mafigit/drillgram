@@ -1998,7 +1998,7 @@ the line one level up (it has no colour), widths, the Mermaid C4 export. Dashes:
 
 ## J56 A database table with its columns
 
-Test: `apps/web/e2e/j56-database-table.spec.ts`
+Test: `apps/web/e2e/j56-database-table.spec.ts`; iPad and iPhone (steps 1 and 2: a table found under "More libraries", a column with its type and key, Return to the next row, kept; the paste of step 3 by the Kit's ColumnsTests): `apps/apple/DrillgramUITests/TableJourney.swift`
 
 1. Open the app, press "Add shape", search for "table" and pick "Table". Name it "orders".
 2. In its form write the column "id", type "uuid", key "PK"; press Enter and type the next,

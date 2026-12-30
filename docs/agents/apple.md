@@ -587,6 +587,15 @@ one simulator, shut down after use.
   its field has let go of them: both at once laid the keyboard's window out on a thread of the
   tiles, which stopped the app); "Cancel" leaves it. Two cards from outside the box a view is of are
   refused in the core's words. The web asks the label at once; here it is the inspector's field.
+- A table's columns (J56): a box with the shape "table" has a section "Columns" in the inspector,
+  as the web's ColumnsField: a row each, its key by the core's signs (`session_editor`'s
+  `columns`), its name, its type (the core's offered in a menu beside it, any typed) and a button
+  that removes it; a row to start with, "Add column" one more. Return in a type, or in a name,
+  saves and starts the next row; a name's text with a line break goes to the core first
+  (`columnsPasted`): lines it reads as columns take the row's place, the last one gets the cursor,
+  else it was a Return. Saved with `edit_box` as the core takes the rows (`take`: none without a
+  name), when a field is left, a key picked or a row removed. Backspace in an empty row does not
+  take it away yet. `DatabaseColumn`, not `TableColumn`: SwiftUI has one.
 - A line drawn by hand (J194): the one card selected while editing has a dot where the core puts
   its handle (`session_look`'s `connect`, its `from`: the middle of the right side), reaching 22
   points round it but never more than a quarter of the card, as a corner's handle. A drag from it

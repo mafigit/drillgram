@@ -1544,6 +1544,8 @@ struct WorkspaceScreen: View {
               setIcons: { change("set_box_icons", ["box_id": $0, "icons": $1], words: true) },
               contextView: { change("create_view", ["context_of": $0], words: true) },
               kindMenu: { [session] id in try? await session?.kindMenu(box: id) },
+              columnsAsk: ColumnsAsk(menu: { [session] rows in try? await session?.columnsMenu(rows) },
+                                     pasted: { [session] text, at, rows in try? await session?.columnsPasted(text, at: at, into: rows) }),
               importIcons: { [session] files, form, chosen in
                 guard let session else { throw CoreError.refused("No workspace is open.") }
                 return try await session.importIcons(files: files, form: form, chosen: chosen)
@@ -3739,6 +3741,8 @@ struct Inspector: View {
   let contextView: (String) -> Void
   /// "Change kind…" (J122): what the core offers for a box.
   let kindMenu: (String) async -> Session.KindMenu?
+  /// A table's columns (J56): what the core says of the rows.
+  let columnsAsk: ColumnsAsk
   /// "Import icons…" (J183): what the core says of the files and the fields; the set brought in
   /// (`import_icons` with what the core says it takes); a set taken out of the workspace.
   let importIcons: IconSheet.ImportAsk
@@ -3818,7 +3822,7 @@ struct Inspector: View {
             // At the accessibility sizes the actions say their words alone: a word that cannot
             // break ("Group") then has the icon's room too, and is not cut.
             .labelStyle(ActionLabelStyle())
-            BoxFields(box: box, groups: workspace?.tags ?? [], answers: answers, naming: $naming, kindMenu: kindMenu, change: change)
+            BoxFields(box: box, groups: workspace?.tags ?? [], answers: answers, naming: $naming, kindMenu: kindMenu, columnsAsk: columnsAsk, change: change)
           }
         case .line(let id):
           if let line = workspace?.model.connections.first(where: { $0.id == id }) {
@@ -3905,6 +3909,7 @@ struct BoxFields: View {
   @Binding var naming: String?
   /// What "Change kind…" offers for the box, the core's; none for a note or a port.
   let kindMenu: (String) async -> Session.KindMenu?
+  let columnsAsk: ColumnsAsk
   let change: (String, [String: Any]) -> Void
   @State private var group = ""
   @State private var tag = ""
@@ -3949,6 +3954,7 @@ struct BoxFields: View {
       }
     }
     }
+    if box.shape == "table" { ColumnsSection(box: box, answers: answers, ask: columnsAsk, change: change) }
     Section {
       // Its title a row of the section: as a section's header it failed Apple's contrast in the dark.
       Text("Colour")
@@ -6853,5 +6859,129 @@ extension EnvironmentValues {
   var fieldEdit: FieldEdit? {
     get { self[FieldEditKey.self] }
     set { self[FieldEditKey.self] = newValue }
+  }
+}
+
+/// What a table's columns form asks of the core (J56): `columns`, with the rows for `take`, and
+/// `columnsPasted`.
+struct ColumnsAsk {
+  let menu: ([DatabaseColumn]?) async -> Session.ColumnsMenu?
+  let pasted: (String, Int, [DatabaseColumn]) async -> (columns: [DatabaseColumn], focus: Int)?
+}
+
+/// A table's columns (J56, the web's ColumnsField): a row each, its key by the core's signs, its name
+/// and its type (the core's offered beside it, any typed), and a button that removes it; a row to
+/// start with. Return in a name or a type saves and starts the next row; lines pasted into a name
+/// become columns as the core reads them; "Add column" one more. Saved as the core takes the rows
+/// (`take`), when a field is left, a key picked or a row removed.
+struct ColumnsSection: View {
+  let box: Workspace.Box
+  let answers: Int
+  let ask: ColumnsAsk
+  let change: (String, [String: Any]) -> Void
+  enum Spot: Hashable { case name(Int), type(Int) }
+  @State private var rows: [DatabaseColumn] = []
+  @State private var menu: Session.ColumnsMenu?
+  @FocusState private var spot: Spot?
+  private static let empty = DatabaseColumn(name: "", type: "", key: "")
+
+  var body: some View {
+    Section {
+      ForEach(rows.indices, id: \.self) { at in row(at) }
+      Button("Add column", systemImage: "plus") {
+        rows.append(Self.empty)
+        spot = .name(rows.count - 1)
+      }
+    } header: {
+      Text("Columns")
+    } footer: {
+      Text("Enter adds one, pasted lines add many")
+    }
+    .task { menu = await ask.menu(nil) }
+    .onAppear { rows = Self.start(box.columns) }
+    .onChange(of: box.id) { rows = Self.start(box.columns) }
+    .onChange(of: answers) { if spot == nil { rows = Self.start(box.columns) } }
+    .onChange(of: spot) { was, _ in if was != nil { save() } }
+  }
+
+  static func start(_ saved: [DatabaseColumn]?) -> [DatabaseColumn] { (saved ?? []).isEmpty ? [empty] : saved! }
+
+  /// The web's words for a row: its name, else its place.
+  private func said(_ at: Int) -> String { rows[at].name.isEmpty ? "column \(at + 1)" : rows[at].name }
+
+  private func row(_ at: Int) -> some View {
+    HStack(spacing: 6) {
+      let sign = menu?.keys.first { $0.key == rows[at].key }?.sign ?? rows[at].key
+      Menu {
+        ForEach(menu?.keys ?? [], id: \.key) { key in
+          Button(key.sign) { rows[at].key = key.key; save() }
+        }
+      } label: {
+        Text(sign).monospaced().frame(minWidth: 32)
+      }
+      .accessibilityLabel("Key of \(said(at))")
+      .accessibilityValue(sign)
+      TextField("Column", text: Binding(get: { rows[at].name }, set: { typed in named(typed, at) }), prompt: Text("column"), axis: .vertical)
+        .monospaced()
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .focused($spot, equals: .name(at))
+        .accessibilityIdentifier("Column")
+      TextField("Type of \(said(at))", text: Binding(get: { rows[at].type }, set: { rows[at].type = $0 }), prompt: Text("type"))
+        .monospaced()
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .frame(maxWidth: 110)
+        .focused($spot, equals: .type(at))
+        .onSubmit { next(after: at) }
+        .accessibilityLabel("Type of \(said(at))")
+      if let types = menu?.types, !types.isEmpty {
+        Menu {
+          ForEach(types, id: \.self) { type in Button(type) { rows[at].type = type; save() } }
+        } label: {
+          Image(systemName: "chevron.down")
+        }
+        .accessibilityLabel("Types of \(said(at))")
+      }
+      Button("Remove the column \(said(at))", systemImage: "xmark") {
+        rows.remove(at: at)
+        if rows.isEmpty { rows = [Self.empty] }
+        save()
+      }
+      .labelStyle(.iconOnly)
+      .buttonStyle(.borderless)
+    }
+  }
+
+  /// A name typed: lines pasted become columns as the core reads them; a Return alone (a line
+  /// break the core takes for none) saves and starts the next row.
+  private func named(_ typed: String, _ at: Int) {
+    guard typed.contains(where: \.isNewline) else { rows[at].name = typed; return }
+    let before = rows
+    Task {
+      if let pasted = await ask.pasted(typed, at, before) {
+        rows = pasted.columns
+        spot = .name(pasted.focus)
+        save()
+      } else {
+        rows[at].name = typed.filter { !$0.isNewline }
+        next(after: at)
+      }
+    }
+  }
+
+  private func next(after at: Int) {
+    rows.insert(Self.empty, at: at + 1)
+    spot = .name(at + 1)
+  }
+
+  /// The rows as the core takes them, where they differ from the box's.
+  private func save() {
+    let now = rows, id = box.id, saved = box.columns ?? []
+    Task {
+      guard let take = await ask.menu(now)?.take, take != saved,
+            let given = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(take)) else { return }
+      change("edit_box", ["box_id": id, "columns": given])
+    }
   }
 }

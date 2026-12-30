@@ -2502,7 +2502,7 @@ the core is compared with.
 - `boxForm` `{box}` or `{new}` (`boxFormMenu` of apps/web `session/boxFormMenu.ts`; `session/forms/`): what the form of a
   box asks (J127). `new` is what `add` in `shapes` says of the shape picked: `{kind, shape?, technology?, icons?, uml?,
   sysml?}`. Answered: `title`; `form`, what each field says by its id; `fields` in their order, each with its `id`, what it
-  is shown `as` (`text`, `lines`, a text over several lines, `markdown`, `check`, `choice`, `columns`, `rows`), its `label`,
+  is shown `as` (`text`, `lines`, a text over several lines, `markdown`, `check`, `choice`, `columns`, `rows`, a line's `entries`), its `label`,
   and where it has them a `hint` for the empty field, a `title`, the most characters it takes (`max`), its `choices`
   (`{value, label, group?}`), what it `suggests` while a text is typed, the part of the form it waits folded `under`
   ("Style"); `linked` for a box of another workspace (J99): what it `says` and the fields that are `fixed`; `open`, the
@@ -2536,10 +2536,19 @@ the core is compared with.
   line asks (J2, J37, J89): `form`, `fields` and `open` as of `boxForm`. An association has its ends among them, a
   multiplicity, a role and whether it is navigable for each (`uml.source.role`); what the line is in UML and SysML is asked
   where the view or a box at an end is it. With the `form` as it stands it is asked again, after a change from elsewhere.
-  A line that is a kind of SysML, or of UML beyond a class diagram's, is `{unported}` by the name of its kind. Its colour,
-  its style, "Add constraint" and "Delete" are no fields: they are events of their own, at once.
+  Every kind of UML and of SysML has its form (`line_parts.rs`). A transition (J105), and a SysML one (J145), is asked for
+  its `trigger`, `guard` and `effect` in place of its label and technology, a succession for its `guard` alone; made one,
+  the line's label is read as its parts. A flow of an activity has a `guard` too, and whether it is `uml.interrupting`
+  (J106), an extend its `uml.extensionPoint` (J104), a link the `uml.association` it is an instance of (J110). A SysML line
+  has the parts its kind keeps: `sysml.item`, `sysml.type`, `sysml.sourceChain`, `sysml.targetChain`, `sysml.multiplicity`
+  (J143, J147). What a connection or an interface carries is `sysml.flows`, shown as `entries`: a list of things that say
+  what the field's `parts` ask, a text each by its id. `row` is what one is called ("Flow 1"), `adds` the button that adds
+  one with the `entry` it adds and the part that gets the cursor (`focus`), `removes` the one that takes one away. What
+  else an entry says, `from`, is given back with it: a flow that is not changed keeps the text it was read from. Its
+  colour, its style, "Add constraint" and "Delete" are no fields: they are events of their own, at once.
 - `lineSaved` `{line, form}` → `{events}`: what the form saves, each to give `session_event` in its order: one for the label
-  and the technology, one for the ends, none where nothing was changed. **A field that `asks: "save"`, a kind, is saved as
+  and the technology, one for its ends and parts in UML, one for what it says in SysML, none where nothing was changed.
+  **A field that `asks: "save"`, a kind, is saved as
   it is picked**: `{line, form, changed: "uml.kind"}` → that change alone, with the `form`, the `fields` and `open` as they
   are then. What else was typed waits in the `form`, but the ends go with the kind. A kind in the `form` without `changed`
   is not saved.
@@ -2718,10 +2727,12 @@ seed, typed into and picked in (1,557 and 418 times, 58 of the forms a table's, 
 30 with tags, 247 of a SysML box), each saved on both sides, and `rowsPasted` by seed; one opened and saved with nothing
 typed changes nothing. `BOX_FIELDS_COUNTS=<file>` writes the counts, `<file>.uml` and `<file>.rows` those of the kinds of
 UML and of the SysML rows.
-`js/__tests__/lineFields.spec.ts` holds `lineForm` and `lineSaved` to `session/lineFormMenu.ts` so (`webLineForm.ts`), on
-lines of the corpus by seed, half of them made an association first (335 forms on 2026-12-30, 127 with ends, typed into 679
-times and a kind picked 185 times), each change on both sides; one opened and saved with nothing typed changes nothing.
-`LINE_FIELDS_COUNTS=<file>` writes the counts.
+`js/__tests__/lineFields.spec.ts` holds `lineForm` and `lineSaved` to `session/lineFormMenu.ts` so (`webLineForm.ts`), as
+every kind of UML and of SysML, with all it can say: each made every other kind (3,360 picks), and typed into and saved by
+seed (6,934 times on 2026-12-30, 1,340 of them the flows it carries, 335 times one with the text it was read from kept); and
+on lines of the corpus by seed, half of them made another kind first (431 forms, typed into 738 times and a kind picked 282
+times), each change on both sides. One opened and saved with nothing typed changes nothing. `LINE_FIELDS_COUNTS=<file>`
+writes the counts, `<file>.kinds` those of the kinds.
 `js/__tests__/boxForm.spec.ts` holds `boxSaved` to apps/web's `session/boxes.ts` as JSON text, on views of the corpus with
 forms by seed (406 added, 128 of them where a point was pressed, and 494 edited on 2026-12-30, 552 of them tables, 132 with an icon), and by hand that the form keeps what the
 tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.

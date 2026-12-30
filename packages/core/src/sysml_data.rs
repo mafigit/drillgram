@@ -382,6 +382,12 @@ const CONNECTIONS: &[(&str, &[&str])] = &[
     ("AllocationDefinition", &["sourceEnd", "targetEnd"]),
 ];
 
+/// The parts a line of this metaclass has (`SYSML_CONNECTION_PARTS`), none where it is none of ours.
+pub fn line_parts(metaclass: Option<&str>) -> &'static [&'static str] {
+    let found = CONNECTIONS.iter().find(|(m, _)| Some(*m) == metaclass);
+    found.map_or(&[], |(_, parts)| parts)
+}
+
 /// `isSysmlConnectionMetaclass`.
 pub fn is_connection_metaclass(said: &str) -> bool {
     CONNECTIONS.iter().any(|(m, _)| *m == said)

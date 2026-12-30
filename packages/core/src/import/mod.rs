@@ -37,6 +37,8 @@ mod yaml;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+pub(crate) use mermaid::transition_of;
+
 use crate::from_text::from_text;
 use crate::js::{inherited, value_string};
 use pattern::{begin, give_up, given_up, pattern};

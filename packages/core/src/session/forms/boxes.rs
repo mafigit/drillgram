@@ -1,7 +1,6 @@
 //! The form of a box (J127, J46, J56, J69, J84, J99): what it asks and what it saves, as apps/web's
 //! `session/boxFormMenu.ts` and `canvas/boxForm.ts` have it. A box in UML (J89) has the fields of `uml.rs`, one
-//! in SysML (J140) those of `sysml.rs`; an OCL constraint, and what the stereotypes of a profile ask, are not
-//! known here yet: such a box is `unported`, by the name of what is missing.
+//! in SysML (J140) those of `sysml.rs`.
 
 use serde_json::{Map, Value, json};
 

@@ -528,9 +528,9 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   place (the boxes above it the same, its old step naming no other box beside it), those after as
   many steps as there are boxes; renamed and moved at once, none can be told, and none is kept.
 - **The line's form** (`canvas/sysmlLineForm.ts`, the SysML row under "Style" in `LineForm.vue`):
-  the fields a line's metaclass has of `item`, `type`, `sourceChain` and `targetChain`
+  the fields a line's metaclass has of `item`, `type`, `sourceChain`, `targetChain` and `multiplicity`
   (`sysmlLineFieldsOf`, from `SYSML_CONNECTION_PARTS`; an allocation's chains and type too), saved with
-  the label (`commitSysmlLine`, one `connectionTyped`); an emptied field takes the part away. A chain
+  the label (`lineSaved` of `session/lineFormMenu.ts`, one `connectionTyped`); an emptied field takes the part away. A chain
   is kept as typed, as an agent's is: the line still runs between its boxes (J143).
 - **MCP**: `sysml` on `add_relationship` and `edit_relationship` takes `sourceChain`, `targetChain`,
   `type` and `item`; `set_view_notation` `sysmlInterconnection`; a J7 step.
@@ -753,7 +753,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   now, `assume c1 [0..*];` and `require c2 [0..*];` of `RequirementTest.sysml` lines; 2,183
   `unmapped` entries, 28 fewer than the 2,211 before (same count, same files).
 - **Not yet:** a `require` or an `assume` with a prefix (`private`, `ref`, …), or that names what is no
-  box, stays text; the line's form does not edit a require's multiplicity (an agent and the text do).
+  box, stays text. The line's form edits the multiplicity of one that is a line, as "End multiplicity".
 
 ## Cases and sequences (SysML 7/10, J146)
 

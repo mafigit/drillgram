@@ -14,7 +14,7 @@ mod text;
 
 use serde_json::Value;
 
-pub(super) use state::transition_of;
+pub(crate) use state::transition_of;
 
 use super::pattern::pattern;
 use super::{Stop, validate};

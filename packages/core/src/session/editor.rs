@@ -420,6 +420,8 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
         Some("shapesFound") => shape_menus::shapes_found(asked)?,
         Some("kinds") => shape_menus::kinds(ws, view, asked)?,
         Some("boxForm") => forms::form(ws, view, asked)?,
+        Some("lineForm") => forms::line_form(ws, view, asked)?,
+        Some("lineSaved") => forms::line_saved(ws, view, asked)?,
         Some("exports") => export_menu::exports(session, ws, view)?,
         Some("viewerFile") => export_menu::viewer_file(session, ws, view, asked)?,
         Some("comments") => comments(session.history.comments(), ws, view),
@@ -450,7 +452,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "quickMenu" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "rowsPasted" | "boxForm" | "boxSaved" | "decisions" |
+/// "gatherSaid" | "moveInto" | "shapes" | "quickMenu" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "rowsPasted" | "boxForm" | "boxSaved" | "lineForm" | "lineSaved" | "decisions" |
 /// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
 /// "modelGraph" | "graphFile" | "linesAsked" | "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,

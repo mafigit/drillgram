@@ -95,7 +95,7 @@ const SYSML_GROUPS: [(&str, &[&str]); 5] = [
 /// `OTHER_LANGUAGE`: what the code is, is written out in full then.
 pub(super) const OTHER: &str = "Other";
 
-fn choice(value: &str, label: &str, group: Option<&str>) -> Value {
+pub(super) fn choice(value: &str, label: &str, group: Option<&str>) -> Value {
     match group {
         Some(group) => json!({ "value": value, "label": label, "group": group }),
         None => json!({ "value": value, "label": label }),

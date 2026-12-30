@@ -2485,6 +2485,17 @@ the core is compared with.
 - `rowsPasted` `{text, at, rows}` → `{rows, focus}` or `null` (`rowsPasted` of `boxFormMenu.ts`): what lines pasted into the
   row `at` of a compartment make of its `rows`, and the one that gets the cursor: a line each, in place of the row while it
   is empty, else after it. `null` for a single line, which the field takes itself.
+- `lineForm` `{line}` (`lineFormMenu` of apps/web `session/lineFormMenu.ts`; `session/forms/lines.rs`): what the form of a
+  line asks (J2, J37, J89): `form`, `fields` and `open` as of `boxForm`. An association has its ends among them, a
+  multiplicity, a role and whether it is navigable for each (`uml.source.role`); what the line is in UML and SysML is asked
+  where the view or a box at an end is it. With the `form` as it stands it is asked again, after a change from elsewhere.
+  A line that is a kind of SysML, or of UML beyond a class diagram's, is `{unported}` by the name of its kind. Its colour,
+  its style, "Add constraint" and "Delete" are no fields: they are events of their own, at once.
+- `lineSaved` `{line, form}` → `{events}`: what the form saves, each to give `session_event` in its order: one for the label
+  and the technology, one for the ends, none where nothing was changed. **A field that `asks: "save"`, a kind, is saved as
+  it is picked**: `{line, form, changed: "uml.kind"}` → that change alone, with the `form`, the `fields` and `open` as they
+  are then. What else was typed waits in the `form`, but the ends go with the kind. A kind in the `form` without `changed`
+  is not saved.
 - `boxSaved` `{box, form}` or `{new, form, at?}`, the `form` of `boxForm`: `{event}`, as with `details` below, or `{missing}`:
   what is to be said first, by the field (`{name: "Give it a name."}`, of a new box alone). What the form does not hold stays as
   the box has it, and so does what is another workspace's, whatever the form says.
@@ -2620,6 +2631,10 @@ reads them among them; `take` to the columns the model keeps. `COLUMN_COUNTS=<fi
 text (`webBoxForm.ts` is the web's form without its page): every shape of "Add shape", and 900 forms of boxes of the corpus and
 new ones by seed, typed into and picked in (1,333 and 454 times on 2026-12-30, 132 of the forms a table's, 58 a class's), each
 saved on both sides, and `rowsPasted` by seed; one opened and saved with nothing typed changes nothing. `BOX_FIELDS_COUNTS=<file>` writes the counts.
+`js/__tests__/lineFields.spec.ts` holds `lineForm` and `lineSaved` to `session/lineFormMenu.ts` so (`webLineForm.ts`), on
+lines of the corpus by seed, half of them made an association first (335 forms on 2026-12-30, 127 with ends, typed into 679
+times and a kind picked 185 times), each change on both sides; one opened and saved with nothing typed changes nothing.
+`LINE_FIELDS_COUNTS=<file>` writes the counts.
 `js/__tests__/boxForm.spec.ts` holds `boxSaved` to apps/web's `session/boxes.ts` as JSON text, on views of the corpus with
 forms by seed (406 added and 494 edited on 2026-12-29, 552 of them tables, 132 with an icon), and by hand that the form keeps what the
 tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.

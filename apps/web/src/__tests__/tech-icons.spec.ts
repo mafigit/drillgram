@@ -149,7 +149,7 @@ describe('the list of the icons that goes out with them, for the server (J201)',
     const plugin = techIcons()
     const files = new Map<string, string | Uint8Array>()
     const build = { emitFile: ({ fileName, source }: { fileName: string; source: string | Uint8Array }) => files.set(fileName, source) }
-    ;(plugin.generateBundle as (this: typeof build) => void).call(build)
+    ;(plugin.generateBundle as unknown as (this: typeof build) => void).call(build)
     const { file } = library()
     const app = (plugin.load as (id: string) => string)('\0virtual:tech-icons')
     const list = files.get('tech-icons/icons.json') as string

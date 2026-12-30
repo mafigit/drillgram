@@ -550,13 +550,15 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
   /// The last tap that was its own place (`Taps`), and the views shown so far.
   private var firstTap: Taps.Tap?
+  /// When the last finger on the canvas went down (`UITouch.timestamp`, the clock of `CACurrentMediaTime`).
+  private var fingerDown: CFTimeInterval = 0
   private var viewsShown = 0
 
   /// Where a tap is reckoned on the scene, and at which zoom (`Taps.place`): the second tap of a
   /// pair is where the first was only where the canvas moved under the finger meanwhile.
   private func tapPlace(_ tap: UITapGestureRecognizer) -> (point: CGPoint, zoom: Double) {
     let now = Taps.Tap(point: inScene(tap.location(in: content)), screen: tap.location(in: nil), zoom: Double(scroll.zoomScale),
-                       at: CACurrentMediaTime(), view: viewsShown, origin: content.convert(CGPoint.zero, to: nil))
+                       down: fingerDown, view: viewsShown, origin: content.convert(CGPoint.zero, to: nil))
     let place = Taps.place(of: now, after: firstTap)
     if tap.numberOfTapsRequired == 1, place.point == now.point { firstTap = now }
     return (place.point, place.zoom)
@@ -1571,6 +1573,7 @@ extension CanvasView {
   public func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
     if recognizer === besideTap { return !content.bounds.contains(touch.location(in: content)) }
     finger = touch.type == .direct
+    fingerDown = touch.timestamp
     if recognizer === movingRecognizer {
       downAt = touch.location(in: content)
       draggedThisTouch = false

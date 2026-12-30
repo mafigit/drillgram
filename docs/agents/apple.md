@@ -189,7 +189,8 @@ one simulator, shut down after use.
   its neighbours around it).
   A double tap, because the first tap must keep selecting at once (design.md): neither
   recognizer waits for the other, so the card is selected before it opens. The second tap and the
-  double tap are where the first tap was on the scene (within half a second and 44 points) only
+  double tap are where the first tap was on the scene (their fingers down within half a second, by
+  the touches' own times, not when they are taken, and 44 points apart) only
   where the canvas moved under the finger meanwhile on the same view (`Taps`): what the first
   selects brings up its inspector while editing, and a view fitted is fitted again to the narrower
   canvas before the second tap lands. Where nothing moved, or on another view, a tap is where it

@@ -202,7 +202,8 @@ impl Guest {
     }
 
     /// Gives up a direct way that opened and brought no welcome. It is closed once the other leads
-    /// there: the host then has the same guest on, whom nobody saw go. `why`: `silent`, `broke`.
+    /// there: the host then has the same guest on, whom nobody saw go. `why`: `silent` (so too where the
+    /// hello was refused), `broke`.
     fn give_up(&mut self, desk: &mut Desk, why: &str) {
         desk.put(json!({ "do": "gaveUp", "why": why }));
         self.through_the_room(desk);
@@ -338,6 +339,7 @@ impl Guest {
                 };
                 match (id, message.get("status")) {
                     (Some(HELLO), None) => {}
+                    (Some(HELLO), Some(_)) if self.direct => self.give_up(desk, "silent"),
                     (Some(HELLO), Some(_)) => self.fail(desk, "noWay"),
                     (_, Some(status)) => refused(desk, request, status),
                     (_, None) => {

@@ -1415,7 +1415,7 @@ client says (`selectionsShown`). A direct connection carries the core's frames, 
 up cutting and joining them when the web app takes this (stage 3).
 
 **A direct way that opens and says nothing.** A guest that is not welcomed over it within 3 seconds
-(`WELCOME_WITHIN`), or whose way breaks before that, says hello again through the room and has 10
+(`WELCOME_WITHIN`), whose way breaks before that or whose hello is refused there, says hello again through the room and has 10
 seconds there, as one that found no direct way. What still comes over the old way does not count, and it is
 closed once the guest is welcomed over the other; a goodbye before the welcome is `noWay` at once. The host
 knows the guest by its seat: it keeps the person and the colour, and the others are told of nobody who

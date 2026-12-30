@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, shallowRef, useId, watch } from 'vue'
-import { PSEUDOSTATE_KINDS, elementHas, kindDetails, extendsMetaclass, isClassifier, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
+import { PSEUDOSTATE_KINDS, elementHas, kindDetails, extendsMetaclass, parseSlot } from '@drillgram/model'
 import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
 import { ChevronDownIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,7 @@ import type { SysmlForm } from './canvas/sysmlForm'
 import { loadOcl } from '@/lib/lazyModel'
 import { codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON } from './canvas/kinds'
-import { boxFormMenu, codePicked, nameProblem, rowsToType } from '@/session/boxFormMenu'
+import { boxFormMenu, codePicked, nameProblem, rowsToType, umlMade } from '@/session/boxFormMenu'
 import type { BoxFormAsked, FormField } from '@/session/boxFormMenu'
 
 // What a new object says: its name and what it does; a C4 container or component also its
@@ -135,20 +135,10 @@ watch(
   },
   { immediate: true },
 )
-// A metaclass a stereotype extends (UML 15/15) is its name alone.
-const compartments = computed(() => isClassifier(uml.value.metaclass) && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase' && uml.value.metaclass !== 'Metaclass')
 watch(
   () => uml.value.metaclass,
-  (metaclass, was) => {
-    if (metaclass === '' || isStateVertex(metaclass)) return
-    // A use case is an oval (UML 3/15); a node a 3D box, a package and a profile a folder (J110, J111).
-    if (isPicked(was)) details.value.shape = hasShape.value ? ((metaclass === 'UseCase' ? 'circle' : umlShape({ metaclass })) ?? '') : ''
-    // A new profile is applied to the workspace: its stereotypes are offered on every box.
-    if (elementHas(metaclass, 'applied') && uml.value.applied === undefined) uml.value.applied = true
-    if (!compartments.value) return
-    if (metaclass === 'Enumeration' && uml.value.literals.length === 0) uml.value.literals.push('')
-    if (uml.value.attributes.length === 0) uml.value.attributes.push('')
-    if (uml.value.operations.length === 0) uml.value.operations.push('')
+  (_, was) => {
+    Object.assign(details.value, umlMade(props.kind, details.value, isPicked(was)))
   },
   { immediate: true },
 )
@@ -212,6 +202,9 @@ const menu = computed(() => boxFormMenu(asked.value))
 const title = computed(() => menu.value.title)
 /** The fields it asks, by their ids. */
 const at = computed<Partial<Record<string, FormField>>>(() => Object.fromEntries(menu.value.fields.map((field) => [field.id, field])))
+
+/** A compartment's rows as their field shows them. */
+const compartment = ({ label, row = '', hint = '' }: FormField) => ({ label, row, placeholder: hint })
 
 // How it looks waits under "Style", as on a line's form (J127). Open where a look was picked.
 const styled = computed(() => menu.value.fields.some((field) => field.under === 'Style'))
@@ -326,11 +319,11 @@ function add() {
       </template>
       <p v-if="menu.linked" class="text-muted-foreground text-xs">{{ menu.linked.says }}</p>
       <!-- Any UML element can have stereotypes; only a classifier has compartments. -->
-      <template v-if="uml.metaclass">
+      <template v-if="at['uml.stereotypes']">
         <input
           v-model="uml.stereotypes"
-          aria-label="Stereotypes"
-          placeholder="Stereotypes, e.g. entity, remote"
+          :aria-label="at['uml.stereotypes'].label"
+          :placeholder="at['uml.stereotypes'].hint"
           autocomplete="off"
           class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
         />
@@ -367,7 +360,7 @@ function add() {
           <input v-model="uml.applied" type="checkbox" class="accent-primary size-4" />
           Applied to the workspace
         </label>
-        <UmlRowsField v-if="uml.metaclass === 'Enumeration'" v-model="uml.literals" label="Literals" row="Literal" placeholder="RED" @save="add()" />
+        <UmlRowsField v-if="at['uml.literals']" v-model="uml.literals" v-bind="compartment(at['uml.literals'])" @save="add()" />
         <!-- An object (J110): its class, then its slots, a row each. -->
         <template v-if="isObject">
           <input
@@ -383,10 +376,8 @@ function add() {
           </datalist>
           <UmlRowsField v-model="uml.slots" label="Slots" row="Slot" placeholder="total = 42" @save="add()" />
         </template>
-        <template v-if="compartments">
-          <UmlRowsField v-model="uml.attributes" label="Attributes" row="Attribute" placeholder="-id: UUID [0..1]" @save="add()" />
-          <UmlRowsField v-model="uml.operations" label="Operations" row="Operation" placeholder="+place(items: Item [*]): Order" @save="add()" />
-        </template>
+        <UmlRowsField v-if="at['uml.attributes']" v-model="uml.attributes" v-bind="compartment(at['uml.attributes'])" @save="add()" />
+        <UmlRowsField v-if="at['uml.operations']" v-model="uml.operations" v-bind="compartment(at['uml.operations'])" @save="add()" />
         <!-- A port's or a part's type and multiplicity; the interfaces a component, a class or a port
              provides and requires, by name (J109). -->
         <div v-if="elementHas(uml.metaclass, 'type')" class="flex gap-2">
@@ -398,9 +389,9 @@ function add() {
           <option :value="undefined">A new one, made when it is opened</option>
           <option v-for="known in interactions ?? []" :key="known.id" :value="known.id">{{ known.name }}</option>
         </select>
-        <template v-if="elementHas(uml.metaclass, 'provided')">
-          <input v-model="uml.provided" aria-label="Provided interfaces" placeholder="Provided interfaces, e.g. IOrders" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
-          <input v-model="uml.required" aria-label="Required interfaces" placeholder="Required interfaces, e.g. IPayments" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <template v-if="at['uml.provided'] && at['uml.required']">
+          <input v-model="uml.provided" :aria-label="at['uml.provided'].label" :placeholder="at['uml.provided'].hint" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          <input v-model="uml.required" :aria-label="at['uml.required'].label" :placeholder="at['uml.required'].hint" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         </template>
       </template>
       <!-- SysML v2 (J140): a usage's type, multiplicity and direction, its short name, the rows of its
@@ -559,9 +550,9 @@ function add() {
             <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
               <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>
             </select>
-            <label v-if="isClassifier(uml.metaclass)" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
+            <label v-if="at['uml.isAbstract']" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
               <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />
-              Abstract
+              {{ at['uml.isAbstract'].label }}
             </label>
           </div>
         </div>

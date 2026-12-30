@@ -4,7 +4,7 @@ import type { ElementKind } from '@drillgram/model'
 import { boxFormOf } from '../../components/canvas/boxForm'
 import { codeOf } from '../../components/canvas/codeLanguages'
 import type { Shape } from '../../components/canvas/kinds'
-import { boxFormMenu, codePicked, nameProblem, rowsToType } from '../boxFormMenu'
+import { boxFormMenu, codePicked, nameProblem, rowsPasted, rowsToType, umlMade } from '../boxFormMenu'
 import type { BoxFormAsked } from '../boxFormMenu'
 
 // What the form of a box asks (J2, J46, J56, J69, J82, J84, J99, J127): its title, its fields in their order,
@@ -89,12 +89,54 @@ describe('what the form of a box asks', () => {
     expect(field(both, 'uml.metaclass')).toMatchObject({ as: 'choice', label: 'UML', title: 'What it is in UML', under: 'Style', asks: 'form' })
     expect(field(both, 'uml.metaclass').choices!.slice(0, 2)).toEqual([{ value: '', label: 'UML kind: none' }, { value: 'Class', label: 'Class', group: 'UML' }])
     // What it is in either has an outline of its own.
-    expect(ids(asked('box', { uml: 'Class' }, { umlShown: true }))).toEqual(['name', 'description', 'uml.metaclass'])
+    expect(ids(asked('box', { uml: 'State' }, { umlShown: true }))).toEqual(['name', 'uml.stereotypes', 'description', 'uml.metaclass'])
     expect(boxFormMenu(asked('box', { sysml: 'PartDefinition' }, { sysmlShown: true, edit: true })).title).toBe('Edit part def')
     // A connection of three ends is offered to the box that was one when its form opened.
     const kinds = (more: Partial<BoxFormAsked>) => field(asked('box', {}, { sysmlShown: true, ...more }), 'sysml.metaclass').choices!.map((one) => one.value)
     expect(kinds({})).not.toContain('ConnectionUsage')
     expect(kinds({ sysmlWas: 'ConnectionUsage' })).toContain('ConnectionUsage')
+  })
+
+  it('asks a class for its compartments, a row each as UML writes a feature, before what it is for (J89)', () => {
+    const uml = (kind: Shape['uml']) => ids(asked('box', { uml: kind }, { umlShown: true })).filter((id) => id.startsWith('uml.'))
+    expect(ids(asked('box', { uml: 'Class' }, { umlShown: true }))).toEqual(['name', 'uml.stereotypes', 'uml.attributes', 'uml.operations', 'uml.provided', 'uml.required', 'description', 'uml.metaclass', 'uml.isAbstract'])
+    expect(uml('Interface')).toEqual(['uml.stereotypes', 'uml.attributes', 'uml.operations', 'uml.metaclass', 'uml.isAbstract'])
+    expect(uml('Enumeration')).toEqual(['uml.stereotypes', 'uml.literals', 'uml.attributes', 'uml.operations', 'uml.metaclass', 'uml.isAbstract'])
+    // A use case diagram shows no compartments, and a metaclass is its name alone.
+    for (const kind of ['Actor', 'UseCase', 'Metaclass'] as const) expect(uml(kind)).toEqual(['uml.stereotypes', 'uml.metaclass', 'uml.isAbstract'])
+    const { fields } = boxFormMenu(asked('box', { uml: 'Enumeration' }, { umlShown: true }))
+    expect(fields.filter((one) => one.id.startsWith('uml.') && one.as !== 'choice')).toEqual([
+      { id: 'uml.stereotypes', as: 'text', label: 'Stereotypes', hint: 'Stereotypes, e.g. entity, remote' },
+      { id: 'uml.literals', as: 'rows', label: 'Literals', row: 'Literal', hint: 'RED' },
+      { id: 'uml.attributes', as: 'rows', label: 'Attributes', row: 'Attribute', hint: '-id: UUID [0..1]' },
+      { id: 'uml.operations', as: 'rows', label: 'Operations', row: 'Operation', hint: '+place(items: Item [*]): Order' },
+      { id: 'uml.isAbstract', as: 'check', label: 'Abstract', under: 'Style' },
+    ])
+  })
+
+  it('gives what is picked in UML its outline and rows to type into, and leaves the outline of a box that is there', () => {
+    const made = (uml: Shape['uml'], kind: ElementKind = 'box', picked = true) => {
+      const { shape, uml: of } = umlMade(kind, boxFormOf({ kind, uml, shape: 'cloud' }), picked)
+      return [shape, of.attributes, of.operations, of.literals, of.applied]
+    }
+    expect(made('Class')).toEqual(['', [''], [''], [], undefined])
+    expect(made('Enumeration')).toEqual(['', [''], [''], [''], undefined])
+    expect(made('Class', 'box', false)).toEqual(['cloud', [''], [''], [], undefined])
+    expect(made('UseCase')).toEqual(['circle', [], [], [], undefined])
+    expect(made('Node')).toEqual(['cube', [], [], [], undefined])
+    // A person has no outline to pick; a new profile is applied; a state keeps the outline that says what it is.
+    expect(made('UseCase', 'person')).toEqual(['', [], [], [], undefined])
+    expect(made('Profile')).toEqual(['folder', [], [], [], true])
+    expect(made('State')).toEqual(['cloud', [], [], [], undefined])
+    const typed = boxFormOf({ kind: 'box', uml: 'Class' })
+    typed.uml.attributes = ['-id: UUID']
+    expect(umlMade('box', typed, true).uml).toMatchObject({ attributes: ['-id: UUID'], operations: [''] })
+  })
+
+  it('makes of several lines pasted into a row a row each, in its place while it is empty', () => {
+    expect(rowsPasted({ text: ' -id: UUID\r\n\n+total: Money ', at: 0, rows: ['', 'b'] })).toEqual({ rows: ['-id: UUID', '+total: Money', 'b'], focus: 1 })
+    expect(rowsPasted({ text: 'x\ny', at: 0, rows: ['a', 'b'] })).toEqual({ rows: ['a', 'x', 'y', 'b'], focus: 2 })
+    for (const text of ['', 'one', '\n one \n']) expect(rowsPasted({ text, at: 0, rows: [''] })).toBeNull()
   })
 
   it('shows what is another workspace’s and leaves it (J99)', () => {

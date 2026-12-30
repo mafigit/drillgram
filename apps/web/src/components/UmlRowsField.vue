@@ -2,6 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { PlusIcon, XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
+import { rowsPasted } from '@/session/boxFormMenu'
 
 // One compartment of a UML classifier in its form (J89): its attributes, its operations or its
 // literals, a row each, written as UML writes them (`-id: UUID`, `+place(): Boolean`). Made for
@@ -48,12 +49,11 @@ function onBackspace(event: KeyboardEvent, at: number) {
 
 /** Several lines pasted into a row: each a row, in place of this one when it is empty. */
 function onPaste(event: ClipboardEvent, at: number) {
-  const lines = (event.clipboardData?.getData('text/plain') ?? '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-  if (lines.length < 2) return
+  const pasted = rowsPasted({ text: event.clipboardData?.getData('text/plain') ?? '', at, rows: rows.value })
+  if (!pasted) return
   event.preventDefault()
-  const empty = rows.value[at] === ''
-  rows.value.splice(empty ? at : at + 1, empty ? 1 : 0, ...lines)
-  focus((empty ? at : at + 1) + lines.length - 1)
+  rows.value.splice(0, rows.value.length, ...pasted.rows)
+  focus(pasted.focus)
 }
 </script>
 

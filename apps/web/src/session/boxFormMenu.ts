@@ -1,4 +1,4 @@
-import { BOX_SHAPES, kindDetails } from '@drillgram/model'
+import { BOX_SHAPES, elementHas, isClassifier, isStateVertex, kindDetails, umlShape } from '@drillgram/model'
 import type { ElementKind } from '@drillgram/model'
 import type { BoxFormDetails } from '../components/canvas/boxForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE } from '../components/canvas/codeLanguages'
@@ -8,8 +8,8 @@ import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from '../components/canvas/
 import { SYSML_LABEL, sysmlFormGroups } from '../components/canvas/sysmlForm'
 
 // What the form of a box asks (J127): its title, its fields in their order, each with its words and what
-// it offers, and what a pick in one changes in the others. AddObjectForm.vue shows it; what a kind of UML or
-// SysML asks beside them it still knows itself. The core says the same (`session_editor`,
+// it offers, and what a pick in one changes in the others. AddObjectForm.vue shows it; what kinds of UML other
+// than a class diagram's and those of SysML ask beside them it still knows itself. The core says the same (`session_editor`,
 // packages/core/src/session/forms/), for the native apps.
 
 export interface FormChoice {
@@ -21,12 +21,14 @@ export interface FormChoice {
 /** One field of a form. */
 export interface FormField {
   id: string
-  as: 'text' | 'markdown' | 'check' | 'choice' | 'columns'
+  as: 'text' | 'markdown' | 'check' | 'choice' | 'rows' | 'columns'
   label: string
   /** What an empty field shows. */
   hint?: string
   /** What it is for, where its label is too short to say it. */
   title?: string
+  /** Of rows, what one is called. */
+  row?: string
   /** The most characters it takes. */
   max?: number
   choices?: readonly FormChoice[]
@@ -90,6 +92,31 @@ const isNote = ({ shape, uml, sysml }: BoxFormDetails) => shape === 'stickyNote'
 const isConstraint = ({ uml }: BoxFormDetails) => uml.metaclass === 'Constraint'
 const isTable = (kind: ElementKind, { shape }: BoxFormDetails) => kindDetails(kind).shape && shape === 'table'
 
+/** A use case diagram shows no compartments; a metaclass a stereotype extends (UML 15/15) is its name alone. */
+const hasCompartments = ({ metaclass }: BoxFormDetails['uml']) => isClassifier(metaclass) && metaclass !== 'Actor' && metaclass !== 'UseCase' && metaclass !== 'Metaclass'
+
+/** What a kind of UML says beside its name (J89): any its stereotypes, a classifier its compartments, a row each as UML writes a feature. */
+function saysInUml({ uml }: BoxFormDetails): FormField[] {
+  if (uml.metaclass === '') return []
+  return [
+    { id: 'uml.stereotypes', as: 'text', label: 'Stereotypes', hint: 'Stereotypes, e.g. entity, remote' },
+    ...(uml.metaclass === 'Enumeration' ? [{ id: 'uml.literals', as: 'rows', label: 'Literals', row: 'Literal', hint: 'RED' } as const] : []),
+    ...(hasCompartments(uml)
+      ? ([
+          { id: 'uml.attributes', as: 'rows', label: 'Attributes', row: 'Attribute', hint: '-id: UUID [0..1]' },
+          { id: 'uml.operations', as: 'rows', label: 'Operations', row: 'Operation', hint: '+place(items: Item [*]): Order' },
+        ] as const)
+      : []),
+    // The interfaces a component, a class or a port provides and requires, by name (J109).
+    ...(elementHas(uml.metaclass, 'provided')
+      ? ([
+          { id: 'uml.provided', as: 'text', label: 'Provided interfaces', hint: 'Provided interfaces, e.g. IOrders' },
+          { id: 'uml.required', as: 'text', label: 'Required interfaces', hint: 'Required interfaces, e.g. IPayments' },
+        ] as const)
+      : []),
+  ]
+}
+
 function describes({ details, linked }: BoxFormAsked, isCode: boolean): FormField[] {
   if (isConstraint(details) || (linked && !details.description)) return []
   if (isNote(details)) return [{ id: 'description', as: 'markdown', label: 'Note', hint: 'What to remember. Markdown works; Ctrl or Cmd with Enter adds it.' }]
@@ -117,12 +144,14 @@ export function boxFormMenu(asked: BoxFormAsked): BoxFormMenu {
     ...(takes.shape && !note && !uml.metaclass && !sysml.metaclass ? [{ id: 'shape', as: 'choice', label: 'Shape', choices: SHAPE_CHOICES, under: STYLE, asks: 'form' } as const] : []),
     // Most boxes are no UML element.
     ...(!note && umlShown ? [{ id: 'uml.metaclass', as: 'choice', label: 'UML', title: 'What it is in UML', choices: UML_CHOICES, under: STYLE, asks: 'form' } as const] : []),
+    ...(!note && umlShown && isClassifier(uml.metaclass) ? [{ id: 'uml.isAbstract', as: 'check', label: 'Abstract', under: STYLE } as const] : []),
   ]
   const fields: FormField[] = [
     // "Title", not "Name": iOS Safari offers a contact for any field called "Name".
     ...(note ? [] : [{ id: 'name', as: 'text', label: 'Title' } as const]),
     // First after its title (J176): it decides the fields under it.
     ...(!note && sysmlShown ? [{ id: 'sysml.metaclass', as: 'choice', label: 'SysML kind', title: 'What it is in SysML v2', choices: sysmlChoices(sysmlWas), asks: 'form' } as const] : []),
+    ...saysInUml(details),
     ...describes(asked, takes.language),
     ...(isTable(kind, details) ? [{ id: 'columns', as: 'columns', label: 'Columns' } as const] : []),
     ...(takes.language ? says(code) : []),
@@ -152,6 +181,41 @@ export function codePicked({ language, construct }: BoxFormAsked['code']): BoxFo
 /** The rows of a table's columns: there is always one to type into. */
 export function rowsToType(kind: ElementKind, details: BoxFormDetails): ColumnRow[] {
   return isTable(kind, details) && details.columns.length === 0 ? [{ name: '', type: '', key: '' }] : details.columns
+}
+
+/**
+ * A box that is something in UML, `picked` just now or as its form opened: the rows of its compartments to type into,
+ * and where it was picked its outline: none for a classifier, which is drawn as UML draws it, an oval for a use case
+ * (UML 3/15), a 3D box for a node, a folder for a package and a profile (J110, J111). A vertex of a state machine (J105)
+ * keeps the outline that says what it is.
+ */
+export function umlMade(kind: ElementKind, { shape, uml }: BoxFormDetails, picked: boolean): Pick<BoxFormDetails, 'shape' | 'uml'> {
+  const { metaclass } = uml
+  if (metaclass === '' || isStateVertex(metaclass)) return { shape, uml }
+  const outline = kindDetails(kind).shape ? ((metaclass === 'UseCase' ? 'circle' : umlShape({ metaclass })) ?? '') : ''
+  const rows = (said: string[], has: boolean) => (has && said.length === 0 ? [''] : said)
+  return {
+    shape: picked ? outline : shape,
+    uml: {
+      ...uml,
+      literals: rows(uml.literals, metaclass === 'Enumeration'),
+      attributes: rows(uml.attributes, hasCompartments(uml)),
+      operations: rows(uml.operations, hasCompartments(uml)),
+      // A new profile is applied to the workspace: its stereotypes are offered on every box.
+      ...(elementHas(metaclass, 'applied') && uml.applied === undefined && { applied: true }),
+    },
+  }
+}
+
+/**
+ * Several lines pasted into the row `at` of a compartment: each a row, in place of that one where it is empty, else
+ * after it. The rows then, and the one that gets the cursor, the last pasted. `null` for one line: the field takes it.
+ */
+export function rowsPasted({ text, at, rows }: { text: string; at: number; rows: readonly string[] }): { rows: string[]; focus: number } | null {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  if (lines.length < 2) return null
+  const from = rows[at] === '' ? at : at + 1
+  return { rows: [...rows.slice(0, from), ...lines, ...rows.slice(at + 1)], focus: from + lines.length - 1 }
 }
 
 /** What is said at the title of a new box without a name; a note and a constraint go by their text. */

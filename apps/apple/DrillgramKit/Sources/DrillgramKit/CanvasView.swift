@@ -396,7 +396,14 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
   public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { fittedAt = nil }
   public func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { fittedAt = nil }
-  public func scrollViewDidZoom(_ scrollView: UIScrollView) { centre(); updateMinimap(); askLevel(); showTiles(zooming: scrollView.isZooming); placePins() }
+  public func scrollViewDidZoom(_ scrollView: UIScrollView) { keepRoom(); centre(); updateMinimap(); askLevel(); showTiles(zooming: scrollView.isZooming); placePins() }
+
+  /// The scroll view's room is the canvas at the zoom it has. A pinch that crosses to the other level
+  /// of detail lays the canvas anew while it goes on (`askLevel`, `update`): UIKit then scales the
+  /// new content but keeps the room of the zoom the update set, and the last cards were out of reach.
+  private func keepRoom() {
+    if scroll.contentSize != content.frame.size { scroll.contentSize = content.frame.size }
+  }
 
   /// The tiles of what is in sight; while a pinch goes on, those there are, scaled.
   private func showTiles(zooming: Bool = false) {
@@ -808,6 +815,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       fitted = true
       scroll.minimumZoomScale = min(least, zoom)
       scroll.zoomScale = zoom
+      keepRoom()
       centre()
       scroll.contentOffset = held
       // The new tiles at the zoom kept: a line's element 44 points on the screen, not at 1×.

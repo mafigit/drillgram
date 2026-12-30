@@ -635,7 +635,11 @@ one simulator, shut down after use.
   its card, so a view painted once is kept again with `rooms` (`picture_keep`), and every keep
   after: each piece then takes the room it needs at any zoom (`LiveCanvas.rooms`, `roomsSaid`). The
   canvas grows by that answer without a move on the screen (`LiveCanvas.offset`, `CanvasView.update`
-  fits nothing again then). A fit shows the boxes alone (`LiveCanvas.whole`, `Scene.whole`), so it is
+  fits nothing again then). A pinch that crosses to the level the picture lacks lays the canvas anew
+  while it goes on (`askLevel`, `update`): UIKit then scales the new content but kept the scroll
+  view's room at the zoom the update set, the fitted one's, so the last cards of a row could not be
+  panned to; after every step of a zoom and every update the room is the content's frame
+  (`keepRoom`, CanvasJourney's pinch that reaches every card). A fit shows the boxes alone (`LiveCanvas.whole`, `Scene.whole`), so it is
   the same before the rooms come and after: fitted to the rooms the Overview was smaller, its lines
   too thin to press (ReadThroughJourney). The display list stays for Share
   (PNG, PDF), the key's signs, and the canvas where the live picture fails. `LiveCanvasTests`
@@ -905,9 +909,10 @@ one simulator, shut down after use.
   and the keyboard's own events with its height: GitHub's "Billing" stops at "Bil" every time,
   and the next failure is to tell the app from the test tool. They go once that is answered.
   A one-finger touch's end also names every recogniser it met when it began with its state then,
-  and the scroll view under it with its offset, zoom and pan's state (CanvasJourney:109 on GitHub's
-  iPad Pro, iPadOS 26.4.1: no pan began after three pinches; not seen here, where a near level
-  answered at the drag's start does not stop the pan either).
+  and the scroll view under it with its offset, its room, size and insets, its content's frame, zoom
+  and pan's state (CanvasJourney:109 on GitHub's iPad Pro, iPadOS 26.4.1: no pan began after three
+  pinches; not seen here, where a near level answered at the drag's start does not stop the pan
+  either; a room left at the fitted zoom's, mended since, would leave such a pan nowhere to go).
   An end says how often the touch moved: a drag that ends elsewhere after no move never reached the
   app as one (CanvasJourney's drag after the pinches: no pan began on GitHub, 27 moves and a pan
   here). "Hide sticky notes" on GitHub: the tap reached the UISwitch 3 s after its sheet came, its

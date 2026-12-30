@@ -150,6 +150,7 @@ describe('the list of the icons that goes out with them, for the server (J201)',
     const files = new Map<string, string | Uint8Array>()
     const build = { emitFile: ({ fileName, source }: { fileName: string; source: string | Uint8Array }) => files.set(fileName, source) }
     ;(plugin.generateBundle as (this: typeof build) => void).call(build)
+    const { file } = library()
     const app = (plugin.load as (id: string) => string)('\0virtual:tech-icons')
     const list = files.get('tech-icons/icons.json') as string
     expect(`export default ${list}`).toBe(app)
@@ -157,7 +158,8 @@ describe('the list of the icons that goes out with them, for the server (J201)',
     expect(icons.length).toBeGreaterThan(5000)
     for (const { name, title, set, licence } of icons) {
       expect([title, set, licence].every(Boolean), name).toBe(true)
-      expect(files.has(`tech-icons/${name}.svg`), name).toBe(true)
+      // Unchanged, to the byte (docs/icon-licences.md).
+      expect(readFileSync(file.get(name)!).equals(files.get(`tech-icons/${name}.svg`) as Uint8Array), name).toBe(true)
     }
   })
 

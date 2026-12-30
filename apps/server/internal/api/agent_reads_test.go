@@ -121,7 +121,7 @@ func TestAnAgentReadsTheDiagramWithoutATab(t *testing.T) {
 }
 
 func TestEveryReadingToolRunsOnTheServer(t *testing.T) {
-	s := startWithCore(t)
+	s := startWithCore(t, withIcons(t))
 	ada := s.user("ada@example.org")
 	id := shop(ada)
 	address := s.listen()
@@ -132,6 +132,7 @@ func TestEveryReadingToolRunsOnTheServer(t *testing.T) {
 		"read_dependency_matrix": {}, "read_requirements": {}, "open_view": {"view_id": "landscape"},
 		"where_box_lands": {"box_id": "Shop", "x": 10, "y": 300}, "export_diagram": {"format": "svg"},
 		"read_comments": {}, "list_decisions": {}, "check_diagram": {}, "read_history": {}, "check_constraints": {},
+		"search_icons": {"query": "red"},
 	}
 	for tool, args := range calls {
 		args["diagram"] = "/w/" + id

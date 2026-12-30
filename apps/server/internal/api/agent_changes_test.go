@@ -442,7 +442,6 @@ func TestWhatAnAgentCannotChangeWithoutAClientIsSaidInWords(t *testing.T) {
 	a := agentOf{t, s.listen(), makeChangingToken(ada, "Laptop").Token}
 	offered := a.offered()
 	for tool, args := range map[string]obj{
-		"search_icons": {"query": "queue"}, "set_box_icons": {"box_id": "Shop", "icons": []string{"redis"}},
 		"gather_workspaces": {"workspaces": []string{"Shop"}}, "update_from_sources": {},
 		"start_tutorial": {"tutorial_id": "c4"}, "list_tutorials": {}, "tutorial_status": {}, "check_tutorial_step": {},
 		"solve_tutorial_step": {}, "load_tutorial_checkpoint": {"module": 1},
@@ -455,13 +454,14 @@ func TestWhatAnAgentCannotChangeWithoutAClientIsSaidInWords(t *testing.T) {
 			t.Errorf("%s: %q", tool, words)
 		}
 	}
-	// Tools that work, asked for what only a client has.
+	// Tools that work, asked for an icon of the app's where the server gives out no app.
 	for tool, args := range map[string]obj{
+		"set_box_icons":   {"box_id": "Shop", "icons": []string{"redis"}},
 		"add_box":         {"name": "Cache", "icons": []string{"redis"}},
 		"change_box_kind": {"box_id": "Shop", "kind": "container", "icon": "redis"},
 	} {
 		args["diagram"] = "/w/" + id
-		if words := a.refused(tool, args); !strings.Contains(words, "browser") {
+		if words := a.refused(tool, args); !strings.Contains(words, "no list of the app's icons") {
 			t.Errorf("%s: %q", tool, words)
 		}
 	}
@@ -472,7 +472,7 @@ func TestWhatAnAgentCannotChangeWithoutAClientIsSaidInWords(t *testing.T) {
 
 // Every tool that is offered and changes something runs on the server, and leaves the agent where it can go on.
 func TestEveryChangingToolRunsOnTheServer(t *testing.T) {
-	s := startWithCore(t)
+	s := startWithCore(t, withIcons(t))
 	ada := s.user("ada@example.org")
 	a := agentOf{t, s.listen(), makeChangingToken(ada, "Laptop").Token}
 	id := newWorkspace(ada, "All of it", "")
@@ -560,6 +560,7 @@ func TestEveryChangingToolRunsOnTheServer(t *testing.T) {
 	do(o, "pull_box", `{"box_id":"$shop","x":4400,"y":4000,"width":400,"height":300}`)
 	do(o, "import_icons", `{"set":{"prefix":"acme","name":"Acme","licence":"Own work"},"icons":[{"name":"vault","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"><path d=\"M0 0h8v8z\"/></svg>"}]}`)
 	do(o, "remove_icon_set", `{"prefix":"acme"}`)
+	do(o, "set_box_icons", `{"box_id":"$shop","icons":["redis"]}`)
 	do(o, "add_relationship", `{"from":"$shop","to":"$billing","label":"Bills"}`, "line=id")
 	do(o, "edit_relationship", `{"relationship_id":"$line","label":"Bills with"}`)
 	do(o, "set_relationship_color", `{"relationship_id":"$line","color":"red"}`)

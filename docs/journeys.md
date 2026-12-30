@@ -6433,7 +6433,8 @@ is a tab with its three icons; nothing of it is in the workspace yet, so there i
 the workspace", but "Remove from the space" for its owners and editors. Ben finds the set in the
 workspace: it is the space's. His pick copies the icon into the workspace and both see it on
 "Payments". Out of the space, the workspace keeps the icon, drawn as before; the space's library
-is not offered any more, so "Demo Icons" holds only the icon the workspace has.
+is not offered any more, so "Demo Icons" holds only the icon the workspace has. An agent without a tab finds the space's icons too (J201,
+step 10), where its person is a member of the space.
 
 ## J185 A Mermaid diagram comes in as it is written
 
@@ -6992,6 +6993,8 @@ workspaces. What each tool answers, who may read what and what a call is held to
    add "Bank" with the description "Orders → bank, ≤ 3 days ✓ 🚀 注文を受け付けて発送します。", read the diagram, and undo. Reload.
 9. Draw "Online Shop" and "Ledger", give "Ledger" the icon "PostgreSQL" and export the diagram as SVG. Have the
    agent export it as SVG too.
+10. In the space "Platform", whose library has the set "Demo Icons" with "leaf", make the workspace "Checkout" with "Ledger" and "Garden". Have the
+    agent search for "postgresql" and for "demo:", put the first on "Ledger" and the second on "Garden", put "Ledger" into a frame "Cloud" of AWS, export the diagram, and undo twice.
 
 Expected: 1. The cursor is in the name, and 90 days are filled in. The URL and the masked token are there to copy; the
 list has "Laptop", never used. 2. It is asked back which of the two is meant. 3. It reads "Checkout API", in the view the address
@@ -7000,4 +7003,6 @@ client is refused. 5. Nothing is wider than the dialog, and "Revoke" is in sight
 6. "Only read" is chosen until one asks for more, and the list says which token does what. "Reader" is refused in words. "Payments" is in the history as "Agent: Added …", by
 the person, whose view stays where it is. 7. "Payments" is there, and so are both new ones. 8. "Ledger" goes. "Clerk" is not the agent's: it is refused and "Clerk" stays; "Archive" goes. "Bank" shows its description,
 and the agent reads it as it wrote it; it goes too. After
-the reload all of it is as it was. 9. Both files are the same, but for the fonts the app's carries: the icon is on its card and in the key, with its title.
+the reload all of it is as it was. 9. Both files are the same, but for the fonts the app's carries: the icon is on its card and in the key, with its title. 10. It
+finds "PostgreSQL" in the app and "leaf" in the space, each with its set and licence. Both show on their cards at once, each as one step of the
+history. The files are the same again, and undone twice "leaf" is off.

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import { Home } from './pages/home.ts'
 
@@ -227,6 +228,55 @@ test('J201 The picture an agent gets of a diagram with icons is the one the app 
     const exported = await client.callTool({ name: 'export_diagram', arguments: { diagram, format: 'svg' } })
     // The app's file carries its fonts besides, and its lines as the page laid them: no line here.
     expect((exported.structuredContent as { text: string }).text).toBe(ofTheApp.replace(/<style>.*?<\/style>/s, ''))
+  } finally {
+    await client.close()
+  }
+  expect(consoleErrors).toEqual([])
+})
+
+/** An agent with a token of the person's that may change, made without the dialog. */
+async function agentOf(page: Page): Promise<Client> {
+  const { token } = (await (await page.request.post('/api/me/tokens', { data: { name: 'Laptop', days: 30, mayChange: true } })).json()) as { token: string }
+  const client = new Client({ name: 'drillgram-journey', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } })
+  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', page.url()), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+  return client
+}
+
+const answer = (said: { structuredContent?: unknown; isError?: boolean; content: unknown }) => {
+  expect(said.isError, JSON.stringify(said.content)).toBeFalsy()
+  return said.structuredContent as Record<string, unknown>
+}
+
+test('J201 An agent finds icons of the app and of the space, and puts them on boxes people see', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const { id: space } = (await (await page.request.post('/api/spaces', { data: { name: 'Platform' } })).json()) as { id: string }
+  const leaf = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 20C4 9 11 4 20 4c0 9-5 16-16 16z"/></svg>'
+  expect((await page.request.put(`/api/spaces/${space}/icons/demo`, { data: { name: 'Demo Icons', licence: 'MIT', author: 'Demo Studio', icons: { leaf } } })).ok()).toBe(true)
+  const { id } = (await (await page.request.post('/api/workspaces', { data: { name: 'Checkout', space } })).json()) as { id: string }
+  await page.goto(`/w/${id}`)
+  await editor.addElement('Software System', 'Ledger')
+  await editor.addElement('Software System', 'Garden')
+  await editor.openHistory()
+  const client = await agentOf(page)
+  try {
+    const diagram = `/w/${id}`
+    const call = async (name: string, args: object) => answer(await client.callTool({ name, arguments: { diagram, ...args } }))
+    expect(await call('search_icons', { query: 'postgresql' })).toMatchObject({ icons: expect.arrayContaining([{ name: 'postgresql', title: 'PostgreSQL', set: 'brands', licence: 'CC0-1.0', where: 'app' }]) })
+    expect(await call('search_icons', { query: 'demo:' })).toEqual({ icons: [{ name: 'demo:leaf', title: 'leaf', where: 'space', set: 'Demo Icons', licence: 'MIT', author: 'Demo Studio' }] })
+    await call('set_box_icons', { box_id: 'Ledger', icons: ['postgresql'] })
+    await expect(editor.element('Ledger').getByRole('img', { name: 'PostgreSQL' })).toBeVisible()
+    await call('set_box_icons', { box_id: 'Garden', icons: ['demo:leaf'] })
+    await expect(editor.element('Garden').getByRole('img', { name: 'demo:leaf' })).toBeVisible()
+    // Each is one step of the history, the picture of the space's icon in it.
+    await expect(editor.changes).toHaveCount(4)
+    // A cloud's frame has its icon too. What the agent is given of all this is what the app exports.
+    await call('group_boxes', { box_ids: ['Ledger'], name: 'Cloud', style: 'awsCloud' })
+    await expect(editor.changes).toHaveCount(5)
+    const ofTheApp = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
+    expect(ofTheApp.match(/<image /g)!.length).toBeGreaterThan(4)
+    expect((await call('export_diagram', { format: 'svg' })).text).toBe(ofTheApp.replace(/<style>.*?<\/style>/s, ''))
+    for (let n = 0; n < 2; n++) await call('move_history', { action: 'undo' })
+    await expect(editor.element('Garden').getByRole('img', { name: 'demo:leaf' })).toHaveCount(0)
   } finally {
     await client.close()
   }

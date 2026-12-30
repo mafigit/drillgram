@@ -30,8 +30,6 @@ mod clearance;
 pub mod comments;
 #[cfg(feature = "canvas")]
 pub mod communication;
-#[cfg(feature = "canvas")]
-mod compose;
 pub mod constraint;
 #[cfg(any(feature = "wasm-exports", feature = "together-exports"))]
 pub mod crossing;
@@ -129,5 +127,3 @@ pub(crate) mod work;
 pub mod workspace_change;
 pub mod workspace_file;
 pub mod workspace_log;
-#[cfg(feature = "canvas")]
-mod yaml;

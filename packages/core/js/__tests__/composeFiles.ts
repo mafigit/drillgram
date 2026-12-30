@@ -1,7 +1,7 @@
 // Seeded Compose files for `compare_with_compose` (#119, slice 4d): as people write them, with
 // anchors and merge keys, lists and maps in either form, labels, comments and block texts, and the
 // same with a character gone or put in anywhere, so that the core's reader of a part of YAML
-// (src/compose.rs) meets what the reference's reader refuses, and never answers where it reads otherwise.
+// (src/import/compose_drift.rs) meets what the reference's reader refuses, and never answers where it reads otherwise.
 type Random = () => number
 const pick = <T>(random: Random, list: readonly T[]): T => list[Math.floor(random() * list.length)]!
 const times = <T>(count: number, make: (index: number) => T): T[] => Array.from({ length: count }, (_, index) => make(index))

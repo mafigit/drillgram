@@ -15,6 +15,7 @@
 
 pub(crate) mod colours;
 mod compose;
+pub(crate) mod compose_drift;
 mod d2;
 mod drawio;
 mod drawn;
@@ -308,6 +309,12 @@ pub(crate) fn read_for_tool(
         inside: Map::new(),
         report: (read.from != "Docker Compose").then_some(read.report),
     })
+}
+
+/// `readCompose` for the comparison with a box (`compose_drift.rs`): the services of a Docker Compose file.
+fn compose_services(text: &str) -> Result<Vec<compose::Service>, NotRead> {
+    begin();
+    told(compose::services(text))
 }
 
 /// `{format, text}` → `{read: {diagram, from, left, report}}`, `{refused: words}` or `{unported:

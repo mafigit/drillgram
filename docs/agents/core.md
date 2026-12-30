@@ -388,8 +388,8 @@ build for something else, which brings the courses with it.
    workspaces made up; `check_diagram` on 10,000 seeded workspaces (`worlds.ts`) in which each of
    the 53 rules has something to say, whole and view by view; icons with seeded libraries
    (`pictures.ts`), 6,000 seeded imports and every picture of the app's library cleaned alike;
-   20,000 seeded Compose files (`composeFiles.ts`), with a ceiling for those written as people
-   write them that the core leaves. `import_sysml` likewise, in four families: onto an empty
+   20,000 seeded Compose files (`composeFiles.ts`), none of those written as people write them
+   left by the core. `import_sysml` likewise, in four families: onto an empty
    workspace, the corpus's histories and workspaces made of the tests' texts, and its arguments;
    most texts are given a place for each of their boxes or for all but one (`placedText`), the
    others are laid out by the engine. `arrange_diagram` likewise, in seven families: views made
@@ -1901,15 +1901,10 @@ nested more than 500 deep. `add_box` takes `icons` and `change_box_kind` an `ico
 cloud's library), one of the app's (wanted once, as `set_box_icons` wants them) or a custom one the
 workspace holds: only `set_box_icons` brings one in from a library.
 
-Ported in slice 4d (`compose_tool.rs`, `src/compose.rs`, `src/yaml.rs`): `compare_with_compose`,
-with no crate for YAML. `yaml.rs` reads the part of YAML Compose files are written in: maps and
-lists by indentation, brackets and quoted texts on one line, block texts, comments, anchors, merge
-keys. Everything else, valid or not, is `{unported}` with what it is and its line, since the
-reference refuses in the words of the npm package `yaml`. A block text is passed over; where the
-comparison would read one, the file is left too. To widen the part, keep the rule: read exactly as
-the reference does, or say so. The import has a reader of YAML that takes all of it
-(`src/import/yaml/`, below); this one stays as it is until the comparison is moved onto that, for
-the tests of the session say what it leaves.
+Ported in slice 4d (`compose_tool.rs`, `src/import/compose_drift.rs`): `compare_with_compose`. The file is read as
+the import reads it (`src/import/compose.rs`, its YAML in `src/import/yaml/`, below), all of YAML and
+its refusals in the words of the npm package `yaml`; what that leaves, a key that is a list for one, is
+`{unported}` here too. It had a reader of its own for a part of YAML until 2026-12-30.
 
 Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials`,
 `start_tutorial`, `tutorial_status`, `check_tutorial_step`, `solve_tutorial_step` and

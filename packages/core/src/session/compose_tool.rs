@@ -6,7 +6,8 @@ use serde_json::{Value, json};
 use super::edit::{box_of, text};
 use super::schema::{Schema, id, object, parse_args};
 use super::{Answered, Fault, Session, refused};
-use crate::compose::{NoCompose, compose_drift};
+use crate::import::NotRead;
+use crate::import::compose_drift::compose_drift;
 
 /// The tools `run` runs.
 #[cfg(test)]
@@ -34,7 +35,7 @@ fn compare_with_compose(session: &mut Session, args: Option<&Value>) -> Answered
     box_of(&ws, id)?;
     match compose_drift(&ws, id, text(&args, "text").unwrap_or("")) {
         Ok(differences) => Ok(json!({ "box_id": id, "differences": differences })),
-        Err(NoCompose::Refused(words)) => refused(words),
-        Err(NoCompose::Unported(why)) => Err(Fault::Unported(why)),
+        Err(NotRead::Refused(words)) => refused(words),
+        Err(NotRead::Unported(why)) => Err(Fault::Unported(why)),
     }
 }

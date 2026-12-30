@@ -1,23 +1,24 @@
 //! A Docker Compose file as a container diagram (`diagram/compose.ts`): its services in a software
 //! system named after the project, `depends_on` and `links` as relationships. The YAML is read by
-//! `yaml/`, as the package the web app has reads it. (`crate::compose` compares such a file with
-//! the containers of a box, with a reader of its own that takes part of YAML.)
+//! `yaml/`, as the package the web app has reads it. `compose_drift.rs` compares the same services
+//! with the containers of a box.
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
+use super::compose_drift::image_technology;
 use super::pattern::{give_up, pattern};
 use super::yaml::{self, Js, NodeId, Scalar, Values, What, Yaml};
 use super::{Fields, Stop, Taken, id_from};
-use crate::compose::image_technology;
 use crate::js::{number_string, trim};
 use crate::uml_data::array_index;
 
-struct Service {
-    name: String,
-    technology: Option<String>,
-    description: Option<String>,
+/// `ComposeService`: a service as the model takes it.
+pub(crate) struct Service {
+    pub name: String,
+    pub technology: Option<String>,
+    pub description: Option<String>,
     depends_on: Vec<String>,
     line: usize,
 }
@@ -208,6 +209,11 @@ fn file(text: &str) -> Result<(Option<String>, Vec<Service>), Stop> {
         }
     }
     Ok((project, found))
+}
+
+/// The services of a file, for the comparison.
+pub(super) fn services(text: &str) -> Result<Vec<Service>, Stop> {
+    Ok(file(text)?.1)
 }
 
 /// `composeDiagram`.

@@ -375,6 +375,8 @@ struct WorkspaceScreen: View {
   private var pickedShapes: [Session.Picked] { (try? JSONDecoder().decode([Session.Picked].self, from: pickedShapesKept)) ?? [] }
   /// "Icons" from the quick menu (J34): the box whose icons are picked, the app's own sheet.
   @State private var iconsFor: String?
+  /// "Compare with Docker Compose" (J100): the box whose panel is open.
+  @State private var composeFor: String?
   /// The cards selected beside the one selected (Shift or Command and a tap).
   @State private var besides: [String] = []
   /// "Select several" (J47): while it holds, a tap adds a card to the selection or takes it out.
@@ -831,6 +833,8 @@ struct WorkspaceScreen: View {
           if let choice { group(choice) }
         }
       }
+      // "Compare with Docker Compose" (J100): the web's panel, as a sheet.
+      .sheet(item: composeShown) { asked in composePanel(asked.id) }
       // "Icons" from the quick menu (J34): the inspector's sheet, the inspector there or not.
       .sheet(item: iconsShown) { quickIcons($0.id) }
       // "More libraries" (J41, J46): every library and the core's search.
@@ -1568,6 +1572,7 @@ struct WorkspaceScreen: View {
               iconMenu: { [session] id, text, set in try? await session?.iconMenu(box: id, text: text, set: set) },
               setIcons: { change("set_box_icons", ["box_id": $0, "icons": $1], words: true) },
               contextView: { change("create_view", ["context_of": $0], words: true) },
+              compareCompose: { composeFor = $0 },
               kindMenu: { [session] id in try? await session?.kindMenu(box: id) },
               columnsAsk: ColumnsAsk(menu: { [session] rows in try? await session?.columnsMenu(rows) },
                                      pasted: { [session] text, at, rows in try? await session?.columnsPasted(text, at: at, into: rows) },
@@ -2750,6 +2755,42 @@ struct WorkspaceScreen: View {
     change("duplicate_boxes", ["box_ids": chosen], words: true)
   }
 
+  /// "Compare with Docker Compose" (J100), shown while a box is named.
+  private var composeShown: Binding<QuickIcons?> {
+    Binding(get: { composeFor.map { QuickIcons(id: $0) } }, set: { composeFor = $0?.id })
+  }
+
+  /// The panel of the comparison for a box (J100): what differs is the core's; "Add" opens the box
+  /// and adds the service as its container, "Update" gives a container the file's technology, each
+  /// one change; a press on an entry opens the box with that container selected.
+  private func composePanel(_ box: String) -> some View {
+    let session = session
+    return ComposePanel(name: names[box] ?? box, answers: answers, locked: !editing,
+                        compare: { text in
+                          guard let session else { return (nil, "No workspace is open.") }
+                          do { return (try await session.composeDifferences(box: box, text: text), nil) }
+                          catch { return (nil, said(error)) }
+                        },
+                        add: { composeAdd($0, into: box) },
+                        update: { item in if let id = item.box { change("edit_box", ["box_id": id, "technology": item.file ?? ""], words: true) } },
+                        select: { container in composeFor = nil; selecting = .card(container); open(box) })
+  }
+
+  private func composeAdd(_ item: Session.ComposeDifference, into box: String) {
+    guard let session, editing, let name = item.service else { return }
+    var arguments: [String: Any] = ["name": name, "kind": "container"]
+    if let technology = item.technology { arguments["technology"] = technology }
+    if let description = item.description { arguments["description"] = description }
+    let given = Arguments(arguments)
+    ask(failing: { said($0) }, keep: true) {
+      // A box lands in the view open: the box's own.
+      _ = try await session.open(inside: box)
+      let now = try await session.change("add_box", given).shown
+      if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
+      return (session, now, nil)
+    }
+  }
+
   /// "Icons" from the quick menu (J34), shown while a box is named.
   private var iconsShown: Binding<QuickIcons?> {
     Binding(get: { iconsFor.map { QuickIcons(id: $0) } }, set: { iconsFor = $0?.id })
@@ -3836,6 +3877,8 @@ struct Inspector: View {
   let setIcons: (_ box: String, _ icons: [String]) -> Void
   /// "Open System Context view" (J95): the box's view made the first time, opened after.
   let contextView: (String) -> Void
+  /// "Compare with Docker Compose" (J100): its panel for the box.
+  let compareCompose: (String) -> Void
   /// "Change kind…" (J122): what the core offers for a box.
   let kindMenu: (String) async -> Session.KindMenu?
   /// A table's columns (J56): what the core says of the rows.
@@ -3885,6 +3928,12 @@ struct Inspector: View {
               if scene?.cards.first(where: { $0.id == box.id })?.context == true {
                 Button("Open System Context view", systemImage: "scope") { contextView(box.id) }
                   .accessibilityHint("\(box.name) and what it is connected to, on a view of its own.")
+              }
+              // The web's card action (J100): a software system with containers, as the core's
+              // scene says.
+              if box.kind == "softwareSystem", scene?.cards.first(where: { $0.id == box.id })?.containers == true {
+                Button("Compare with Docker Compose", systemImage: "shippingbox") { compareCompose(box.id) }
+                  .accessibilityHint("What differs between \(box.name)'s containers and a Compose file.")
               }
               // The web's "Icons" on a card (J36), where it carries one: none on a sticky note.
               if iconsFor == box.id {
@@ -7144,3 +7193,105 @@ struct ColumnsSection: View {
 
 /// The box whose icons the quick menu's "Icons" picks (J34).
 struct QuickIcons: Identifiable { let id: String }
+
+/// "Compare with Docker Compose" (J100, the web's ComposeDriftPanel): a Compose file pasted and
+/// compared; three lists in the web's words, "Add" and "Update" while it may be changed, a press on
+/// an entry opening its container; compared again with every answer, so that the lists follow the
+/// model.
+struct ComposePanel: View {
+  let name: String
+  let answers: Int
+  let locked: Bool
+  /// What differs, else why it cannot be told, in the core's words.
+  let compare: (String) async -> (found: [Session.ComposeDifference]?, problem: String?)
+  let add: (Session.ComposeDifference) -> Void
+  let update: (Session.ComposeDifference) -> Void
+  let select: (String) -> Void
+  @Environment(\.dismiss) private var dismiss
+  @State private var text = ""
+  @State private var entries: [Session.ComposeDifference]?
+  @State private var problem: String?
+  @State private var working = false
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextEditor(text: $text)
+            .font(.system(.footnote, design: .monospaced))
+            .frame(minHeight: 120)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .accessibilityLabel("Docker Compose")
+          if let problem { Text(problem).foregroundStyle(.red).font(.footnote) }
+          Button { run() } label: {
+            HStack { if working { ProgressView() }; Text("Compare") }
+          }
+          .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || working)
+        }
+        if let entries {
+          if entries.isEmpty { Text("The file and the model agree.").foregroundStyle(.secondary) }
+          let missing = entries.filter { $0.kind == "missing" }, differing = entries.filter { $0.kind == "differing" }, extra = entries.filter { $0.kind == "extra" }
+          if !missing.isEmpty {
+            Section("Not in the model") {
+              ForEach(missing) { item in
+                HStack {
+                  VStack(alignment: .leading) {
+                    Text(item.service ?? "")
+                    if let technology = item.technology { Text(technology).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                  }
+                  Spacer()
+                  if !locked { Button("Add", systemImage: "plus") { add(item) }.accessibilityLabel("Add \(item.service ?? "")").buttonStyle(.borderless) }
+                }
+              }
+            }
+          }
+          if !differing.isEmpty {
+            Section("Different") {
+              ForEach(differing) { item in
+                HStack {
+                  Button { if let box = item.box { select(box) } } label: {
+                    VStack(alignment: .leading) {
+                      Text(item.name ?? "")
+                      Text("\(item.model ?? "nothing") in the model, \(item.file ?? "nothing") in the file").font(.caption).foregroundStyle(.secondary)
+                    }
+                  }
+                  .buttonStyle(.borderless)
+                  Spacer()
+                  if !locked { Button("Update", systemImage: "arrow.clockwise") { update(item) }.accessibilityLabel("Update \(item.name ?? "")").buttonStyle(.borderless) }
+                }
+              }
+            }
+          }
+          if !extra.isEmpty {
+            Section("Not in the file") {
+              ForEach(extra) { item in
+                Button { if let box = item.box { select(box) } } label: {
+                  VStack(alignment: .leading) {
+                    Text(item.name ?? "")
+                    Text(item.technology ?? "").font(.caption.monospaced()).foregroundStyle(.secondary)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      .navigationTitle("Compare with Docker Compose: \(name)")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+    }
+    .onChange(of: answers) { if entries != nil { run() } }
+  }
+
+  private func run() {
+    let asked = text
+    working = true
+    Task {
+      let answer = await compare(asked)
+      if let found = answer.found { entries = found }
+      problem = answer.problem
+      working = false
+    }
+  }
+}

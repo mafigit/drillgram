@@ -609,6 +609,16 @@ one simulator, shut down after use.
   for any field); left after an undo or a delete, nothing is held and the table's rows show again. A
   row's reads are safe once it is removed. Backspace in an empty row
   does not take it away yet. `DatabaseColumn`, not `TableColumn`: SwiftUI has one.
+- Docker Compose (J100): a Compose file is imported as the core imports it (File, Import, its
+  format "Docker Compose"). "Compare with Docker Compose" in the inspector of a software system whose
+  card has containers (the core's scene, `containers`, as the web's card menu offers it) opens the web's
+  panel as a sheet: the file pasted and compared by the core (`compare_with_compose`), three lists in
+  the web's words ("Not in the model", "Different", "Not in the file"), "Add" (the box opened, the
+  service added as its container with the file's technology and description, `add_box`) and "Update"
+  (`edit_box` with the file's technology) while it may be changed, each one change; a press on an
+  entry opens the box with that container selected. Compared again with every answer, so that the
+  lists follow the model; a file the core refuses is said at its line under the field. Not yet: a
+  file opened from Files into the field.
 - The quick menu (J34): a long press, or a secondary click, on a card or on the paper between the
   cards opens what the core offers there (`session_editor`'s `quickMenu`, asked as the menu opens, a
   deferred element; the card is the one the core's press says): on the paper the shapes this reader

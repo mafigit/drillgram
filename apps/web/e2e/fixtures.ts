@@ -157,9 +157,10 @@ async function makeDeterministic(context: BrowserContext, page: Page, tour = fal
   // The clock starts at a fixed time and then runs. It must not stand still: Vue ignores an
   // event handler when `Date.now()` has not moved on since the handler was attached and
   // another Vue listener has already seen the event, so clicks would silently do nothing.
-  if (ownFrames) await page.addInitScript(keepFrames)
+  // On the context, as the clock's own scripts are: WebKit runs all of the context's before the page's.
+  if (ownFrames) await context.addInitScript(keepFrames)
   await page.clock.install({ time: FIXED_TIME })
-  if (ownFrames) await page.addInitScript(giveFramesBack)
+  if (ownFrames) await context.addInitScript(giveFramesBack)
   await context.addInitScript((css) => {
     const add = () => {
       const style = document.createElement('style')

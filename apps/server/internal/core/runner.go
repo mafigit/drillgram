@@ -3,12 +3,15 @@
 package core
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -167,7 +170,22 @@ type Call struct {
 	Tool string
 	Args json.RawMessage
 	At   time.Time
+	// Titles are what the app's icons are called, an object by their names; nil where nobody knows. It is asked
+	// where the log names an icon.
+	Titles func() json.RawMessage
+	// Give gives what the tool wants of a client; nil for what this server has not.
+	Give func(context.Context, Want) (any, error)
 }
+
+// Want is something a tool wants of its client, before it changes anything (packages/core/src/session/client.rs).
+type Want struct {
+	Want string `json:"want"`
+	// Names, for iconUrls: the icons of the app's whose pictures it shows.
+	Names []string `json:"names"`
+}
+
+// rounds is how often a tool may want something: its lists, then what it chose from them.
+const rounds = 6
 
 // Answer is what a tool said: a value, or in words why it did nothing.
 type Answer struct {
@@ -181,6 +199,8 @@ type Answer struct {
 	View string
 	// NotOwn: it would have moved over a change that is not the caller's. It says nothing else then.
 	NotOwn bool
+	// wants is what it asked for instead of doing something.
+	wants []Want
 }
 
 // Run runs a tool on a log. What it changes is written nowhere.
@@ -229,12 +249,18 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 		return Answer{}, fmt.Errorf("%w: %s%s%s", ErrUnread, opened.Unported, opened.Odd, opened.Error)
 	}
 	session := *opened.Handle
-	if err := i.ask("session_set", map[string]any{"handle": session, "name": call.Name}, &struct{}{}); err != nil {
+	settings := map[string]any{"handle": session, "name": call.Name}
+	if call.Titles != nil && slices.ContainsFunc(entries, namesAnIcon) {
+		if titles := call.Titles(); titles != nil {
+			settings["platform"] = map[string]any{"iconTitles": titles}
+		}
+	}
+	if err := i.ask("session_set", settings, &struct{}{}); err != nil {
 		return Answer{}, err
 	}
 	if call.View != "" {
 		view, _ := json.Marshal(map[string]string{"view_id": call.View})
-		if answer, err := i.tool(session, "open_view", view, call.At); err != nil || answer.Value == nil {
+		if answer, err := i.tool(session, "open_view", view, call.At, nil); err != nil || answer.Value == nil {
 			return answer, err
 		}
 	}
@@ -242,7 +268,7 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 		Position int `json:"position"`
 	}
 	if call.Own != "" {
-		where, err := i.tool(session, "read_history", json.RawMessage(`{"limit":1}`), call.At)
+		where, err := i.tool(session, "read_history", json.RawMessage(`{"limit":1}`), call.At, nil)
 		if err != nil || where.Value == nil {
 			return where, err
 		}
@@ -250,7 +276,7 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 			return Answer{}, err
 		}
 	}
-	answer, err := i.tool(session, call.Tool, call.Args, call.At)
+	answer, err := i.given(session, call)
 	if err != nil || answer.Value == nil {
 		// Refused, it changed nothing, whatever the session has of it: that goes with it.
 		return answer, err
@@ -319,20 +345,48 @@ type instance struct {
 	module api.Module
 }
 
-func (i instance) tool(session int, name string, args json.RawMessage, at time.Time) (Answer, error) {
+// namesAnIcon says whether an entry of a log may name one, of a box or of a frame.
+func namesAnIcon(entry json.RawMessage) bool { return bytes.Contains(entry, []byte(`"icon`)) }
+
+// given runs the call's tool and gives it what it wants on the way. It changes nothing before it has all of that.
+func (i instance) given(session int, call Call) (Answer, error) {
+	gave := map[string]any{}
+	for round := 0; ; round++ {
+		answer, err := i.tool(session, call.Tool, call.Args, call.At, gave)
+		if err != nil || len(answer.wants) == 0 {
+			return answer, err
+		}
+		if round == rounds {
+			return Answer{Refused: fmt.Sprintf("it asked %d times for more, and still needs %s", rounds, answer.wants[0].words()), Needs: true}, nil
+		}
+		for _, want := range answer.wants {
+			var value any
+			if call.Give != nil {
+				if value, err = call.Give(i.ctx, want); err != nil {
+					return Answer{}, err
+				}
+			}
+			if value == nil {
+				return Answer{Refused: "it needs " + want.words(), Needs: true}, nil
+			}
+			gave[want.Want] = value
+		}
+	}
+}
+
+func (i instance) tool(session int, name string, args json.RawMessage, at time.Time, given map[string]any) (Answer, error) {
 	var said struct {
 		Answer   json.RawMessage `json:"answer"`
 		Refused  *string         `json:"refused"`
 		Unported *string         `json:"unported"`
 		Needs    json.RawMessage `json:"needs"`
-		Wants    []struct {
-			Want string `json:"want"`
-		} `json:"wants"`
-		Error string `json:"error"`
+		Wants    []Want          `json:"wants"`
+		Error    string          `json:"error"`
 	}
 	asked := map[string]any{"handle": session, "name": name, "arguments": args, "at": at.UTC().Format("2006-01-02T15:04:05.000Z"),
 		// A comment takes two. How somebody has their own Arrange is their browser's to know: as it is at first.
 		"ids": []string{uuid.NewString(), uuid.NewString()}, "shortPaths": false}
+	maps.Copy(asked, given)
 	if err := i.ask("session_tool", asked, &said); err != nil {
 		return Answer{}, err
 	}
@@ -345,17 +399,17 @@ func (i instance) tool(session int, name string, args json.RawMessage, at time.T
 		// Only an SVG: whatever else lacks a width guesses it (packages/core/src/text/guess.rs).
 		return Answer{Refused: "it has no font for some of the signs in this diagram, so an SVG of it would have its lines in the wrong places. Export it as Mermaid or D2 instead, which need none", Needs: true}, nil
 	case len(said.Wants) > 0:
-		return Answer{Refused: "it needs " + wanted(said.Wants[0].Want), Needs: true}, nil
+		return Answer{wants: said.Wants}, nil
 	case said.Answer != nil:
 		return Answer{Value: said.Answer}, nil
 	}
 	return Answer{}, fmt.Errorf("the core's answer to %s: %s", name, said.Error)
 }
 
-// wanted is what only a client has, in words (packages/core/src/session/client.rs).
-func wanted(want string) string {
-	switch want {
-	case "appIcons", "iconSets", "iconPicture":
+// words say what it is.
+func (w Want) words() string {
+	switch w.Want {
+	case "appIcons", "iconSets", "iconPicture", "iconUrls":
 		return "the library of icons"
 	case "workspaces", "landscapes":
 		return "other workspaces of the user"

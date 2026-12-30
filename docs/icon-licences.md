@@ -80,7 +80,8 @@ copied.
    or BSD with its owner's site (`tech-icons.sources.json`, written by the allow-list script:
    theSVG records the site, not who holds the copyright) and holds those licences' texts.
    `THIRD-PARTY-NOTICES.txt` beside it does the same for the packages in the build
-   (`licences.vite.ts`).
+   (`licences.vite.ts`). `tech-icons/icons.json` says each icon's title, set and licence, for the server,
+   which puts the pictures into the SVG it makes for an agent (J201) as they are.
 4. **Icons say what something is made with or runs on.** They are not the app's own logo and
    stand for no endorsement. Names and logos stay trademarks of their owners, whatever the
    file's licence says.

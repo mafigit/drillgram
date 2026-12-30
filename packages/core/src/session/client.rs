@@ -95,6 +95,9 @@ pub(crate) struct FromClient {
     /// The pictures wanted, by the icon's whole name; none for one that is gone.
     #[serde(default)]
     pub icon_pictures: HashMap<String, Option<String>>,
+    /// The pictures of the app's icons a drawing shows, as `data:` URLs; none for one the client has not.
+    #[serde(default)]
+    pub icon_urls: Option<HashMap<String, String>>,
     /// The course file (`packages/core/js/courses.ts`), taken out as it is kept.
     #[serde(default)]
     courses: Option<Value>,
@@ -165,6 +168,13 @@ impl FromClient {
     /// Keeps the course file for this call and all after it, or says why it is none.
     pub(crate) fn keep_courses(&mut self) -> Result<(), String> {
         self.courses.take().map_or(Ok(()), course::keep)
+    }
+
+    pub(crate) fn icon_urls(&self, names: &[&str]) -> Result<&HashMap<String, String>, Fault> {
+        wanted(
+            self.icon_urls.as_ref(),
+            json!({ "want": "iconUrls", "names": names }),
+        )
     }
 
     pub(crate) fn workspaces(&self) -> Result<&[OtherWorkspace], Fault> {

@@ -79,6 +79,13 @@ func (s *server) runOnce(c fiber.Ctx, user store.User, token store.AccessToken, 
 	var head int64
 	answer, err := s.core.Run(c.Context(), core.Call{
 		Person: user.ID, Name: workspace.Name, View: where.view, Tool: tool, Args: args, At: time.Now(), Own: own,
+		Titles: func() json.RawMessage { return s.icons.known().titles },
+		Give: func(_ context.Context, want core.Want) (any, error) {
+			if want.Want == "iconUrls" {
+				return s.icons.urls(want.Names), nil
+			}
+			return nil, nil
+		},
 		Log: func(ctx context.Context) ([]json.RawMessage, error) {
 			entries, err := s.store.LogWithin(ctx, workspace.ID, s.cfg.AgentWork.LogBytes)
 			if err != nil {

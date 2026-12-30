@@ -5,6 +5,7 @@
 
 use serde_json::{Value, json};
 
+use super::client::FromClient;
 use super::read::with_scene_input;
 use super::{Answered, Fault, Opened, Session, svg::export_svg};
 use crate::lines_laid::{Asked, asked_of, lay};
@@ -42,9 +43,9 @@ pub(super) fn asked(
 /// `export_diagram` as SVG in a session that lays the lines itself (`lines` of `session_open`): as the app
 /// exports it once its lines are laid. A diagram too large for that (`Asked::rounds`) has its lines as
 /// they run without an engine, and the answer a `note` that says so.
-pub(super) fn svg(session: &mut Session, measure: &Measure) -> Answered {
+pub(super) fn svg(session: &mut Session, measure: &Measure, client: &FromClient) -> Answered {
     // Without them first: every width the picture takes is asked for before the long work begins.
-    let mut simple = export_svg(session, measure)?;
+    let mut simple = export_svg(session, measure, client)?;
     if !measure.needs().is_empty() {
         return Ok(Value::Null);
     }
@@ -76,7 +77,7 @@ pub(super) fn svg(session: &mut Session, measure: &Measure) -> Answered {
     let platform = &mut session.platform;
     let routes = std::mem::replace(&mut platform.routes, laid.routes);
     let frame_routes = std::mem::replace(&mut platform.frame_routes, laid.frame_routes);
-    let drawn = export_svg(session, measure);
+    let drawn = export_svg(session, measure, client);
     session.platform.routes = routes;
     session.platform.frame_routes = frame_routes;
     let mut drawn = drawn?;

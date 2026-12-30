@@ -34,7 +34,9 @@ type server struct {
 	// shared sessions (J19). Both in memory.
 	agents *agent.Relay
 	// core runs the tools of an agent that has an access token and no tab (J201).
-	core    *core.Runner
+	core *core.Runner
+	// icons are the app's own, for those tools.
+	icons   *techIcons
 	meeting *meetingPoint
 	// live are the rooms of the workspaces that somebody has open (J134), in memory too.
 	live *liveRooms
@@ -57,6 +59,7 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 		store:   db,
 		logins:  newTries(cfg.LoginTriesPerMinute),
 		core:    core.New(core.Limits{Wait: cfg.AgentWork.Wait, Timeout: cfg.AgentWork.Timeout}),
+		icons:   newTechIcons(cfg.WebDir),
 		agents:  agent.NewRelay(cfg.AgentLife, cfg.AgentTimeout),
 		meeting: newMeetingPoint(cfg.StunURL),
 		live:    newLiveRooms(cfg.StunURL),

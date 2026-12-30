@@ -10,7 +10,8 @@ import { svgRatio } from './src/lib/svgRatio.ts'
 // The icon library: the icons of @thesvg/static that tech-icons.allow.json lets in (an open
 // licence each, see docs/icon-licences.md). The pictures are served as they are, one file per
 // icon under /tech-icons/, never changed and never drawn into the bundle; `virtual:tech-icons`
-// is the list to search in.
+// is the list to search in. The same list goes out beside them as `icons.json`, for the server, which
+// gives an agent without a tab the icons (J201): the app itself never fetches it.
 // A second source beside it: Cloudflare's product icons, from Cloudflare's own docs repository
 // under CC BY 4.0 (tech-icons-cloudflare/, fetched by scripts/cloudflare-icons.mjs at one
 // commit). theSVG has the logos of Cloudflare, Workers and Pages only.
@@ -186,10 +187,11 @@ ${BSD_DISCLAIMER}
 
 export function techIcons(): Plugin {
   const { icons, file } = library()
+  const list = JSON.stringify(icons)
   return {
     name: 'tech-icons',
     resolveId: (id) => (id === VIRTUAL ? `\0${VIRTUAL}` : undefined),
-    load: (id) => (id === `\0${VIRTUAL}` ? `export default ${JSON.stringify(icons)}` : undefined),
+    load: (id) => (id === `\0${VIRTUAL}` ? `export default ${list}` : undefined),
     // While developing: straight from the package.
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
@@ -201,12 +203,13 @@ export function techIcons(): Plugin {
         response.end(readFileSync(path))
       })
     },
-    // In the build: one file per icon beside the app.
+    // In the build: one file per icon beside the app, their notice and their list.
     generateBundle() {
       for (const [name, path] of file) {
         this.emitFile({ type: 'asset', fileName: `tech-icons/${name}.svg`, source: readFileSync(path) })
       }
       this.emitFile({ type: 'asset', fileName: 'tech-icons/NOTICE.txt', source: NOTICE })
+      this.emitFile({ type: 'asset', fileName: 'tech-icons/icons.json', source: list })
     },
   }
 }

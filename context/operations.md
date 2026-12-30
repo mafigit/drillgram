@@ -420,7 +420,8 @@ For most questions a token that only reads is enough. **Revoke** ends a token at
 your own does not end your tokens; one that an admin sets you does. What it cannot do by itself (a PNG, an SVG with signs the server has no
 font for, such as → or 注, an icon from a library, gathering from other workspaces, a course, a very large workspace or arranging a very large diagram), it says, and a shared tab can.
 A card it writes with such signs may be one step (20 px; in Burmese two) too tall or too short for its text until it is resized or its description is changed.
-Arranging in the app places the cards anew, but does not fit them to their text.
+Arranging in the app places the cards anew, but does not fit them to their text. An SVG it makes by itself has the diagram's icons, as the app's
+export has, but its lines run straight, so one may cross a card that stands in between, and it carries no fonts: export it in the app where that matters.
 
 A proxy that signs people in must let `/mcp` through to the server with its `Authorization` header as it came.
 

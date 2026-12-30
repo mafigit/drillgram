@@ -9,7 +9,7 @@ mod mermaid;
 mod plantuml;
 mod states;
 mod views;
-mod words;
+pub(crate) mod words;
 mod xmi;
 
 use std::collections::HashSet;

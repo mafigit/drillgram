@@ -2,9 +2,11 @@
 //! display list (`svgOf`), with the faces of the client's fonts its texts use (export/fonts.ts
 //! `facesUsed`) and the client's pictures of the icons. `export_diagram` as SVG answers with it.
 
+use indexmap::IndexMap;
 use serde_json::{Value, json};
 
-use super::{Answered, Face, Fault, Session};
+use super::client::FromClient;
+use super::{Answered, Face, Fault, Session, refused};
 use crate::display::{Arrowhead, DisplayList, Item, Paint};
 use crate::text::{Measure, Role};
 
@@ -540,9 +542,64 @@ pub fn file_name(title: &str, extension: &str) -> Result<String, Fault> {
     ))
 }
 
+/// The most the pictures of a drawing may take together where nobody but a server makes it, in bytes:
+/// each is in the file once for every card that shows it.
+const MAX_PICTURES: usize = 16_000_000;
+
+fn weight_of(items: &[Item], pictures: &IndexMap<String, String>) -> usize {
+    let of = |item: &Item| {
+        let own = item.icon.as_ref().and_then(|icon| pictures.get(icon));
+        own.map_or(0, String::len) + weight_of(item.items.as_deref().unwrap_or_default(), pictures)
+    };
+    items.iter().map(of).sum()
+}
+
+/// The pictures of the icons on a scene (`iconPictures` of export/download.ts), where no client gave them
+/// before: the workspace's own are in it, the app's are asked for. One that nobody has is left out.
+#[cfg(feature = "full")]
+fn pictures_of(
+    scene: &crate::scene::Scene,
+    client: &FromClient,
+) -> Result<IndexMap<String, String>, Fault> {
+    let on_cards = scene.cards.iter().flat_map(|card| &card.data.icons);
+    let on_frames = scene.groups.iter().filter_map(|group| {
+        let style = group.style.as_ref()?;
+        style.get("icon")?.as_str()
+    });
+    let names: indexmap::IndexSet<&str> = on_cards.map(String::as_str).chain(on_frames).collect();
+    let the_apps: Vec<&str> = names.iter().copied().filter(|n| !n.contains(':')).collect();
+    let given = match the_apps.as_slice() {
+        [] => None,
+        some => Some(client.icon_urls(some)?),
+    };
+    let url = |name: &str| {
+        if !name.contains(':') {
+            return given?.get(name).cloned();
+        }
+        let own = scene.custom_icons.as_ref()?.get(name)?;
+        let picture = crate::export::words::base64(own.svg.as_bytes());
+        Some(format!("data:image/svg+xml;base64,{picture}"))
+    };
+    Ok(names
+        .iter()
+        .filter_map(|name| Some(((*name).to_string(), url(name)?)))
+        .collect())
+}
+
+/// The canvas build runs in no server.
+#[cfg(not(feature = "full"))]
+fn pictures_of(_: &crate::scene::Scene, _: &FromClient) -> Result<IndexMap<String, String>, Fault> {
+    Ok(IndexMap::new())
+}
+
 /// `export_diagram` as SVG: the open view's scene drawn as the export draws it, with the faces of
-/// the client's fonts its texts use and the client's pictures of the icons.
-pub(crate) fn export_svg(session: &mut Session, measure: &Measure) -> Answered {
+/// the client's fonts its texts use and the client's pictures of the icons. A server's session asks for
+/// the pictures of the app's it shows (`iconUrls`).
+pub(crate) fn export_svg(
+    session: &mut Session,
+    measure: &Measure,
+    client: &FromClient,
+) -> Answered {
     let opened = session.opened()?;
     let file_name = file_name(
         &crate::sysml_layout::view_title(&opened.workspace, opened.view()),
@@ -553,14 +610,84 @@ pub(crate) fn export_svg(session: &mut Session, measure: &Measure) -> Answered {
     if !measure.needs().is_empty() {
         return Ok(Value::Null);
     }
-    let icons: std::collections::HashSet<String> = session.platform.icons.keys().cloned().collect();
+    let of_the_diagram;
+    let pictures = if session.guesses {
+        of_the_diagram = pictures_of(&scene, client)?;
+        &of_the_diagram
+    } else {
+        &session.platform.icons
+    };
+    let icons: std::collections::HashSet<String> = pictures.keys().cloned().collect();
     let width = |text: &str, role: Role| measure.width(role, text);
     let drawing = crate::display::Drawing::new(&width, &icons);
     let list = crate::display::display_list_of(&scene, &drawing);
     if !measure.needs().is_empty() {
         return Ok(Value::Null);
     }
+    if session.guesses && weight_of(&list.items, pictures) > MAX_PICTURES {
+        return refused(
+            "The icons of this diagram make its SVG too large. Export it as Mermaid or D2 instead, which name them only.",
+        );
+    }
     let faces = faces_used(&list, &session.platform.faces);
-    let text = svg_of(&list, &faces, &session.platform.icons)?;
+    let text = svg_of(&list, &faces, pictures)?;
     Ok(json!({ "file_name": file_name, "format": "svg", "text": text }))
+}
+
+#[cfg(all(test, feature = "full"))]
+mod tests {
+    use super::super::{open_json, tool_json};
+    use super::*;
+
+    fn asked(guess: bool, given: Value) -> Value {
+        let picture =
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1"/></svg>"#;
+        let set = json!({ "prefix": "own", "name": "Own", "licence": "MIT" });
+        let entry = |id: &str, event: Value| json!({ "id": id, "type": "change", "at": "t", "event": event });
+        let shown = |id: &str, icon: &str| {
+            let details = json!({ "icons": [icon] });
+            let event = json!({ "type": "objectAdded", "view": "landscape", "kind": "box", "name": id, "details": details, "at": { "x": 0, "y": 0 } });
+            entry(id, event)
+        };
+        let opened = open_json(
+            &json!({ "guess": guess, "entries": [
+                entry("1", json!({ "type": "iconsImported", "set": set, "icons": { "a": picture, "b": picture } })),
+                shown("2", "go"), shown("3", "own:a"), shown("4", "gone"),
+            ] })
+            .to_string(),
+        );
+        let opened: Value = serde_json::from_str(&opened).expect("JSON");
+        let mut ask = json!({ "handle": opened["handle"], "name": "export_diagram", "arguments": { "format": "svg" }, "at": "t" });
+        for (name, value) in given.as_object().expect("fields") {
+            ask[name] = value.clone();
+        }
+        serde_json::from_str(&tool_json(&ask.to_string())).expect("JSON")
+    }
+
+    #[test]
+    fn a_server_is_asked_for_the_pictures_of_the_apps_icons_on_the_diagram() {
+        assert_eq!(
+            asked(true, json!({})),
+            json!({ "wants": [{ "want": "iconUrls", "names": ["go", "gone"] }] })
+        );
+        let said = asked(true, json!({ "iconUrls": { "go": "data:the-go" } }));
+        let text = said["answer"]["text"].as_str().expect("a drawing");
+        let shown = |url: &str| text.matches(&format!("href=\"{url}\"")).count();
+        // On its card and in the key; the one nobody has is left out.
+        assert_eq!(shown("data:the-go"), 2);
+        assert_eq!(text.matches("<image ").count(), 4);
+        assert_eq!(text.matches("data:image/svg+xml;base64,PHN2").count(), 2);
+        assert!(text.contains("<metadata>"));
+    }
+
+    #[test]
+    fn any_other_client_gives_its_pictures_before_and_is_asked_for_none() {
+        let said = asked(false, json!({}));
+        assert!(
+            !said["answer"]["text"]
+                .as_str()
+                .expect("a drawing")
+                .contains("<image ")
+        );
+    }
 }

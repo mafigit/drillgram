@@ -147,6 +147,12 @@ names). Everything else is a tab's agent (J7), as before.
   (`packages/core/src/text/guess.rs` has the table and where it comes from). A card may be one step (20 px; in Burmese two) too tall or too short for its text until it is resized or its
   description is changed. Arranging in the app places the cards anew, but does not fit them to their text. `guessedWidths.spec.ts` in packages/core
   holds both to what Chromium measures. An SVG is refused where it has such signs, in words that name Mermaid and D2: nobody lays its lines out again.
+- **The app's icons are files of the web build** (`DRILLGRAM_WEB_DIR`), read from there and never from another site (`tech_icons.go`): beside the
+  pictures lies `tech-icons/icons.json`, the same list the app has in its code (`tech-icons.vite.ts`; the app never fetches it, and the installed
+  app does not keep it). An SVG has the pictures of its diagram's icons and no others: the core asks for the app's (`iconUrls`), and the
+  workspace has its own. A server without the web app leaves the app's out. Past 16 MB of them the SVG is refused in words.
+- **An SVG of the server is the app's own** but for two things: it carries no fonts, and its lines run straight, as nothing here lays them (in a tab
+  the page's layout engine does), with each label on the middle of its line.
 - **No call knows of another.** `open_workspace` finds a workspace by its name, its id or a pasted link, and answers `diagram`
   (`/w/<id>/view/<view>`), which every other tool is given. Several that fit are named and asked back, never guessed.
 - **A tool offered here** is every one of `tools.json` that is not in `NeedsATab` (`server_tools.go`): a new one is offered by itself. `diagram`

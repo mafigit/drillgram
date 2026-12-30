@@ -253,7 +253,8 @@ pub struct Session {
     pub locked: bool,
     /// Its changes are a person's (`session_set`'s `person`), not logged as an agent's.
     pub person: bool,
-    /// Nobody measures for it: its tools guess the widths they lack (`text/guess.rs`).
+    /// It is a server's, and nobody measures for it: its tools guess the widths they lack (`text/guess.rs`),
+    /// and a picture asks for the icons it shows (`svg.rs`).
     guesses: bool,
     /// It lays the lines of an SVG itself (`lay.rs`).
     #[cfg(feature = "full")]
@@ -532,8 +533,8 @@ pub(crate) fn run_tool(
             checked.done()?;
             match format {
                 #[cfg(feature = "full")]
-                Some("svg") if session.lays => lay::svg(session, measure),
-                Some("svg") => svg::export_svg(session, measure),
+                Some("svg") if session.lays => lay::svg(session, measure, given.client),
+                Some("svg") => svg::export_svg(session, measure, given.client),
                 #[cfg(feature = "full")]
                 Some("markdown") => export_menu::markdown(session),
                 #[cfg(feature = "full")]

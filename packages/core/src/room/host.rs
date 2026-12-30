@@ -26,6 +26,8 @@ struct Guest {
     way: u64,
     /// Somebody, once they have said their name.
     person: Option<Person>,
+    /// They have said it over the way they have now.
+    greeted: bool,
 }
 
 /// A request of a guest that the client's own log answers.
@@ -294,7 +296,7 @@ impl Host {
         }
     }
 
-    /// A guest who found no direct way says so by taking this one.
+    /// A guest who found no direct way, or one that brought no answer, says so by taking this one.
     fn relayed(&mut self, desk: &mut Desk, socket: u64, guest: &str, data: Option<&str>) {
         let way = match self.relays.get(guest) {
             Some(way) => *way,
@@ -359,10 +361,17 @@ impl Host {
         }
     }
 
-    /// A guest's client is connected. It is somebody once it has said its name.
+    /// A guest's client is connected. It is somebody once it has said its name. The same `id` again
+    /// is the same guest by another way, as the first brought them no answer: they stay who they are.
     fn add(&mut self, id: String, way: u64) {
         if let Some(session) = &mut self.session {
-            session.guests.insert(id, Guest { way, person: None });
+            let before = session.guests.get_mut(&id);
+            let guest = Guest {
+                way,
+                person: before.and_then(|guest| guest.person.take()),
+                greeted: false,
+            };
+            session.guests.insert(id, guest);
         }
     }
 
@@ -384,7 +393,7 @@ impl Host {
         let Some(session) = &self.session else { return };
         let guests = session.guests.iter();
         let ways: Vec<u64> = guests
-            .filter(|(id, guest)| Some(id.as_str()) != but && guest.person.is_some())
+            .filter(|(id, guest)| Some(id.as_str()) != but && guest.greeted)
             .map(|(_, guest)| guest.way)
             .collect();
         for way in ways {
@@ -421,24 +430,31 @@ impl Host {
             return;
         };
         let kind = message.get("t").and_then(Value::as_str);
-        let Some(guest) = session.guests.get(&id) else {
+        let Some(guest) = session.guests.get_mut(&id) else {
             return;
         };
         let way = guest.way;
         if kind == Some("hello") {
-            if guest.person.is_some() {
+            if guest.greeted {
                 return;
             }
-            session.welcome(&id, message.get("name").and_then(Value::as_str));
+            guest.greeted = true;
+            let known = guest.person.is_some();
+            if !known {
+                session.welcome(&id, message.get("name").and_then(Value::as_str));
+            }
             let people = json!(session.people());
             let welcome =
                 json!({ "t": "welcome", "you": id, "workspace": self.workspace, "people": people });
             self.send(desk, way, welcome);
+            if known {
+                return;
+            }
             self.tell_all(desk, &json!({ "t": "people", "people": people }), Some(&id));
             return desk.put(json!({ "do": "people", "people": people, "you": HOST }));
         }
         // Nobody reads or writes who has not said who they are.
-        if guest.person.is_none() {
+        if !guest.greeted {
             return;
         }
         if kind == Some("pointer") {

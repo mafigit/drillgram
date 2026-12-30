@@ -1381,6 +1381,7 @@ of, not stopped.
 | `entries`, `kept`, `role` `{role?}` | A room by account: changes of another, what the log kept, this user's role, changed in the room or while this client was out of it (none: no member any more) |
 | `read`, `append`; each `{request, …}`, `wrote` | A host: ask the log; a guest wrote to it |
 | `joined`, `moved`, `answered`, `refused`, `ended` `{why}` | A guest |
+| `gaveUp` `{why}` | A guest: its direct way opened and brought no welcome (`silent`), or broke before one (`broke`); the client's console is told, and the core goes on through the room by itself |
 | `failed` `{why}`; `odd`, `unported` | It did not begin; the reference throws here; it reads this and the core does not |
 
 **What stays the client's**, and why: sockets, WebRTC (`peer.ts` but its frames) and timers are the
@@ -1390,6 +1391,15 @@ name kept for the next time (`name.ts`) is a key in a storage. `signal.ts` is gl
 rules, its times and its word, comes with `dial`. Whether a selected card is on the open diagram the
 client says (`selectionsShown`). A direct connection carries the core's frames, so `peer.ts` gives
 up cutting and joining them when the web app takes this (stage 3).
+
+**A direct way that opens and says nothing.** A guest that is not welcomed over it within 3 seconds
+(`WELCOME_WITHIN`), or whose way breaks before that, says hello again through the room and has 10
+seconds there, as one that found no direct way. What still comes over the old way does not count, and it is
+closed once the guest is welcomed over the other; a goodbye before the welcome is `noWay` at once. The host
+knows the guest by its seat: it keeps the person and the colour, and the others are told of nobody who
+comes or goes. The session begins with the welcome: an end that comes right behind it is `ended`, one
+before it is only `failed`, and a welcome opened after `failed` is none. In the schedules `mute` is such a
+way, with what may follow: the time, a break, a goodbye, or a welcome through the room that is unsealed too late.
 
 A pointer that is heard costs 13 µs, one said to nine others 53 µs, and the largest batch (500
 entries, 150 kB) said to nine others through the room 20 ms, where the reference needs 2: frames go
@@ -1406,9 +1416,8 @@ comes to the same. A piece of a handshake without `data` is given on as null.
 - `stop` while a host waits for its seat makes `start` throw a `TypeError`, and the seat stays taken
   until the page goes (`odd`). In the moment the secret is hashed a `stop` is lost. A `stop` while the
   seat is asked for again leaves the socket of the seat it then gets open.
-- A guest that seeks a direct way does not hear that the room or the host went: it waits up to 18
-  seconds, then says `noWay`. One whose session ends before it is welcomed is told so twice: `ended`
-  and `failed`.
+- A guest that seeks a direct way says that the room or the host went only when it has found none, up to
+  8 seconds later (`noWay`), or by the direct way it finds.
 - A guest that is told goodbye through the room leaves its socket for the server to close.
 - A guest that leaves while a sealed piece is being opened takes that piece still: people or a
   pointer are shown after it left.

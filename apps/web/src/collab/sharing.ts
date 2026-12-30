@@ -302,18 +302,27 @@ export async function joinSharing(room: string, linkKey: string, name: string, e
   let moved = () => {}
   /** Whether the two browsers talk directly; else through the server, which then stays connected. */
   let direct = true
-  /** Welcomed. Before that the page is told of no end of a session: there was none yet. */
   let isIn = false
+  /** The page was told that the link leads nowhere: a welcome that still comes is none. */
+  let failed = false
   /** How a way ended before the welcome came over it. */
   let endedEarly: 'bye' | 'lost' | undefined
   /** Says over one way who is here, and waits for the welcome. */
   const greet = async (link: Link, time: number) => {
     const session = new GuestSession(link, {
       name,
+      onWelcome(you) {
+        if (failed) return
+        isIn = true
+        state.you.value = you
+        state.state.value = 'on'
+        state.link.value = sessionLink(room, linkKey)
+      },
       onPeople: (people) => (state.people.value = people),
       onPointer: state.pointed,
       onMoved: () => moved(),
       onEnded: (why) => {
+        // Before the welcome the page is told of no end of a session: there was none yet.
         if (!isIn) {
           endedEarly = why
           return
@@ -324,9 +333,7 @@ export async function joinSharing(room: string, linkKey: string, name: string, e
         ended(why)
       },
     })
-    const welcome = await within(session.hello(), time)
-    isIn = true
-    return { session, welcome }
+    return { session, welcome: await within(session.hello(), time) }
   }
   /**
    * Gives up a way that opened and brought no welcome: whatever still comes over it does not count. It is
@@ -364,9 +371,6 @@ export async function joinSharing(room: string, linkKey: string, name: string, e
     const link = await peer.link.catch(() => undefined)
     const { session, welcome } = (link && (await greet(link, WELCOME_WITHIN).catch((failure) => giveUp(link, failure)))) || (await throughTheRoom())
     if (!direct) link?.close()
-    state.you.value = welcome.you
-    state.state.value = 'on'
-    state.link.value = sessionLink(room, linkKey)
     return {
       role: 'guest',
       ...state,
@@ -384,6 +388,7 @@ export async function joinSharing(room: string, linkKey: string, name: string, e
       select: () => {},
     }
   } catch {
+    failed = true
     peer.close()
     direct = true
     throw new JoinFailed('noWay')

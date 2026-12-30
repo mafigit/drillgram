@@ -222,6 +222,8 @@ export class HostSession {
 
 export interface GuestDeps {
   name: string
+  /** The host has welcomed this guest, who is `you` among the people: from this moment on there is a session, and it can end. */
+  onWelcome?: (you: string) => void
   onPeople: (people: Person[]) => void
   onPointer: (from: string, at: Pointer | undefined) => void
   /** Somebody else wrote to the log: the editor is to take it. */
@@ -307,6 +309,7 @@ export class GuestSession {
     if (!isObject(message)) return
     const said = message as ToGuest
     if (said.t === 'welcome') {
+      if (this.welcomed) this.deps.onWelcome?.(said.you)
       this.waiting.delete(-1)
       this.welcomed?.({ you: said.you, workspace: said.workspace, people: said.people })
       this.welcomed = undefined

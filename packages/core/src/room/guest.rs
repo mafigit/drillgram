@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::said::{shown, tidy_name};
 use super::way::{Heard, Way};
-use super::{ANSWER_WITHIN, Desk, Ice, Input, Wait};
+use super::{ANSWER_WITHIN, Desk, Ice, Input, WELCOME_WITHIN, Wait};
 use crate::js::{self, Unparsed};
 
 /// The hello among the requests that wait for the host.
@@ -41,6 +41,8 @@ pub(super) struct Guest {
     peer: u64,
     way: Option<Way>,
     direct: bool,
+    /// The room is still there to go through.
+    room: bool,
     /// The session is over: ended or left.
     over: bool,
     you: String,
@@ -60,6 +62,7 @@ impl Guest {
             peer: 0,
             way: None,
             direct: true,
+            room: true,
             over: false,
             you: String::new(),
             asked: 0,
@@ -77,29 +80,21 @@ impl Guest {
             Input::Heard { text, .. } => self.heard(desk, &text),
             Input::HungUp { .. } => match self.stage {
                 Stage::Dialling | Stage::Asking => self.fail(desk, "unreachable"),
-                // Nobody listens while a direct way is being found; who talks directly needs the
-                // room no more.
+                // Who talks directly needs the room no more.
                 _ => self.end_relay(desk),
             },
             Input::Connected { way } if self.stage == Stage::Connecting => {
-                self.greet(desk, Way::direct(way));
+                self.greet(desk, Way::direct(way), WELCOME_WITHIN);
             }
-            Input::NoWay { .. } if self.stage == Stage::Connecting => {
-                // Through the room then, sealed with the key of the link.
-                if !self.key {
-                    return self.fail(desk, "noWay");
-                }
-                self.direct = false;
-                let way = desk.number();
-                self.greet(desk, Way::relay(way, self.socket, None, true));
-            }
+            Input::NoWay { .. } if self.stage == Stage::Connecting => self.through_the_room(desk),
             Input::Unsealed { piece, text, .. } => {
                 if let Some(way) = &mut self.way {
                     way.unsealed(piece, text);
                 }
                 self.listen(desk);
             }
-            Input::Arrived { text, .. } => {
+            // Not what still comes over a way that was given up.
+            Input::Arrived { text, .. } if self.direct => {
                 if let Some(message) = self.way.as_mut().and_then(|way| way.arrived(desk, &text)) {
                     self.said(desk, &message);
                 }
@@ -139,6 +134,7 @@ impl Guest {
             }
             Wait::Answer if self.wait == Some(number) => match self.stage {
                 Stage::Asking => self.fail(desk, "unreachable"),
+                Stage::Greeting if self.direct => self.give_up(desk, "silent"),
                 Stage::Greeting => self.fail(desk, "noWay"),
                 _ => {}
             },
@@ -184,26 +180,50 @@ impl Guest {
                     way.received(desk, data);
                 }
             }
-            (Stage::Greeting | Stage::In, Some("ended")) => self.end_relay(desk),
+            (Stage::Connecting | Stage::Greeting | Stage::In, Some("ended")) => {
+                self.end_relay(desk)
+            }
             _ => {}
         }
     }
 
+    /// Through the room, sealed with the key of the link. Without one no way leads there.
+    fn through_the_room(&mut self, desk: &mut Desk) {
+        if !self.key || !self.room {
+            return self.fail(desk, "noWay");
+        }
+        self.direct = false;
+        let way = desk.number();
+        self.greet(
+            desk,
+            Way::relay(way, self.socket, None, true),
+            ANSWER_WITHIN,
+        );
+    }
+
+    /// Gives up a direct way that opened and brought no welcome. It is closed once the other leads
+    /// there: the host then has the same guest on, whom nobody saw go. `why`: `silent`, `broke`.
+    fn give_up(&mut self, desk: &mut Desk, why: &str) {
+        desk.put(json!({ "do": "gaveUp", "why": why }));
+        self.through_the_room(desk);
+    }
+
     /// The room says that the host is gone, or the room is.
     fn end_relay(&mut self, desk: &mut Desk) {
+        self.room = false;
         if let Some(way) = &mut self.way {
             way.end();
         }
         self.listen(desk);
     }
 
-    /// A way to the host is open: says who is there, and learns who else is.
-    fn greet(&mut self, desk: &mut Desk, way: Way) {
+    /// A way to the host is open: says who is there, and learns who else is `within` that time.
+    fn greet(&mut self, desk: &mut Desk, way: Way, within: f64) {
         self.stage = Stage::Greeting;
         self.way = Some(way);
         self.waiting.insert(HELLO, 0);
         self.send(desk, json!({ "t": "hello", "name": self.name }));
-        self.wait = Some(desk.wait(ANSWER_WITHIN, Wait::Answer));
+        self.wait = Some(desk.wait(within, Wait::Answer));
     }
 
     fn send(&mut self, desk: &mut Desk, message: Value) {
@@ -256,6 +276,13 @@ impl Guest {
         if self.over {
             return;
         }
+        // Not welcomed yet: there was no session to end. Another way leads there, unless they stopped.
+        if self.stage == Stage::Greeting {
+            return match why {
+                "lost" if self.direct => self.give_up(desk, "broke"),
+                _ => self.fail(desk, "noWay"),
+            };
+        }
         self.over = true;
         desk.state("off");
         desk.nobody();
@@ -293,6 +320,8 @@ impl Guest {
                 if self.direct {
                     // Two who talk directly need the room no more.
                     desk.hang_up(self.socket);
+                } else {
+                    desk.disconnect(self.peer);
                 }
             }
             Some("people") => self.say_people(desk, message),

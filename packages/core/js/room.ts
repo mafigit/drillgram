@@ -373,6 +373,7 @@ export async function joinSharing(core: Core, room: string, linkKey: string, nam
           guest.free()
           reject(new JoinFailed(why as JoinFailed['why']))
         },
+        gaveUp: ({ why }) => console.warn(`The direct connection to the one who shares opened, ${why === 'broke' ? 'and broke before an answer came over it' : 'and no answer came over it within 3 seconds'}. Trying the meeting point instead.`),
         ended: ({ why }) => ended(why as 'bye' | 'lost'),
         moved: () => moved(),
         answered: ({ request, data }) => settle(request)?.resolve(data as never),

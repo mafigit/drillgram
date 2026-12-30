@@ -329,6 +329,7 @@ export type RoomOutput =
   | { do: 'answered'; request: number; data: unknown }
   | { do: 'refused'; request: number; status: number }
   | { do: 'failed' | 'ended' | 'odd' | 'unported'; why: string }
+  | { do: 'gaveUp'; why: 'silent' | 'broke' }
 
 /** Working together (#120, src/room): js/room.ts is the client on top. */
 export interface CoreRooms {

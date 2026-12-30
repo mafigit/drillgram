@@ -127,7 +127,7 @@ describe('what a page has it do', () => {
 
   // A page moves the view, selects and answers keys by itself: what a client without the web's code asks
   // for that is some 100 kB of what a page loads.
-  it('leaves what no page asks to the full build: how a view is looked at, the canvas\'s other rules, text laid out', async () => {
+  it('leaves what no page asks to the full build: how a view is looked at, what "Connect to…" lists, the canvas\'s other rules, text laid out', async () => {
     const [ours, theirs] = [await loadCanvasCore(canvas), await loadCore(full)]
     expect(Object.keys(ours.canvas)).toEqual(['edgePan'])
     for (const { workspace } of PICTURE_CASES.slice(0, 3)) {
@@ -138,6 +138,9 @@ describe('what a page has it do', () => {
         expect(theirs.sessions.look(there!, step, measure)).toHaveProperty('camera')
         expect(() => ours.sessions.look(here!, step as { do: 'select'; cards: string[] }), step.do).toThrow(`no step is called "${step.do}"`)
       }
+      expect(theirs.sessions.connectTargets(there!, card, measure)).not.toBeUndefined()
+      expect(ours.sessions).not.toHaveProperty('connectTargets')
+      expect(() => ours.sessions.look(here!, { do: 'connectTargets', card } as never)).toThrow('no step is called "connectTargets"')
       ours.sessions.free(here!)
       theirs.sessions.free(there!)
     }

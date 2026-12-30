@@ -72,6 +72,12 @@ type AgentWork struct {
 	ChangeBytes int64
 	Wait        time.Duration
 	Timeout     time.Duration
+	// Pictures is the memory that all PNGs may take together while they are made and sent, PicturesKept that of
+	// finished ones for whoever asks again, and PictureWait how long one waits for its turn. They take none of the two
+	// turns of the core but to have their SVG written.
+	Pictures     int64
+	PicturesKept int64
+	PictureWait  time.Duration
 }
 
 // Password is sign-in with e-mail and password.
@@ -156,13 +162,14 @@ func Default() Config {
 		LoginTriesPerMinute: 10,
 		AgentLife:           time.Hour,
 		AgentTimeout:        30 * time.Second,
-		AgentWork:           AgentWork{LogBytes: 32 << 20, SourceBytes: 32 << 20, ChangeBytes: 16_000_000, Wait: 10 * time.Second, Timeout: 20 * time.Second},
-		PingEvery:           25 * time.Second,
-		Password:            Password{Enabled: true},
-		OIDC:                OIDC{Scopes: []string{"openid", "email", "profile"}, Name: "Single sign-on", AutoSignUp: true},
-		Proxy:               Proxy{Header: "X-WEBAUTH-USER", AutoSignUp: true},
-		JWT:                 JWT{Header: "X-JWT-Assertion", EmailClaim: "email", NameClaim: "name", AutoSignUp: true},
-		Git:                 Git{AuthorEmail: "drillgram@noreply.invalid"},
+		AgentWork: AgentWork{LogBytes: 32 << 20, SourceBytes: 32 << 20, ChangeBytes: 16_000_000, Wait: 10 * time.Second, Timeout: 20 * time.Second,
+			Pictures: 64 << 20, PicturesKept: 8 << 20, PictureWait: 30 * time.Second},
+		PingEvery: 25 * time.Second,
+		Password:  Password{Enabled: true},
+		OIDC:      OIDC{Scopes: []string{"openid", "email", "profile"}, Name: "Single sign-on", AutoSignUp: true},
+		Proxy:     Proxy{Header: "X-WEBAUTH-USER", AutoSignUp: true},
+		JWT:       JWT{Header: "X-JWT-Assertion", EmailClaim: "email", NameClaim: "name", AutoSignUp: true},
+		Git:       Git{AuthorEmail: "drillgram@noreply.invalid"},
 	}
 }
 

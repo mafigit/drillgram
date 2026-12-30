@@ -68,6 +68,8 @@ const RULES: readonly Rule[] = [
   // git client. Their tests run while the check's image is built, and one journey sees them. Before the
   // rule for the parts of the core the web app does not call, which `together` is one of.
   { files: /^packages\/(git|sync)\//, unit: true, projects: [], specs: ['j199-sync-with-git.spec.ts'] },
+  // What the server paints an agent's pictures with: its own tests, the server's, and one journey.
+  { files: /^packages\/paint\//, unit: true, projects: [], specs: ['j201-an-agent-without-a-tab.spec.ts'] },
   // The app without a server has that rule too, in a build of its own.
   { files: /^packages\/core\/src\/together\//, unit: true, projects: [], specs: ['j199-sync-with-git.spec.ts', 'j200-sync-without-a-server.spec.ts'] },
   { files: /^packages\/core\/(src\/together_wasm\.rs|js\/together\.ts)$/, unit: true, projects: ['chromium'], specs: ['j200-sync-without-a-server.spec.ts'] },

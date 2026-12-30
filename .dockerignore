@@ -10,8 +10,10 @@ playwright-report
 packages/layout/pkg
 packages/core/pkg
 packages/sync/pkg
+packages/paint/pkg
 apps/server/internal/gitsync/module/*.wasm
 apps/server/internal/core/module/*.wasm
+apps/server/internal/paint/module/*.wasm
 packages/core/corpus/out
 packages/core/corpus/scenes
 context/private

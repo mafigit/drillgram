@@ -58,6 +58,16 @@ COPY packages/sync/src src
 COPY packages/sync/tests tests
 RUN bin/build
 
+# What the server paints an agent's pictures with (packages/paint, J201).
+FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS paint
+RUN rustup target add wasm32-unknown-unknown
+WORKDIR /src/packages/paint
+COPY packages/paint/Cargo.toml packages/paint/Cargo.lock packages/paint/rust-toolchain.toml ./
+COPY packages/paint/bin/build bin/
+COPY packages/paint/fonts fonts
+COPY packages/paint/src src
+RUN bin/build
+
 # The web app.
 FROM --platform=$BUILDPLATFORM node:26.13.0-bookworm-slim AS web
 # The engine and the core are built: their packages only check that they are there.
@@ -97,6 +107,7 @@ RUN go mod download
 COPY apps/server .
 COPY --from=sync /src/packages/sync/pkg/drillgram_sync.wasm internal/gitsync/module/
 COPY --from=core /full/drillgram_core.wasm internal/core/module/
+COPY --from=paint /src/packages/paint/pkg/drillgram_paint.wasm internal/paint/module/
 RUN go run github.com/google/go-licenses/v2@v2.0.1 save ./... --ignore github.com/mafigit/drillgram --save_path /licences/go
 # The one step that differs from platform to platform.
 ARG TARGETOS TARGETARCH
@@ -110,7 +121,8 @@ COPY LICENSE NOTICE /licences/
 COPY --from=server /licences/go /licences/go
 COPY packages/sync/crates.txt /licences/sync-crates.txt
 COPY packages/core/crates.txt /licences/core-crates.txt
-# The texts NOTICE names: the core has the fonts it measures with in it, and code after others'.
+COPY packages/paint/crates.txt /licences/paint-crates.txt
+# The texts NOTICE names: the core has the fonts it measures with in it, and code after others', the painter its letters.
 COPY LICENSES /licences/LICENSES
 ENV DRILLGRAM_LISTEN=:8080 DRILLGRAM_WEB_DIR=/web
 EXPOSE 8080

@@ -68,6 +68,20 @@ RUN cargo metadata --format-version 1 --locked --filter-platform wasm32-unknown-
 FROM scratch AS sync
 COPY --from=sync-build /src/packages/sync/pkg/drillgram_sync.wasm /
 
+# What the server paints an agent's pictures with (packages/paint): its tests and its crates. The core's fonts are
+# what its letters are held to.
+FROM rust:1.99.1-slim AS paint
+RUN rustup target add wasm32-unknown-unknown
+WORKDIR /src/packages/paint
+COPY packages/paint/Cargo.toml packages/paint/Cargo.lock packages/paint/rust-toolchain.toml ./
+COPY packages/paint/fonts fonts
+COPY packages/paint/src src
+COPY packages/paint/tests tests
+COPY packages/paint/bin/build bin/
+COPY packages/core/fonts /src/packages/core/fonts
+RUN bin/build test && rm -rf target
+RUN cargo metadata --format-version 1 --locked --filter-platform wasm32-unknown-unknown > /paint-crates.json
+
 # The server: its format, `go vet` and its tests against a PostgreSQL of its own, then the
 # program and the list of its modules with their licences, for the licence gate. Go matches
 # mise.toml, PostgreSQL the image in bin/with-postgres.
@@ -84,6 +98,7 @@ COPY bin/with-postgres /src/bin/
 COPY apps/server .
 COPY --from=sync /drillgram_sync.wasm internal/gitsync/module/
 COPY --from=core /src/packages/core/pkg/drillgram_core.wasm internal/core/module/
+COPY --from=paint /src/packages/paint/pkg/drillgram_paint.wasm internal/paint/module/
 RUN unformatted=$(gofmt -l .) && [ -z "$unformatted" ] || { echo "gofmt: not formatted: $unformatted" >&2; exit 1; }
 RUN go vet ./... && /src/bin/with-postgres go test ./... && CGO_ENABLED=0 go build -o /drillgram ./cmd/drillgram
 # The check's image has no Go.
@@ -131,7 +146,8 @@ COPY --from=core /src/packages/core/pkg packages/core/pkg
 COPY --from=core /core-crates.json /core-crates.json
 COPY --from=sync-build /git-crates.json /git-crates.json
 COPY --from=sync-build /sync-crates.json /sync-crates.json
-ENV DRILLGRAM_CRATES=/crates.json DRILLGRAM_CORE_CRATES=/core-crates.json DRILLGRAM_GIT_CRATES=/git-crates.json DRILLGRAM_SYNC_CRATES=/sync-crates.json
+COPY --from=paint /paint-crates.json /paint-crates.json
+ENV DRILLGRAM_CRATES=/crates.json DRILLGRAM_CORE_CRATES=/core-crates.json DRILLGRAM_GIT_CRATES=/git-crates.json DRILLGRAM_SYNC_CRATES=/sync-crates.json DRILLGRAM_PAINT_CRATES=/paint-crates.json
 COPY --from=server /go-modules.tsv /go-modules.tsv
 ENV DRILLGRAM_GO_MODULES=/go-modules.tsv
 # The server is built: e2e/serve starts this one.

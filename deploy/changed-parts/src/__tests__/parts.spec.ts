@@ -46,6 +46,12 @@ describe('what a change can turn red', () => {
     for (const file of ['packages/git/src/sync.rs', 'packages/git/Cargo.lock', 'packages/git/tests/sync.rs', 'packages/sync/src/lib.rs', 'packages/sync/Cargo.lock']) expect(planFor([file]), file).toEqual({ unit: true, projects: [], specs: [journey] })
   })
 
+  it('is the journey of an agent without a tab for what the server paints its pictures with', () => {
+    const journey = 'j201-an-agent-without-a-tab.spec.ts'
+    expect(readdirSync(join(root, 'apps/web/e2e'))).toContain(journey)
+    for (const file of ['packages/paint/src/text.rs', 'packages/paint/Cargo.lock', 'packages/paint/fonts/sans-400.ttf']) expect(planFor([file]), file).toEqual({ unit: true, projects: [], specs: [journey] })
+  })
+
   it('is Chromium too for the core that runs beside the model in the journeys, and draws and moves what is on the canvas', () => {
     for (const file of ['packages/core/src/session/edit.rs', 'packages/core/src/text/card.rs', 'packages/core/src/display/held.rs', 'packages/core/src/wasm/full.rs', 'packages/core/src/boxes.rs', 'packages/core/src/wasm.rs', 'packages/core/js/index.ts', 'packages/core/Cargo.lock']) expect(planFor([file]), file).toEqual({ unit: true, projects: ['chromium'], specs: [] })
   })

@@ -439,8 +439,9 @@ struct WorkspaceScreen: View {
   @State private var typedName = ""
   /// "New view…" (J51): its form is up.
   @State private var addingView = false
-  /// ⌘G pressed (J35): the inspector opens the form of "Group" each time it grows.
-  @State private var groupKeyed = 0
+  /// ⌘G pressed (J35): the form of "Group" the core offers for the cards selected, shown by the
+  /// app itself, whether the inspector is there or not.
+  @State private var groupKeyed: GroupAsk?
   /// The format of the import whose form is up (J162).
   @State private var importing: ImportRule.Format?
   /// The import menu's formats, as the core gives them (`import_rule`, J162).
@@ -812,6 +813,13 @@ struct WorkspaceScreen: View {
           }
         }
       }
+      // ⌘G (J35): the form of "Group", as the inspector's button opens it.
+      .sheet(item: $groupKeyed) { ask in
+        GroupForm(ask: ask) { choice in
+          groupKeyed = nil
+          if let choice { group(choice) }
+        }
+      }
       // "More libraries" (J41, J46): every library and the core's search.
       .sheet(isPresented: $shapesShown) {
         if let shapeMenu, let session {
@@ -968,7 +976,7 @@ struct WorkspaceScreen: View {
       guard let deed = try? await session.keyDeed(press, past: past, comments: true) else { return }
       switch deed {
       case "duplicate": if case .card(let id) = selected { duplicate(id) }
-      case "group": inspectorAway = false; groupKeyed += 1
+      case "group": groupKeyed = await groupAsk()
       case "whyNoGroup":
         if let first = chosenCards.first, let why = try? await session.acts(on: first, selected: chosenCards).noGroup { failed = why }
       case "addShape": if shapeMenu != nil, editing { shapesShown = true }
@@ -1539,7 +1547,7 @@ struct WorkspaceScreen: View {
               bringIcons: { change("import_icons", $0.dictionary(adding: [:]), words: true) },
               removeIconSet: { change("remove_icon_set", ["prefix": $0], words: true) },
               fail: { failed = $0 },
-              grouping: { await groupAsk() }, grouped: { group($0) }, groupKeyed: groupKeyed,
+              grouping: { await groupAsk() }, grouped: { group($0) },
               stuck: shown.map { now in now.workspace.views.first { $0.id == now.view }?.attached ?? [:] } ?? [:],
               takeOff: { change("detach_note", ["note_id": $0], words: true) },
               stickOn: { change("attach_note", ["note_id": $0, "box_id": $1], words: true) },
@@ -3731,8 +3739,6 @@ struct Inspector: View {
   /// "Group": what the core says of the cards selected, for the form; and what it came to.
   let grouping: () async -> GroupAsk?
   let grouped: (GroupChoice) -> Void
-  /// Grown by ⌘G (J35): the form of "Group" opens as its button does.
-  var groupKeyed = 0
   /// The card a sticky note is stuck on, by note (J69), and "Take off".
   let stuck: [String: String]
   let takeOff: (String) -> Void
@@ -3822,7 +3828,6 @@ struct Inspector: View {
       }
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
-      .onChange(of: groupKeyed) { Task { groupForm = await grouping() } }
       .sheet(item: $groupForm) { ask in
         GroupForm(ask: ask) { choice in
           groupForm = nil

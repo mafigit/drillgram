@@ -306,11 +306,12 @@ one simulator, shut down after use.
   bar (crumbs, "View") keeps its own font sizes and its glass's contrast: the audit's words on it
   are the system's. ⌘K from a keyboard opens the search. The canvas's other keys (J35) are the
   core's `key` (`Session.keyDeed`, the web's keys.ts): each press the canvas does nothing with itself
-  is asked of it by its web name and handed on all the same; N or / opens "More libraries" of "+"
+  is asked of it by its web name (what is typed, Shift included, unless ⌘, ⌃ or ⌥ is held: "/" on a
+  German keyboard's ⇧7; `Session.KeyPress.typed`) and handed on all the same; N or / opens "More libraries" of "+"
   (the bar's "+" is a menu no key opens), ⌘D copies the cards selected, ⌘G (claimed by a key command
   with priority, as the system's Find Next has it too; on iOS 27.2 its "g" reached nothing of the
-  app in 3 of 4 journeys, so ShortcutsJourney does not hold it) opens the form of "Group"
-  in the inspector or says on the error card why there is none, C places a comment, ⌥↑ goes up a
+  app in 3 of 4 journeys, so ShortcutsJourney does not hold it) opens the form of "Group" (a
+  sheet of the app's, the inspector open or not) or says on the error card why there is none, C places a comment, ⌥↑ goes up a
   level; ⇧A arranges by its button's own shortcut. Locked or in the past the core offers none that
   changes anything. The Delete key waits (XCUITest's press never reached the canvas). Escape does not reach the app from
   XCUITest, a key string or not (two tries). Reduce Motion and Split View are not driven by

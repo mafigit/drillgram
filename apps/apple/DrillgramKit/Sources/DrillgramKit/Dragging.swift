@@ -277,6 +277,12 @@ extension Session {
     public init(key: String, modified: Bool = false, alt: Bool = false, shift: Bool = false) {
       (self.key, self.modified, self.alt, self.shift) = (key, modified, alt, shift)
     }
+
+    /// A letter or sign by the web's name (`KeyboardEvent.key`): what is typed (`typed`), Shift
+    /// included, unless Command, Control or Option is held: then the key without its modifiers.
+    public static func typed(_ typed: String, without bare: String, modified: Bool, alt: Bool) -> String {
+      modified || alt ? bare : typed
+    }
   }
 
   /// What a key does on the canvas (`session_look`'s `key`, the web's keyPressed): its deed's `do`

@@ -593,7 +593,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public var onKey: ((Session.KeyPress) -> Void)?
 
   /// A key by the web's names (`KeyboardEvent.key`): the arrows, Escape and Enter by theirs, a letter
-  /// or a sign as typed without its modifiers.
+  /// or a sign as typed (`Session.KeyPress.typed`).
   static func webName(_ key: UIKey) -> String {
     switch key.charactersIgnoringModifiers {
     case UIKeyCommand.inputUpArrow: "ArrowUp"
@@ -602,7 +602,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     case UIKeyCommand.inputRightArrow: "ArrowRight"
     case UIKeyCommand.inputEscape: "Escape"
     case "\r": "Enter"
-    case let typed: typed
+    case let bare:
+      Session.KeyPress.typed(key.characters, without: bare, modified: !key.modifierFlags.isDisjoint(with: [.command, .control]),
+                             alt: key.modifierFlags.contains(.alternate))
     }
   }
 

@@ -117,6 +117,24 @@ impl Tutorial {
             .collect()
     }
 
+    /// The steps of the open part that are done and not kept as finished (`keptPart`); of one read that says nothing.
+    #[cfg(feature = "full")]
+    pub(crate) fn done_in_part(&self, now: &Now) -> Applied<Vec<&str>> {
+        let modules = self.modules.iter().enumerate();
+        let modules = modules.filter(|(at, _)| self.part_start(*at) == now.part);
+        let steps = modules.flat_map(|(at, one)| one.steps.iter().map(move |step| (at, step)));
+        let mut done = Vec::new();
+        for (at, step) in steps {
+            if step.kind != StepKind::Read
+                && !now.progress.finished(&step.id)
+                && self.step_done(at, step, now)?
+            {
+                done.push(step.id.as_str());
+            }
+        }
+        Ok(done)
+    }
+
     /// Whether every step of the course is done.
     pub(crate) fn all_done(&self, now: &Now) -> Applied<bool> {
         for (at, module) in self.modules.iter().enumerate() {

@@ -23,7 +23,7 @@ pub(crate) struct There {
     role: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 pub(crate) struct Asked {
     #[serde(default)]
     bookmarks: Value,

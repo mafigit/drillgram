@@ -239,7 +239,7 @@ import { movedWords } from './canvas/movedWords'
 import type { Standing } from './canvas/movedWords'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { composeCompared } from '../session/composeCompared'
-import { addBoxEvent as addBoxOf, addConstraintEvent, addPortEvent, editBoxEvent as editBoxOf, placeBoxEvent } from '../session/boxes'
+import { addBoxEvent as addBoxOf, addConstraintEvent, addPortEvent, cardToReveal, editBoxEvent as editBoxOf, placeBoxEvent } from '../session/boxes'
 import type { ConstraintOn, Wanted } from '../session/boxes'
 import { hintsMenu } from '../session/hintMenu'
 import { boxShownAt, modelViewsMenu, requirementsShown } from '../session/modelViews'
@@ -328,7 +328,7 @@ import { lessonPanel } from '../lib/lessonPanelArriving'
 import { keepPreview, previewOfWorkspace } from '../lib/previews'
 import { sameData } from '../lib/sameData'
 import TutorialCatalogue from './tutorial/TutorialCatalogue.vue'
-import { useLesson } from '../composables/useLesson'
+import { LESSON_CLOSED, useLesson } from '../composables/useLesson'
 import { bookmarkInWorkspace } from '../tutorials/bookmark'
 import type { CourseEntry } from '../tutorials/catalogue'
 
@@ -3879,7 +3879,7 @@ function lessonFreshModule() {
  * fitted, never one card zoomed in on: the next step reads it whole, the key clear of it (J120).
  */
 function lessonReveal(objects: string[]) {
-  const id = [...objects].reverse().find((one) => one in view.value.positions)
+  const id = cardToReveal(objects, view.value)
   if (id !== undefined) added.value = narrow.value ? { id } : { id, fitted: true }
 }
 const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo, closePanel: lessonFreshModule, fit: tourShowWhole, reveal: lessonReveal, panel: lessonPanel })
@@ -4212,8 +4212,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       role="status"
       class="bg-popover text-popover-foreground ring-foreground/10 absolute top-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg py-1.5 pr-1.5 pl-3 text-sm whitespace-nowrap shadow-md ring-1 max-sm:top-auto max-sm:bottom-20"
     >
-      Lesson closed. Your place is kept.
-      <Button variant="ghost" size="sm" @click="lesson.reopen()">Reopen</Button>
+      {{ LESSON_CLOSED.says }}
+      <Button variant="ghost" size="sm" @click="lesson.reopen()">{{ LESSON_CLOSED.button }}</Button>
     </div>
     <div class="@container relative min-h-0 min-w-0 flex-1" :style="{ '--title-below': titleBelow }">
       <div

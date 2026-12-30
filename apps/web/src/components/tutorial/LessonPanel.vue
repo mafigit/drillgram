@@ -23,6 +23,7 @@ import type { Lesson } from '../../composables/useLesson'
 import { courseAfter } from '../../tutorials/catalogue'
 import { SHOW_ME } from '../../tutorials/anchors'
 import { lessonShown } from '../../session/lessonShown'
+import type { LessonPress } from '../../session/lessonShown'
 import LessonQuiz from './LessonQuiz.vue'
 
 // The lesson of a tutorial (Tutorial 2/11, design brief on #48): a column beside the canvas, not
@@ -141,8 +142,6 @@ watch(
 const router = useRouter()
 const { shown: courseShown } = useCourses()
 const nextCourse = computed(() => (lesson.entry.value ? courseAfter(lesson.entry.value.id) : undefined))
-/** The parts of the outline the learner folded or unfolded. */
-const unfolded = ref<Record<string, boolean>>({})
 
 /** What the lesson shows, in words and in its order (session/lessonShown.ts). */
 const shown = computed(() => {
@@ -159,19 +158,7 @@ const shown = computed(() => {
     done: lesson.done,
     jumpPlace: lesson.jumpPlace,
     ...(next && { next: { course: next.id, says: courseShown(next).buttons.at(-1)?.about ?? '' } }),
-    open: {
-      hints: lesson.hintsShown.value,
-      gate: lesson.gate.value,
-      back: lesson.backAsked.value,
-      outline: lesson.outline.value,
-      jump: lesson.jumpTo.value,
-      unfolded: unfolded.value,
-      ended: lesson.ended.value,
-      picking: lesson.picking.value,
-      solving: lesson.solving.value,
-      lit: lesson.spot.value !== undefined,
-      going: lesson.starting.value !== undefined,
-    },
+    open: lesson.panelOpen.value,
     nameOf: props.nameOf,
     touch: props.touch,
   })
@@ -182,25 +169,8 @@ const remember = computed(() => now.value?.remember && renderMarkdown(now.value.
 const VARIANTS = { strong: 'default', outline: 'outline', plain: 'ghost' } as const
 const HELP = { clue: MessageCircleQuestionMarkIcon, show: ScanSearchIcon, solve: WandSparklesIcon }
 
-/** What a button of the lesson does, by its key. */
-function press(key: string) {
-  switch (key) {
-    case 'clue': return void lesson.hintsShown.value++
-    case 'show': return lesson.showMe()
-    case 'solve': return void lesson.solve()
-    case 'cancel': return void (lesson.jumpTo.value = undefined)
-    case 'jump': return void lesson.jump(lesson.jumpTo.value!)
-    case 'anyway': return lesson.last.value ? lesson.finish() : lesson.forward(true)
-    case 'goBack': return void lesson.goBack()
-    case 'stay': return void (lesson.gate.value = lesson.backAsked.value = false)
-    case 'back': return lesson.back()
-    case 'next': return lesson.forward()
-    // Finish: the course is done; with its step not done, asked first, as Next is.
-    case 'finish': return lesson.notDone() ? void (lesson.gate.value = true) : lesson.finish()
-    case 'course': return void openCourse(nextCourse.value!, router)
-    case 'review': return lesson.review()
-  }
-}
+/** A button of the lesson pressed (`press` of useLesson.ts); the one of the next course leaves this one. */
+const press = (key: string) => void (key === 'course' ? openCourse(nextCourse.value!, router) : lesson.press(key as LessonPress))
 
 /** A link "Show me" in the text: lights its control instead of going anywhere. */
 function onText(event: MouseEvent) {
@@ -241,7 +211,7 @@ onKeyStroke('Escape', () => {
   >
     <!-- The rail: the step and the checks, the rest of the room is the map's. -->
     <div v-if="lesson.folded.value && !narrow" class="flex h-full flex-col items-center gap-3 py-2">
-      <Button variant="ghost" size="icon" aria-label="Open the lesson" title="Open the lesson" @click="lesson.fold(false)">
+      <Button variant="ghost" size="icon" aria-label="Open the lesson" title="Open the lesson" @click="lesson.press('fold')">
         <PanelLeftOpenIcon aria-hidden="true" />
       </Button>
       <p class="rail-words text-muted-foreground text-xs tabular-nums" :title="shown?.brief">{{ shown?.brief }}</p>
@@ -270,7 +240,7 @@ onKeyStroke('Escape', () => {
           class="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 aria-expanded:bg-muted aria-expanded:text-foreground flex min-w-0 flex-1 items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs font-medium outline-none focus-visible:ring-3"
           :aria-expanded="lesson.outline.value"
           title="The modules of the course"
-          @click="lesson.outline.value = !lesson.outline.value"
+          @click="lesson.press('outline')"
         >
           <!-- Read as one line, "Module 4 of 17 · Containers · Step 2 of 5"; seen as the counts over the title. -->
           <span class="where grid min-w-0 flex-1">
@@ -282,10 +252,10 @@ onKeyStroke('Escape', () => {
           </span>
           <ChevronDownIcon class="size-3.5 shrink-0 transition-transform" :class="{ 'rotate-180': lesson.outline.value }" aria-hidden="true" />
         </button>
-        <Button v-if="!narrow" variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Fold the lesson" title="Fold the lesson: the map gets its width back" @click="lesson.fold(true)">
+        <Button v-if="!narrow" variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Fold the lesson" title="Fold the lesson: the map gets its width back" @click="lesson.press('fold')">
           <PanelLeftCloseIcon aria-hidden="true" />
         </Button>
-        <Button variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Close the lesson" title="Close the lesson: your place is kept, and Resume lesson in the top bar opens it again" @click="lesson.close()">
+        <Button variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Close the lesson" title="Close the lesson: your place is kept, and Resume lesson in the top bar opens it again" @click="lesson.press('close')">
           <XIcon aria-hidden="true" />
         </Button>
       </header>
@@ -309,7 +279,7 @@ onKeyStroke('Escape', () => {
             type="button"
             class="text-muted-foreground hover:text-foreground flex items-center gap-1 pt-2 pb-1 text-left text-xs font-medium"
             :aria-expanded="part.open"
-            @click="unfolded = { ...unfolded, [part.title]: !part.open }"
+            @click="lesson.press({ part: part.title, open: !part.open })"
           >
             {{ part.title }}
             <ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': part.open }" aria-hidden="true" />
@@ -321,7 +291,7 @@ onKeyStroke('Escape', () => {
                 class="hover:bg-muted focus-visible:ring-ring/50 aria-[current=step]:bg-muted flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left outline-none focus-visible:ring-3"
                 :aria-label="one.about"
                 :aria-current="one.here ? 'step' : undefined"
-                @click="lesson.jumpTo.value = one.at"
+                @click="lesson.press({ jump: one.at })"
               >
                 <span
                   class="grid size-4 shrink-0 place-items-center rounded-full"
@@ -362,7 +332,7 @@ onKeyStroke('Escape', () => {
           <p class="leading-relaxed">{{ shown.end.open.says }}</p>
           <ul aria-label="Steps still open" class="flex w-full flex-col gap-1">
             <li v-for="open in shown.end.open.steps" :key="`${open.place.module} ${open.place.index}`">
-              <Button variant="outline" size="sm" class="w-full justify-start" :aria-label="open.about" @click="lesson.openStep(open.place)">
+              <Button variant="outline" size="sm" class="w-full justify-start" :aria-label="open.about" @click="lesson.press({ step: open.place })">
                 <span class="truncate">{{ open.title }}</span>
               </Button>
             </li>
@@ -386,7 +356,7 @@ onKeyStroke('Escape', () => {
 
         <p v-if="now.pairAgain && whole" class="bg-muted flex items-start gap-2 rounded-xl p-2.5 text-xs leading-snug">
           <span class="flex-1">{{ now.pairAgain.says }}</span>
-          <button type="button" class="font-medium underline underline-offset-2" @click="lesson.pairedAgain()">
+          <button type="button" class="font-medium underline underline-offset-2" @click="lesson.press('pairedAgain')">
             {{ now.pairAgain.button }}
           </button>
         </p>
@@ -422,7 +392,7 @@ onKeyStroke('Escape', () => {
           :name-of="nameOf"
           :touch="touch"
           @answer="lesson.answerQuiz"
-          @pick="lesson.picking.value = !lesson.picking.value"
+          @pick="lesson.press('picking')"
         />
 
         <!-- A clue of the lesson, not a hint: the canvas's hints are notation rules (J159). At rest too

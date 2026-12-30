@@ -12,7 +12,8 @@ import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark, p
 import type { Bookmark } from '../tutorials/bookmark'
 import { coursePressed } from '../session/courseCards'
 import type { CoursePressed } from '../session/courseCards'
-import type { JumpPlace } from '../session/lessonShown'
+import type { LessonHere } from '../session/lessonParts'
+import type { JumpPlace, LessonOpen, LessonPress } from '../session/lessonShown'
 import { courseNamed } from '../tutorials/catalogue'
 import type { CourseEntry } from '../tutorials/catalogue'
 import { showError } from './useErrors'
@@ -30,13 +31,11 @@ const CHECK_DELAY = 150
 /** How long the note that the lesson was closed stays: as long as a card (docs/agents/design.md). */
 const CLOSED_NOTE = 8000
 
+/** What that note says, and its button. */
+export const LESSON_CLOSED = { says: 'Lesson closed. Your place is kept.', button: 'Reopen' }
+
 /** The course being started, in any workspace: the lesson shows that it is busy at once. */
 export const starting = ref<string>()
-
-/** A workspace of the learner's own, still there, by its id; none when it is gone. */
-const known = (id: string | undefined) => (id === undefined ? undefined : useWorkspaces().workspaces.value.find((one) => one.id === id))
-/** The learner's own workspace of this name, made by a course before (in another browser, say); none when there is none. */
-const named = (name: string) => useWorkspaces().workspaces.value.find((one) => one.name === name && one.role === 'owner')
 
 /** Where in the app somebody is: the workspace, or else the page. */
 const placeOf = (router: Router) => router.currentRoute.value.params.workspace ?? router.currentRoute.value.name
@@ -188,6 +187,8 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   /** The outline of the course is open, and the module a jump to is being asked about. */
   const outline = ref(false)
   const jumpTo = ref<number>()
+  /** The parts of the outline the learner folded or unfolded, by their titles. */
+  const unfolded = ref<Record<string, boolean>>({})
   /** The course was just finished: the lesson says so (#57). */
   const ended = ref(false)
   /** Back was pressed on the first step of a part of the course: the lesson says first that it goes to the part before's workspace (#62). */
@@ -322,74 +323,34 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     open(tools.resumeAt(course, { ...context(), progress: bookmark.value, part: part.value }, loaded()))
   }
 
-  /** The workspace of each part of the course, as this lesson knows them. */
-  const parts = () => (bookmark.value ? partsOf(bookmark.value, part.value) : {})
+  /** This lesson as another part of its course is gone to from it (session/lessonParts.ts). */
+  const here = (course: Tutorial, kept: Bookmark): LessonHere => ({ course, entry: entry.value, bookmark: kept, part: part.value, workspace, ...context(), workspaces: useWorkspaces().workspaces.value })
 
   /** What a jump to a module does: here, in another workspace of the course, or in a new one. */
-  function jumpPlace(to: number): JumpPlace {
-    const course = tutorial.value
-    const own = course?.modules[part.value]?.fresh !== undefined && store.workspace.value.model.objects.length > 0
-    if (!course) return { kind: 'here', own }
-    const start = tools.partStart(course, to)
-    const there = parts()[start]
-    if (start === part.value || there === workspace) return { kind: 'here', own }
-    const fresh = course.modules[start]?.fresh
-    const other = known(there) ?? named(fresh?.name ?? entry.value?.name ?? course.name)
-    if (other) return { kind: 'there', name: other.name, own: fresh !== undefined, here: known(workspace)?.name ?? 'This workspace' }
-    return { kind: 'new', name: fresh?.name ?? entry.value?.name ?? course.name }
-  }
+  const jumpPlace = (to: number): JumpPlace => (tutorial.value && bookmark.value ? tools.jumpPlace(here(tutorial.value, bookmark.value), to) : { kind: 'here', own: false })
 
-  /**
-   * Goes to a module of another part of the course, in the workspace of that part (#57): the one
-   * it had, else one the course made of its name before, else a new one with the module's
-   * checkpoint as its one change. The learner's own diagram is never replaced: a part of their
-   * own opens again as it is, at its first module. What is done in the part left counts on from
-   * there. Busy at once, as starting a course is. `last`: at the module's last step, its workspace as
-   * it was left, which Back goes to from the first step of the part after (#62).
-   */
-  async function toPart(to: number, { last = false, index: at }: { last?: boolean; index?: number } = {}): Promise<void> {
+  /** Goes to a module of another part of the course, in the workspace of that part (#57): one there is, or a new one. Busy at once, as starting a course is. */
+  async function toPart(to: number, how: { last?: boolean; index?: number } = {}): Promise<void> {
     const course = tutorial.value
     const kept = bookmark.value
     if (!course || !kept || starting.value) return
-    const start = tools.partStart(course, to)
-    const fresh = course.modules[start]?.fresh
-    const progress = { ...kept, ...tools.keptPart(course, { ...context(), progress: kept, part: part.value }, part.value) }
-    const map = parts()
-    const other = known(map[start]) ?? named(fresh?.name ?? entry.value?.name ?? course.name)
-    const paired = agentActive.value && { pairAgain: true }
-    const first = course.modules[to]!.steps[0]?.id
-    if (other) {
-      // A step asked for by its place (the end of the course, J159) is opened as its part was left, as Back's is.
-      const asked = at !== undefined
-      const load = !last && !asked && !(fresh && to === start)
-      const index = asked ? at : course.modules[to]!.steps.length - 1
-      const stay = last || asked
-      keepBookmark({
-        // A jump forgets the module's steps: a course finished once is not done any more (#64).
-        ...(load ? { ...progress, ...tools.forgetFrom(course, progress, to), ...(progress.done && { complete: false }) } : progress),
-        workspace: other.id,
-        parts: { ...map, [start]: other.id },
-        loaded: load || stay ? to : start,
-        step: stay ? course.modules[to]!.steps[index]?.id : first,
-        jump: { module: to, load, ...(stay && { index }) },
-        open: true,
-        ...paired,
-      })
+    const from = here(course, kept)
+    const paired = agentActive.value
+    const opens = async (pressed: ReturnType<typeof tools.partPressed>) => {
+      if (!pressed || !('opens' in pressed)) return
+      keepBookmark(pressed.bookmark)
       bookmark.value = undefined
-      await router.push(`/w/${other.id}`)
-      return
+      await router.push(`/w/${pressed.opens}`)
     }
-    const event = tools.checkpointEvent(course, to)
-    if (!event) return
-    const name = fresh?.name ?? entry.value?.name ?? course.name
+    const pressed = tools.partPressed(from, to, { ...how, paired })
+    if (!pressed || !('makes' in pressed)) return opens(pressed)
+    const { name, event, failed } = pressed.makes
     starting.value = course.id
     try {
       const made = await withLog(name, [{ id: crypto.randomUUID(), type: 'change', at: new Date().toISOString(), event }])
-      keepBookmark({ ...progress, ...tools.forgetFrom(course, progress, to), ...(progress.done && { complete: false }), workspace: made.id, parts: { ...map, [start]: made.id }, loaded: to, step: first, open: true, ...paired })
-      bookmark.value = undefined
-      await router.push(`/w/${made.id}`)
+      await opens(tools.partPressed(from, to, { ...how, paired, made: made.id }))
     } catch (failure) {
-      showError(`"${name}" could not be made. ${failureText(failure)}`)
+      showError(`${failed} ${failureText(failure)}`)
     } finally {
       starting.value = undefined
     }
@@ -588,9 +549,9 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       await toPart(to)
       return true
     }
-    const map = parts()
+    const parts = partsOf(bookmark.value!, part.value)
     await (by ?? store.dispatch)(event)
-    keep({ ...tools.forgetFrom(course, bookmark.value!, to), loaded: to, parts: { ...map, [tools.partStart(course, to)]: workspace } })
+    keep({ ...tools.forgetFrom(course, bookmark.value!, to), loaded: to, parts: { ...parts, [tools.partStart(course, to)]: workspace } })
     open({ module: to, index: 0 })
     return true
   }
@@ -656,6 +617,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   const close = () => {
     closeFailed()
     ended.value = false
+    unfolded.value = {}
     keep({ open: false })
     closed.value = true
     clearTimeout(closedFor)
@@ -675,15 +637,57 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
    * The notation's hints are kept quiet while the open step comes before the one that teaches them
    * (`hintsFrom`): a learner is not greeted by a warning the course has not explained (J166).
    */
-  const hintsQuiet = computed(() => {
-    const course = tutorial.value
-    const from = course?.hintsFrom === undefined ? undefined : tools.stepAt(course, course.hintsFrom)
-    if (!shown.value || !from) return false
-    const here = place.value
-    return here.module < from.module || (here.module === from.module && here.index < from.index)
-  })
+  const hintsQuiet = computed(() => tutorial.value !== undefined && shown.value && tools.beforeHints(tutorial.value, place.value))
   /** The note to pair an agent again was read. */
   const pairedAgain = () => keep({ pairAgain: false })
+
+  /** What is open in the panel. */
+  const panelOpen = computed(
+    (): LessonOpen => ({
+      hints: hintsShown.value,
+      gate: gate.value,
+      back: backAsked.value,
+      outline: outline.value,
+      jump: jumpTo.value,
+      unfolded: unfolded.value,
+      ended: ended.value,
+      picking: picking.value,
+      solving: solving.value,
+      lit: spot.value !== undefined,
+      going: starting.value !== undefined,
+    }),
+  )
+
+  /** What a press in the lesson does. The core does the same (`lessonPressed`, packages/core/src/session/lesson/pressed.rs), for the native apps. */
+  function press(pressed: LessonPress): unknown {
+    if (typeof pressed === 'object') {
+      if ('jump' in pressed) return void (jumpTo.value = pressed.jump)
+      if ('part' in pressed) return void (unfolded.value = { ...unfolded.value, [pressed.part]: pressed.open })
+      if ('step' in pressed) return openStep(pressed.step)
+      return 'show' in pressed ? showMe(pressed.show) : pick(pressed.pick)
+    }
+    switch (pressed) {
+      case 'clue': return void hintsShown.value++
+      case 'show': return showMe()
+      case 'solve': return solve()
+      case 'cancel': return void (jumpTo.value = undefined)
+      case 'jump': return jumpTo.value === undefined ? undefined : jump(jumpTo.value)
+      case 'anyway': return last.value ? finish() : forward(true)
+      case 'goBack': return goBack()
+      case 'stay': return void (gate.value = backAsked.value = false)
+      case 'back': return back()
+      case 'next': return forward()
+      // Finish: the course is done; with its step not done, asked first, as Next is.
+      case 'finish': return notDone() ? void (gate.value = true) : finish()
+      case 'review': return review()
+      case 'outline': return void (outline.value = !outline.value)
+      case 'fold': return fold(!folded.value)
+      case 'close': return close()
+      case 'reopen': return reopen()
+      case 'pairedAgain': return pairedAgain()
+      case 'picking': return void (picking.value = !picking.value)
+    }
+  }
 
   // Another lesson's workspace, another course: what is open changes with the bookmark.
   watch(
@@ -721,6 +725,8 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     jumpTo,
     ended,
     backAsked,
+    panelOpen,
+    press,
     hintsQuiet,
     folded,
     closed,

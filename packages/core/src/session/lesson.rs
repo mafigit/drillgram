@@ -13,6 +13,9 @@
 //! the client: `Before` keeps the session as it was, for these tools as for all, and `tool_json` puts
 //! it back where a tool is to be asked again, or met what the core does not follow.
 
+#[cfg(feature = "full")]
+pub(super) mod pressed;
+
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -216,6 +219,39 @@ impl Bookmark {
         list.into_iter().flatten().filter_map(Value::as_str)
     }
 
+    /// Changed, a field at a time.
+    fn change(&mut self, change: Change) {
+        for (key, value) in change {
+            match value {
+                Some(value) => self.kept.insert(key.to_string(), value),
+                None => self.kept.shift_remove(key),
+            };
+        }
+    }
+
+    /// `partsOf`: the workspace of each part of the course, that of the open one too.
+    fn parts(&self, part: usize) -> Map<String, Value> {
+        let parts = self.kept.get("parts").and_then(Value::as_object);
+        let mut parts = parts.cloned().unwrap_or_default();
+        parts.insert(part.to_string(), json!(self.text("workspace")));
+        parts
+    }
+
+    /// `forgetFrom`: without what was kept of a module and of those after it in its part.
+    fn forgetting(&self, course: &Tutorial, module: usize) -> Change<'static> {
+        let again = course.again_from(module);
+        let answers = self.kept.get("answers").and_then(Value::as_object);
+        let answers = answers.cloned().unwrap_or_default().into_iter();
+        let answers: Map<String, Value> = answers
+            .filter(|(step, _)| !again.contains(&step.as_str()))
+            .collect();
+        vec![
+            ("finished", Some(self.without("finished", &again))),
+            ("seeded", Some(self.without("seeded", &again))),
+            ("answers", Some(Value::Object(answers))),
+        ]
+    }
+
     /// The list with one more.
     fn and(&self, key: &str, step: &str) -> Value {
         json!(self.list(key).chain([step]).collect::<Vec<_>>())
@@ -272,6 +308,12 @@ struct Run<'a> {
     shown: Option<String>,
     /// What the client is to keep and to show.
     told: Map<String, Value>,
+    /// What is open in the panel of the lesson, where a learner presses in it.
+    #[cfg(feature = "full")]
+    open: pressed::Open,
+    /// The learner at the panel; none where a tool runs.
+    #[cfg(feature = "full")]
+    learner: Option<pressed::Learner>,
 }
 
 /// Runs the tool of slice 5; `None` for another.
@@ -426,6 +468,10 @@ impl<'a> Run<'a> {
             checks: Vec::new(),
             shown: None,
             told: Map::new(),
+            #[cfg(feature = "full")]
+            open: pressed::Open::default(),
+            #[cfg(feature = "full")]
+            learner: None,
         };
         run.follow();
         Ok(run)
@@ -525,12 +571,7 @@ impl<'a> Run<'a> {
         let Some(mut kept) = self.bookmark.clone() else {
             return Ok(());
         };
-        for (key, value) in change {
-            match value {
-                Some(value) => kept.kept.insert(key.to_string(), value),
-                None => kept.kept.shift_remove(key),
-            };
-        }
+        kept.change(change);
         // A course finished once says so in the catalogue while every step of it is done; as
         // before while the course is not loaded yet.
         let courses = self.courses.clone();
@@ -678,6 +719,10 @@ impl<'a> Run<'a> {
             return Ok(());
         };
         if course.part_start(to.module) != self.part(course)? {
+            #[cfg(feature = "full")]
+            if self.learner.is_some() {
+                return self.leave_for(to.module, None);
+            }
             // `toPart`: another workspace, made or opened by the app. No tool comes here on a
             // bookmark the lesson kept.
             let why = "a step of a part of the course that is done in another workspace";
@@ -707,6 +752,8 @@ impl<'a> Run<'a> {
         lesson.mark = mark;
         lesson.passed_at = None;
         lesson.latched = HashSet::new();
+        #[cfg(feature = "full")]
+        self.open.step_opened();
         let total: usize = course.modules.iter().map(|one| one.steps.len()).sum();
         let mut change: Change = vec![
             ("step", Some(json!(next.id))),
@@ -812,19 +859,36 @@ impl<'a> Run<'a> {
             }
             self.open(to)?;
         } else {
-            // `resumeKept`: at the end of the course when it stood there.
-            let at_end = kept.kept.get("end") == Some(&json!(true));
-            self.resume()?;
-            if at_end {
-                self.keep(vec![("end", Some(json!(true)))])?;
-            }
+            self.resume_kept()?;
         }
-        if self
-            .bookmark
-            .as_ref()
-            .is_some_and(|kept| kept.says("outline"))
-        {
+        self.review_asked()
+    }
+
+    /// `resumeKept`: where it was left, at the end of the course when it stood there.
+    fn resume_kept(&mut self) -> Result<(), Fault> {
+        let end = |kept: &Bookmark| kept.kept.get("end") == Some(&json!(true));
+        let at_end = self.bookmark.as_ref().is_some_and(end);
+        self.resume()?;
+        if at_end {
+            #[cfg(feature = "full")]
+            {
+                self.open.ended = true;
+            }
+            self.keep(vec![("end", Some(json!(true)))])?;
+        }
+        Ok(())
+    }
+
+    /// `reviewAsked`: the outline opens with the lesson, once.
+    fn review_asked(&mut self) -> Result<(), Fault> {
+        let asked = |kept: &Bookmark| kept.says("outline");
+        if self.bookmark.as_ref().is_some_and(asked) {
             self.keep(vec![("outline", None), ("end", None)])?;
+            #[cfg(feature = "full")]
+            {
+                self.open.ended = false;
+                self.open.outline = true;
+            }
         }
         Ok(())
     }
@@ -960,6 +1024,15 @@ agent again there, or to open an empty workspace and pair the agent there.",
         if let Some(event) = &event {
             self.commit(event)?;
         }
+        self.solved(step)?;
+        Ok(json!({
+            "step_id": step.id, "changed": event.is_some(), "done": self.all_passed(),
+            "checks": checks_said(&self.checks),
+        }))
+    }
+
+    /// The rest of `solve`, its change made: where the step leads, and its checks.
+    fn solved(&mut self, step: &Step) -> Result<(), Fault> {
         if let Some(nav) = step.work().and_then(|work| work.nav.as_ref()) {
             let to = nav(self.session.history.now())?;
             self.go(&to)?;
@@ -967,11 +1040,7 @@ agent again there, or to open an empty workspace and pair the agent there.",
                 self.session.lesson.solved_preview = Some(preview.to_string());
             }
         }
-        self.check()?;
-        Ok(json!({
-            "step_id": step.id, "changed": event.is_some(), "done": self.all_passed(),
-            "checks": checks_said(&self.checks),
-        }))
+        self.check()
     }
 
     /// `load_tutorial_checkpoint`: `jump`, by an agent.
@@ -1004,29 +1073,30 @@ jumps from the outline of the lesson, which opens the course's own workspace for
                 course.name
             ));
         };
+        self.jump_here(module, |run| run.commit(&event))?;
+        self.status()
+    }
+
+    /// `jump`, in this workspace: the module's start in place of the diagram, made by `change`, and its steps to be done
+    /// again.
+    fn jump_here(
+        &mut self,
+        module: usize,
+        change: impl FnOnce(&mut Self) -> Result<(), Fault>,
+    ) -> Result<(), Fault> {
+        let courses = self.courses.clone();
+        let course = self.open_course(&courses)?;
         let Some(kept) = self.bookmark.clone() else {
             return Err(Fault::Unported("a lesson without its bookmark".into()));
         };
-        let parts = kept.kept.get("parts").and_then(Value::as_object);
-        let mut parts = parts.cloned().unwrap_or_default();
-        parts.insert(part.to_string(), json!(kept.text("workspace")));
+        let mut parts = kept.parts(self.part(course)?);
         parts.insert(course.part_start(module).to_string(), json!(self.workspace));
-        self.commit(&event)?;
-        let again = course.again_from(module);
-        let answers = kept.kept.get("answers").and_then(Value::as_object);
-        let answers = answers.cloned().unwrap_or_default().into_iter();
-        let answers: Map<String, Value> = answers
-            .filter(|(step, _)| !again.contains(&step.as_str()))
-            .collect();
-        self.keep(vec![
-            ("finished", Some(kept.without("finished", &again))),
-            ("seeded", Some(kept.without("seeded", &again))),
-            ("answers", Some(Value::Object(answers))),
-            ("loaded", Some(json!(module))),
-            ("parts", Some(Value::Object(parts))),
-        ])?;
-        self.open(Place { module, index: 0 })?;
-        self.status()
+        change(self)?;
+        let mut again = kept.forgetting(course, module);
+        again.push(("loaded", Some(json!(module))));
+        again.push(("parts", Some(Value::Object(parts))));
+        self.keep(again)?;
+        self.open(Place { module, index: 0 })
     }
 
     /// `status`: where the lesson is, its step and its checks, run now.

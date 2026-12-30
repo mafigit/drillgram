@@ -1226,6 +1226,12 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
    */
   lesson(handle: number, asked: LessonAsk, measure?: ClientMeasure): LessonShown | null | { refused: string } | { unported: string } | { wants: ToolWant[] }
   /**
+   * What a press in the lesson does (`press`, apps/web composables/useLesson.ts), at the time `at`; the workspace is changed
+   * where it says so. `null`: no lesson is open here. `begin` is asked as a workspace is opened and after a course pressed
+   * leads here, `check` 150 ms after a change of the workspace, of the open view or of the panel beside it.
+   */
+  lessonPressed(handle: number, asked: LessonPressAsk, measure?: ClientMeasure): LessonPressed | null | { refused: string } | { unported: string } | { wants: ToolWant[] }
+  /**
    * What a press in a quiz that is no answer yet makes of its draft (`quizPressed`, apps/web session/quizShown.ts): an option
    * chosen, a card held or put in a group, an item moved. `answer`: the one the bookmark keeps, where there is no draft yet.
    */
@@ -1761,6 +1767,37 @@ export interface LessonAsk {
   /** The course file, where the core is to keep one. */
   courses?: unknown
 }
+/** A press in the lesson: a button by its key, or what it names (`LessonPress`, apps/web session/lessonShown.ts), and what the client asks itself. */
+export type LessonPress =
+  | 'clue' | 'show' | 'solve' | 'cancel' | 'jump' | 'anyway' | 'goBack' | 'stay' | 'back' | 'next' | 'finish' | 'review'
+  | 'outline' | 'fold' | 'close' | 'reopen' | 'pairedAgain' | 'picking'
+  | { jump: number } | { part: string; open: boolean } | { step: { module: number; index: number } } | { show: string } | { pick: string }
+  /** "Check answer", of the `quiz` handed in. */
+  | 'answer'
+  | 'begin' | 'check'
+export interface LessonPressAsk extends LessonAsk {
+  press: LessonPress
+  at: string
+  /** An agent is paired with this workspace. */
+  paired?: boolean
+  /** The workspace that was made, where the same press said `makes`. */
+  made?: string
+}
+/** What the client keeps and shows after a press: `open` and `quiz` in the place of those it handed in, and what `TutorialsTold` says. */
+export interface LessonPressed extends TutorialsTold {
+  open: LessonOpen
+  quiz?: QuizDraft
+  /** The lens' perspective goes: a module begins with none. */
+  perspective?: 'none'
+  /** The card to bring into sight, on the view it was put on. */
+  reveal?: string
+  /** The control to light, by its name. */
+  lights?: string
+  /** The lesson was closed: said for 8 s, with the button that presses `reopen`. */
+  closed?: { says: string; button: string }
+  /** The course goes on in another workspace: open it, its bookmark kept first; or make one of the event, then ask the same again with it as `made`. */
+  goes?: { opens: string; bookmark: CourseBookmark } | { makes: { name: string; event: unknown; failed: string } }
+}
 export interface LessonButton {
   key: string
   says: string
@@ -1779,6 +1816,8 @@ export interface LessonShown {
   brief: string
   passed: boolean
   progress: number
+  /** The notation's hints are not explained yet: they are kept quiet. */
+  hintsQuiet?: true
   outline?: { parts: { title: string; open: boolean; modules: { at: number; number: string; title: string; about: string; done: boolean; here?: string }[] }[]; asks?: LessonQuestion }
   end?: {
     done: boolean
@@ -2223,6 +2262,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       lineSaved: (handle: number, asked: object) => answered(ask(core.session_editor, { ...asked, handle, do: 'lineSaved' })),
       modelViews: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'modelViews' })),
       lesson: (handle, asked, measure) => measuredRounds(core.session_editor, { ...asked, handle, do: 'lesson', widths: [] } as object, measure) as ReturnType<CoreSessions['lesson']>,
+      lessonPressed: (handle, asked, measure) => measuredRounds(core.session_editor, { ...asked, handle, do: 'lessonPressed', widths: [] } as object, measure) as ReturnType<CoreSessions['lessonPressed']>,
       quizPressed: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'quizPressed' })),
       composeCompared: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'composeCompared' })),
       modelTree: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'modelTree' })),

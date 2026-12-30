@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::client::want_courses;
+use super::lesson::pressed::Open;
 use super::lesson::{Bookmark, Standing, Tutorials, whole};
 use super::shape_menus::said;
 use super::{Fault, Session};
@@ -19,26 +20,9 @@ use crate::tutorial::course::{Courses, Entry, Place, Step, StepKind, Tutorial, c
 use crate::tutorial::quiz::{Graded, Quiz, out_of_order};
 use crate::tutorial::touch::for_touch;
 
-/// `LessonOpen`: what is open in the panel, for as long as its step is.
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Open {
-    hints: usize,
-    gate: bool,
-    back: bool,
-    outline: bool,
-    jump: Option<usize>,
-    unfolded: Map<String, Value>,
-    ended: bool,
-    picking: bool,
-    solving: bool,
-    lit: bool,
-    going: bool,
-}
-
 /// `QuizDraft`: what the learner is at in a quiz.
 #[derive(Clone, Default, Deserialize, Serialize)]
-struct Draft {
+pub(super) struct Draft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     chosen: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -47,13 +31,16 @@ struct Draft {
     order: Option<Vec<String>>,
     /// The answer that was checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    checked: Option<Value>,
+    pub checked: Option<Value>,
     /// The card held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     held: Option<String>,
 }
 
-fn read<T: for<'de> Deserialize<'de>>(asked: &Value, what: &str) -> Result<Option<T>, Fault> {
+pub(super) fn read<T: for<'de> Deserialize<'de>>(
+    asked: &Value,
+    what: &str,
+) -> Result<Option<T>, Fault> {
     let Some(given) = asked.get(what).filter(|given| !given.is_null()) else {
         return Ok(None);
     };
@@ -63,11 +50,61 @@ fn read<T: for<'de> Deserialize<'de>>(asked: &Value, what: &str) -> Result<Optio
 }
 
 /// The course file, given with the question or before it.
-fn courses_of(asked: &Value) -> Result<std::rc::Rc<Courses>, Fault> {
+pub(super) fn courses_of(asked: &Value) -> Result<std::rc::Rc<Courses>, Fault> {
     if let Some(file) = asked.get("courses") {
         keep(file.clone()).map_err(Fault::Refused)?;
     }
     courses().ok_or_else(|| Fault::Wants(vec![want_courses()]))
+}
+
+/// The client's workspaces, and its bookmarks.
+pub(super) fn workspaces_of(asked: &Value) -> Result<cards::Asked, Fault> {
+    cards::Asked::deserialize(json!({
+        "bookmarks": asked["tutorials"]["bookmarks"],
+        "workspaces": asked.get("workspaces").unwrap_or(&json!([])),
+    }))
+    .map_err(|why| Fault::Unported(format!("the workspaces of a lesson: {why}")))
+}
+
+/// `placeOfPart` of apps/web `session/lessonParts.ts`.
+pub(super) struct PartPlace<'a> {
+    /// The module the part begins with, and whether it is done in a workspace of its own.
+    pub start: usize,
+    pub fresh: bool,
+    /// What a new workspace of it is called.
+    pub name: &'a str,
+    /// The workspace it had, by its id.
+    id: Option<&'a str>,
+    /// The one there is.
+    pub there: Option<&'a cards::There>,
+}
+
+/// The workspace of the part that a module is in: the one it had, else the learner's own of its name.
+pub(super) fn place_of_part<'a>(
+    course: &'a Tutorial,
+    entry: &'a Entry,
+    bookmark: &'a Bookmark,
+    part: usize,
+    workspaces: &'a cards::Asked,
+    to: usize,
+) -> PartPlace<'a> {
+    let start = course.part_start(to);
+    // `partsOf`: the open part's workspace is the bookmark's.
+    let id = if start == part {
+        bookmark.said("workspace").as_str()
+    } else {
+        bookmark.said("parts")[start.to_string()].as_str()
+    };
+    let module = &course.modules[start];
+    let name = module.fresh_name().unwrap_or(&entry.name);
+    let there = id.and_then(|id| workspaces.workspaces.iter().find(|one| one.id == id));
+    PartPlace {
+        start,
+        fresh: module.is_fresh(),
+        name,
+        id,
+        there: there.or_else(|| workspaces.named(name)),
+    }
 }
 
 /// `JumpPlace`: what a jump to a module does.
@@ -121,16 +158,10 @@ pub(super) fn shown(
     let Some(entry) = entry else {
         return Ok(Value::Null);
     };
-    let (Some(course), workspaces) = (
-        whole(entry)?,
-        cards::Asked::deserialize(json!({
-            "bookmarks": asked["tutorials"]["bookmarks"],
-            "workspaces": asked.get("workspaces").unwrap_or(&json!([])),
-        }))
-        .map_err(|why| Fault::Unported(format!("the workspaces of a lesson: {why}")))?,
-    ) else {
+    let Some(course) = whole(entry)? else {
         return Ok(Value::Null);
     };
+    let workspaces = workspaces_of(asked)?;
     let Some(step) = course.step(now.place) else {
         return Ok(Value::Null);
     };
@@ -230,6 +261,12 @@ impl<'a> Panel<'a> {
             ("brief", Some(json!(brief))),
             ("passed", Some(json!(self.all_passed()))),
             ("progress", Some(json!(self.progress()))),
+            (
+                "hintsQuiet",
+                self.course
+                    .before_hints(self.now.place)
+                    .then(|| json!(true)),
+            ),
             ("outline", self.open.outline.then(|| self.outline())),
             ("end", end),
             ("step", shown),
@@ -237,31 +274,24 @@ impl<'a> Panel<'a> {
         ])))
     }
 
-    /// `jumpPlace` of the lesson (`useLesson.ts`).
+    /// `jumpPlace` of apps/web `session/lessonParts.ts`.
     fn jump_place(&self, to: usize) -> Jump<'a> {
-        let modules = &self.course.modules;
-        let part = self.now.part;
-        let own = modules[part].is_fresh() && !self.ws.model.objects.is_empty();
-        let start = self.course.part_start(to);
-        // `partsOf`: the open part's workspace is the bookmark's.
-        let there = if start == part {
-            self.now.bookmark.said("workspace").as_str()
-        } else {
-            self.now.bookmark.said("parts")[start.to_string()].as_str()
-        };
-        if start == part || there == Some(self.workspace) {
+        let (course, part) = (self.course, self.now.part);
+        let bookmark = &self.now.bookmark;
+        let place = place_of_part(course, self.entry, bookmark, part, self.workspaces, to);
+        if place.start == part || place.id == Some(self.workspace) {
+            let own = course.modules[part].is_fresh() && !self.ws.model.objects.is_empty();
             return Jump::Here { own };
         }
-        let known = |id: &str| self.workspaces.workspaces.iter().find(|one| one.id == id);
-        let fresh = modules[start].fresh_name();
-        let name = fresh.unwrap_or(&self.entry.name);
-        match (there.and_then(known)).or_else(|| self.workspaces.named(name)) {
+        let mut all = self.workspaces.workspaces.iter();
+        match place.there {
             Some(other) => Jump::There {
                 name: &other.name,
-                own: modules[start].is_fresh(),
-                here: known(self.workspace).map_or("This workspace", |one| &one.name),
+                own: place.fresh,
+                here: (all.find(|one| one.id == self.workspace))
+                    .map_or("This workspace", |one| &one.name),
             },
-            None => Jump::New { name },
+            None => Jump::New { name: place.name },
         }
     }
 
@@ -766,12 +796,12 @@ fn several(quiz: &Quiz) -> bool {
 }
 
 /// The answer the bookmark has of a quiz.
-fn kept_answer<'b>(bookmark: &'b Bookmark, step: &str) -> Option<&'b Value> {
+pub(super) fn kept_answer<'b>(bookmark: &'b Bookmark, step: &str) -> Option<&'b Value> {
     bookmark.said("answers").get(step)
 }
 
 /// `quizDraft`: what a quiz begins with: the answer kept, else nothing chosen, and items out of their order.
-fn begun(quiz: &Quiz, kept: Option<&Value>) -> Draft {
+pub(super) fn begun(quiz: &Quiz, kept: Option<&Value>) -> Draft {
     let of = |kind: &str| kept.filter(|kept| kept["type"] == kind);
     let list = |kept: &Value, key: &str| {
         let list = kept[key].as_array().into_iter().flatten();
@@ -805,7 +835,7 @@ fn begun(quiz: &Quiz, kept: Option<&Value>) -> Draft {
 }
 
 /// `quizAnswer`: the answer as it stands; none while it is not whole, and none of a pick.
-fn answer(quiz: &Quiz, draft: &Draft) -> Option<Value> {
+pub(super) fn answer(quiz: &Quiz, draft: &Draft) -> Option<Value> {
     match quiz {
         Quiz::Choose { .. } => {
             let chosen = draft.chosen.as_ref().filter(|chosen| !chosen.is_empty())?;

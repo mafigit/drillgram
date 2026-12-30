@@ -1577,7 +1577,7 @@ Project started 2026-11-03.
   Start or Resume and its About card. A course opens in a new workspace named after it
   (`withLog`, its first entry the course's first checkpoint), so the learner's diagrams are
   never touched and the tour stays away. Its lesson (`components/tutorial/LessonPanel.vue`,
-  what it says in `session/lessonShown.ts`, logic in `composables/useLesson.ts`) is a column beside the canvas, 352px, not over it: the
+  what it says in `session/lessonShown.ts`, logic in `composables/useLesson.ts`, the parts of a course in workspaces of their own in `session/lessonParts.ts`) is a column beside the canvas, 352px, not over it: the
   canvas gives it room and its key, bar, zoom and "Fit" keep to its edge; it folds to a rail
   ("4/8 · 2/4"). Below 640px (`useNarrow`, a phone) it is a sheet under the canvas, resting at
   the step's line and checks, pulled up for the whole step over the canvas (a negative top margin

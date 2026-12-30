@@ -2,6 +2,7 @@ import type { CheckStatus, QuizResult, Step, StepPlace, Tutorial } from '@drillg
 import type { Bookmark } from '../tutorials/bookmark'
 import type { CourseEntry } from '../tutorials/catalogue'
 import { forTouch } from '../tutorials/touch'
+import { beforeHints } from './lessonParts'
 import { quizDraft, quizShown } from './quizShown'
 import type { QuizDraft, QuizShown } from './quizShown'
 
@@ -42,6 +43,25 @@ export interface LessonOpen {
   /** Another workspace of the course is on its way. */
   going?: boolean
 }
+
+/** A press in the lesson: a button, by its key, or what it names. */
+export type LessonPress =
+  /** The buttons of `LessonShown`, but for `course` and `home`, which leave the lesson. */
+  | 'clue' | 'show' | 'solve' | 'cancel' | 'jump' | 'anyway' | 'goBack' | 'stay' | 'back' | 'next' | 'finish' | 'review'
+  /** The header: the outline opened or closed, the column folded to its rail or not, the lesson closed, and opened again. */
+  | 'outline' | 'fold' | 'close' | 'reopen'
+  /** "Got it", to pair an agent again; and "Pick on the canvas", pressed again to stop it. */
+  | 'pairedAgain' | 'picking'
+  /** A module in the outline: whether to jump to it is asked first. */
+  | { jump: number }
+  /** A part of the outline folded or unfolded, by its title. */
+  | { part: string; open: boolean }
+  /** A step the end of the course names. */
+  | { step: StepPlace }
+  /** A control that the text of a step names (`#show:<name>`). */
+  | { show: string }
+  /** A box on the canvas, while one is picked. */
+  | { pick: string }
 
 export interface LessonNow {
   entry?: CourseEntry
@@ -90,6 +110,8 @@ export interface LessonShown {
   passed: boolean
   /** The steps done of the whole course, 0 to 100. */
   progress: number
+  /** The hints of the notation are not explained yet: they are kept quiet (J166). */
+  hintsQuiet?: true
   outline?: {
     /** One without a title is all there is. */
     parts: { title: string; open: boolean; modules: { at: number; number: string; title: string; about: string; done: boolean; here?: string }[] }[]
@@ -287,6 +309,7 @@ export function lessonShown(now: LessonNow): LessonShown | undefined {
     brief: checks.length > 0 ? `${stepOf} · ${passed} of ${checks.length} checks` : stepOf,
     passed: allPassed,
     progress,
+    ...(beforeHints(course, place) && { hintsQuiet: true }),
     ...(open.outline && { outline: outlineShown(now) }),
     ...(open.ended ? { end: endShown(now) } : { step: stepShown(), foot: foot() }),
   }

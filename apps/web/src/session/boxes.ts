@@ -124,3 +124,6 @@ export function editBoxEvent(opened: Opened, { cardRoom, engine }: Placing, obje
   }
   return { type: 'objectEdited', object: objectId, name, details, ...(card && { card }) }
 }
+
+/** Of the boxes a change made, the one whose card is brought into sight on the open view: the last that has one there. */
+export const cardToReveal = (made: readonly string[], view: { positions: object }): string | undefined => [...made].reverse().find((id) => id in view.positions)

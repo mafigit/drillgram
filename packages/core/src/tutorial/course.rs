@@ -146,12 +146,16 @@ pub(crate) struct PartNamed {
 
 /// `Tutorial`.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Tutorial {
     pub id: String,
     pub name: String,
     pub modules: Vec<Module>,
     /// The workspace at the start of each module (`checkpoints`).
     pub checkpoints: Vec<Value>,
+    /// The step that teaches the notation's hints: they are kept quiet before it.
+    #[serde(default)]
+    hints_from: Option<String>,
     /// Where the file and the code say different things: the course is not run.
     #[serde(skip)]
     pub apart: Option<String>,
@@ -359,6 +363,12 @@ impl Tutorial {
             let index = one.steps.iter().position(|step| step.id == id)?;
             Some(Place { module, index })
         })
+    }
+
+    /// `beforeHints`: whether a step comes before the one that teaches the notation's hints (J166).
+    pub(crate) fn before_hints(&self, place: Place) -> bool {
+        let from = self.hints_from.as_deref().and_then(|id| self.step_at(id));
+        from.is_some_and(|from| (place.module, place.index) < (from.module, from.index))
     }
 
     /// `partStart`: where the part of the course that a module is in begins: the last module up to

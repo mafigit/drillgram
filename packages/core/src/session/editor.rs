@@ -22,7 +22,7 @@ use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
     Fault, Session, box_menus, bring_menus, client, column_menu, compose_panel, decision_menu,
     error, export_menu, forms, graph_file, graph_view, hint_menu, icon_import, icon_menu, lay,
-    lesson_panel, model_views, quick_menu, shape_menus, with,
+    lesson, lesson_panel, model_views, quick_menu, shape_menus, with,
 };
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
@@ -400,6 +400,11 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
             lesson_panel::shown(session, asked, measure)
         });
     }
+    if asked["do"] == "lessonPressed" {
+        return measuring(asked, |measure| {
+            lesson::pressed::pressed(session, asked, measure)
+        });
+    }
     if asked["do"] == "quizPressed" {
         return lesson_panel::quiz_pressed(asked);
     }
@@ -471,7 +476,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
 /// "gatherSaid" | "moveInto" | "shapes" | "quickMenu" | "boxPlaced" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "rowsPasted" | "boxForm" | "boxSaved" | "lineForm" | "lineSaved" | "decisions" |
 /// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
-/// "composeCompared" | "modelViews" | "modelTree" | "dependencyMatrix" | "requirements" | "boxShownAt" | "modelGraph" | "graphFile" | "lesson" | "quizPressed" | "linesAsked" | "comments" | "comment" | "restore", …}` →
+/// "composeCompared" | "modelViews" | "modelTree" | "dependencyMatrix" | "requirements" | "boxShownAt" | "modelGraph" | "graphFile" | "lesson" | "lessonPressed" | "quizPressed" | "linesAsked" | "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
 /// `view` the open one and `card` the id of the box it is placed on; `{changed}`. `{refused}` in
 /// words, `{unported}` where the core does not open the view, `{wants}` where it needs the app's icons:

@@ -2373,7 +2373,7 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`, `quickMenu.ts`,
-`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `boxFormMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `modelViews.ts`, `composeCompared.ts`, `lessonShown.ts`, `quizShown.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
+`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `boxFormMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `modelViews.ts`, `composeCompared.ts`, `lessonShown.ts`, `lessonParts.ts`, `quizShown.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
 the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
@@ -2585,8 +2585,9 @@ the core is compared with.
   `session/lesson_panel.rs`): the lesson of the course this workspace is for, as its panel shows it (J118, J119, J159, J166),
   its checks run now; `null` where there is none or it is closed. `tutorials` as a tool gets them, `workspaces`
   `[{id, name, role?}]`; `{wants: [{want: "courses"}]}` and `{needs}` as elsewhere. It only looks: a lesson nobody opened yet
-  is shown as it would open, and a step its checks finish is kept by the tools (`tutorial_status`).
-  - `where`, `brief` (the folded rail), `passed` (its tick), `progress` 0 to 100; with `open.outline` the `outline` in its
+  is shown as it would open, and a step its checks finish is kept by `lessonPressed` (`check`) and the tools.
+  - `where`, `brief` (the folded rail), `passed` (its tick), `progress` 0 to 100, `hintsQuiet` (the notation's hints are not
+    explained yet: no count of them is shown); with `open.outline` the `outline` in its
     parts, `open` or folded, with what a jump asks first; `step` with its `text` in Markdown (`#show:<name>` lights a control),
     `checks` with their `sign` and `why`, `quiz`, `clues`, `help` and `remember`; `foot`, a question or Back and Next or
     Finish; at the end of the course `end` in the place of `step` and `foot`. Every button has its `key`, and `look`:
@@ -2599,6 +2600,23 @@ the core is compared with.
     it. `quizPressed` `{course, step, quiz?, answer?, press, courses?}` → `{quiz}`, the draft after `{choose}`, `{hold}`,
     `{put, card?}` or `{move, by}` (`quizPressed` of apps/web `session/quizShown.ts`); `answer`: the one kept, where there is
     no draft yet.
+- `lessonPressed` `{tutorials, workspaces, open?, quiz?, press, at, paired?, made?, courses?, widths}` (`press` of apps/web
+  `composables/useLesson.ts` and `session/lessonParts.ts`; `session/lesson/pressed.rs`): what a press in that panel does, at
+  the client's time `at`; `null`, and nothing done, where no lesson is open here. The change of the workspace is made, as the
+  person's, one undo step.
+  A lesson's own changes ("Do it for me", a jump, the faults of a step) do not ask the lock (J66), as on the web.
+  - `press`: a button by its `key`, or `outline`, `fold`, `close`, `reopen`, `pairedAgain`, `picking` ("Pick on the canvas"),
+    `answer` ("Check answer", of the `quiz` handed in), `{jump: module}`, `{part: title, open}`, `{step: {module, index}}`,
+    `{show: name}`, `{pick: box}`. `course` and `home` are none: the one is the catalogue's press, with the button's `course`.
+    Two the client asks by itself: `begin` as a workspace is opened, and after a course pressed in the catalogue opens the
+    open workspace; `check` 150 ms after the workspace, the open view, the panel beside it or the preview changed.
+  - It answers what the client keeps and hands in again: `open`, `quiz` (none: it begins anew) and, where it changed, the whole
+    `bookmark`; and what it is to do: `view`, `panel` and `preview` as the tools say them, `perspective: "none"`, `fit`,
+    `reveal` (the card to bring into sight), `lights` (the control to light), `closed` (what is said for 8 s, with its button,
+    which presses `reopen`).
+  - `goes`: the course goes on in another workspace. `{opens, bookmark}`: keep it, open that one, ask `begin` there.
+    `{makes: {name, event, failed}}`: make one of that one change, then ask the very same again (the `open` and `quiz` handed
+    in before) with its id as `made`; `failed` is said where it could not be made, and `open` of the first answer stands.
 - `composeCompared` `{box, text?}` (`composeCompared` of apps/web `session/composeCompared.ts`; `session/compose_panel.rs`):
   the panel "Compare with Docker Compose" of a box (J100). Its `title`; with the `text` of a file the `lists` that have
   something, in their order, or `none`, what is said where nothing differs, or the `problem`, with its line. A line has a
@@ -2774,9 +2792,12 @@ course: 5,354 opened where they were left, 869 begun in a workspace that is ther
 `COURSE_CARDS_COUNTS=<file>` writes the counts.
 
 `js/__tests__/tutorials.spec.ts` holds `lesson` to apps/web's `session/lessonShown.ts` and `session/quizShown.ts` as JSON text,
-after the calls of its plays and at every step of every course, with this and that open in the panel by seed (5,478 panels on
-2026-12-30, 520 of them at the end of the course), and `quizPressed` press by press (2,145). `DRILLGRAM_LESSON_REPORT=<file>`
-writes the counts, under `shown`.
+after the calls of its plays and at every step of every course, with this and that open in the panel by seed (5,934 panels on
+2026-12-30, 520 of them at the end of the course), and `quizPressed` press by press (2,375). `DRILLGRAM_LESSON_REPORT=<file>`
+writes the counts, under `shown` and `walked`. It holds `lessonPressed` to the web's `useLesson` itself: both courses from the
+first step to the end and back again, into the workspaces of their parts, and 25 walks of 30 presses by seed on each, after
+every press what is open, the draft, the bookmarks, the log, the view, the panel and what is revealed or lit (2,165 presses
+on 2026-12-30, 52 of them into another workspace, 33 newly made). `DRILLGRAM_WALKS=150` walks further.
 
 `js/__tests__/hintMenu.spec.ts` holds `hints` to apps/web's `session/hintMenu.ts` as JSON text, on a tenth of the
 corpus's workspaces and 1,500 seeded ones of C4, UML, OCL and SysML (24,662 panels on 2026-12-30, 85,524 hints), and

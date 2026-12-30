@@ -583,9 +583,9 @@ one simulator, shut down after use.
   calls it off. Let go (`connected` with the clock): one change, said in the history's words, the
   line selected and its label next as "Connect to…"; on a flow the step along it (J13); on a sequence
   diagram the form of "Add message" with its two lifelines; a refusal on the error card; on the empty
-  canvas nothing. No journey holds the edge yet: zoomed in on an iPad mini the push stopped where the
-  scroll view's content ends (1180 of a row some 2,650 points long by the cards' frames, which five
-  swipes did not change either), so whether the frames or the content size lag is still open.
+  canvas nothing. LineJourney holds the edge: zoomed in, a line held there reaches the row's last
+  card, out of sight before, and joins it (it waited for the scroll view's room to be the canvas's,
+  `keepRoom`).
 - The fields of Markdown (a box's Description, a sticky note's Text; a decision's later) are one
   view, `MarkdownField` (#122): a `UITextView`, every edit through `UITextInput` so that undo and
   autocorrect see it, one undo step a press. Over the keyboard a bar: Undo, Redo, Link, "Aa",

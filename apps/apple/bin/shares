@@ -11,12 +11,12 @@ import pathlib, re, sys
 SECONDS = {
     'EditJourney': 193, 'HomeJourney': 177, 'MarkdownPadJourney': 157, 'AddJourney': 144,
     'SysmlViewJourney': 136, 'ImportJourney': 117, 'WorkspaceJourney': 113, 'SequenceJourney': 111,
-    'CanvasJourney': 109, 'MoveJourney': 104, 'LensJourney': 91, 'CommentJourney': 88,
+    'CanvasJourney': 126, 'MoveJourney': 104, 'LensJourney': 91, 'CommentJourney': 88,
     'SysmlImportJourney': 88, 'ReadThroughJourney': 82, 'ChangesJourney': 81, 'FramesJourney': 75,
     'IconJourney': 71, 'HistoryJourney': 64, 'FlowChangeJourney': 57, 'GatherJourney': 50, 'FlowJourney': 44,
     'ShareJourney': 44, 'ViewJourney': 43, 'DragJourney': 41, 'DecisionsJourney': 40, 'DrillJourney': 39,
     'ExamplesJourney': 38, 'KeyJourney': 38, 'HintsJourney': 37, 'SaveJourney': 36, 'NotationJourney': 30,
-    'LineJourney': 25, 'MinimapJourney': 24, 'SearchJourney': 23, 'ModelGraphJourney': 20,
+    'LineJourney': 52, 'MinimapJourney': 24, 'SearchJourney': 23, 'ModelGraphJourney': 20,
     'MoveIntoJourney': 18, 'FileJourney': 15, 'ItemJourney': 14, 'BarJourney': 13, 'ThemeJourney': 13,
     'FocusJourney': 8, 'PixelsTests': 1,
 }

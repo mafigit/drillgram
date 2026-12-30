@@ -51,4 +51,32 @@ import XCTest
     XCTAssertFalse(undo.isEnabled, "nothing changed")
     XCTAssertEqual(card("Customer").frame, was, "Customer not moved")
   }
+
+  /// Held at the canvas's edge, the view goes along to a card out of sight, which the line then
+  /// joins; it goes no further than the canvas's end, and nothing springs back when it is let go.
+  func testTheViewGoesAlongAtTheEdgeToACardOutOfSight() {
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    card("Web Shop").pinch(withScale: 1.5, velocity: 1)
+    card("Web Shop").tap()
+    XCTAssertTrue(card("Web Shop").waitForSelected())
+    let inspector = app.navigationBars["Box"]
+    XCTAssertTrue(inspector.waitForExistence(timeout: Journey.patience))
+    // The canvas ends where the inspector's column begins, "Warehouse" far off to the right on the
+    // row of "Web Shop". At the canvas's end its margin of 40 px is on the screen at the zoom, so the
+    // hand holds just inside that, where the row's last card comes, and within the 40 points that
+    // carry the view along.
+    let edge = inspector.frame.minX, zoom = card("Web Shop").frame.width / 220
+    let short = 40 * zoom + 8
+    XCTAssertLessThan(short, 36, "zoomed in so far that the margin fills the edge: \(zoom)")
+    XCTAssertGreaterThan(card("Warehouse").frame.minX, edge, "out of sight")
+    let row = card("Web Shop").frame.midY
+    let atEdge = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: edge - short, dy: row))
+    card("Web Shop").coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+      .press(forDuration: 0.2, thenDragTo: atEdge, withVelocity: .default, thenHoldForDuration: 15)
+    XCTAssertTrue(line("Web Shop → Warehouse").waitForExistence(timeout: Journey.patience), "reached and joined")
+    // Let go where the view stood: had it gone past the canvas's end, it would spring back and take
+    // "Warehouse" out from under the hand.
+    XCTAssertLessThan(card("Warehouse").frame.minX, edge - short, "in sight, under the hand, nothing sprang back")
+  }
 }

@@ -143,6 +143,20 @@ impl Shape<'_> {
         ])
     }
 
+    /// `asVariant`: the shape as a thing of its language, "Rust trait".
+    pub(super) fn told_as(&self, variant: &str) -> Map<String, Value> {
+        let mut told = self.told(false);
+        told["label"] = json!(variant);
+        told["technology"] = json!(variant);
+        told
+    }
+
+    /// The thing of its language that is called this.
+    pub(super) fn variant(&self, name: &str) -> Option<String> {
+        let mut variants = self.constructs.iter().map(|c| technology_of(self, c));
+        variants.find(|variant| variant == name)
+    }
+
     /// `newBox`: what `add_box` takes for it beside a name; `technology`: of the variant found.
     pub(super) fn add(&self, technology: Option<String>) -> Value {
         let starts = technology.or_else(|| self.technology());
@@ -339,12 +353,11 @@ pub(super) fn shapes_found(asked: &Value) -> Result<Value, Fault> {
     };
     let (mut by_name, mut others) = (Vec::new(), Vec::new());
     let mut found = |shape: &Shape, library: &str, variant: Option<String>| {
-        let mut told = shape.told(false);
-        if let Some(variant) = &variant {
-            told["label"] = json!(variant);
-            told["technology"] = json!(variant);
-        }
         let label = variant.clone().unwrap_or_else(|| shape.label.to_string());
+        let mut told = match &variant {
+            Some(variant) => shape.told_as(variant),
+            None => shape.told(false),
+        };
         told.insert("library".into(), json!(library));
         // The clouds share names with each other and with ours: one of theirs says whose it is.
         let says = match shape.carried() {

@@ -1,12 +1,11 @@
 import { computed, ref } from 'vue'
 import { useTechIcons } from '../../composables/useTechIcons'
-import { pickedShapes } from '../../session/quickMenu'
+import { keptPicks, pickedShapes } from '../../session/quickMenu'
 import type { Picked } from '../../session/quickMenu'
 
 // The shapes picked last, in "Add shape" or the quick menu: the quick menu offers them. Kept in
 // the browser by library and name, so a shape a library no longer has drops out.
 const KEY = 'drillgram.recentShapes'
-const KEEP = 6
 
 function stored(): Picked[] {
   try {
@@ -19,11 +18,13 @@ function stored(): Picked[] {
 
 const picked = ref(stored())
 
-/** The shapes picked last, the latest first: at most six. */
-export const recentShapes = computed(() => pickedShapes(picked.value, () => useTechIcons().value.values()))
+const icons = () => useTechIcons().value.values()
 
-export function rememberShape({ library, label }: Picked) {
-  picked.value = [{ library, label }, ...picked.value.filter((p) => p.library !== library || p.label !== label)].slice(0, KEEP)
+/** The shapes picked last, the latest first: at most six. */
+export const recentShapes = computed(() => pickedShapes(picked.value, icons))
+
+export function rememberShape(shape: Picked) {
+  picked.value = keptPicks(picked.value, shape, icons)
   try {
     window.localStorage.setItem(KEY, JSON.stringify(picked.value))
   } catch {

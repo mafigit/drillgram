@@ -2381,8 +2381,10 @@ the core is compared with.
   sticky note and a port.
 - `quickMenu` `{recent?, card?}` (apps/web `session/quickMenu.ts`, `session/quick_menu.rs`): what the quick
   menu offers (J34), as `items`, each with its `key` and what it `says`. On the empty canvas: the shapes this
-  reader picked last, which the client keeps (`recent`, `{library, label}`, the latest first; the web keeps
-  six, each once), one its library has no more left out, the plain box before any. Such an item's `shape` is
+  reader picked last, which the client keeps (`recent`, `{library, label}`, the latest first, each once). The
+  first six that a library has are offered, one found by a thing of its language as that ("Rust trait"), the
+  plain box before any; one there is no more is passed over and takes no place. On a pick the client keeps
+  that shape and, after it, the others the items had. An item's `shape` is
   the library's with its `library` and `add`, what `add_box` takes for it beside a name. Then `existing`,
   `disabled` where the view can take no box of the model (`session_look`'s `placeable`). On a `card`: `open`
   where it opens, `edit`, `icons` (not on a sticky note), `connect` and `delete` (`destructive`). While

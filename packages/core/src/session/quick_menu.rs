@@ -13,6 +13,9 @@ use super::{Fault, Opened, Session};
 use crate::boxes::placeable_object;
 use crate::js;
 
+/// So many shapes the ring offers.
+const OFFERED: usize = 6;
+
 /// A shape picked is kept by these two names.
 fn picked(asked: &Value) -> Vec<(&str, &str)> {
     let list = asked["recent"].as_array().into_iter().flatten();
@@ -20,7 +23,7 @@ fn picked(asked: &Value) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// `canvasQuickMenu` of `ringShapes`: the shapes picked that a library still has, the plain box
+/// `canvasQuickMenu` of `ringShapes`: the first six shapes picked that a library still has, the plain box
 /// where there is none, then "Add existing object".
 fn on_canvas(opened: &Opened, asked: &Value) -> Result<Vec<Value>, Fault> {
     let picked = picked(asked);
@@ -34,27 +37,34 @@ fn on_canvas(opened: &Opened, asked: &Value) -> Result<Vec<Value>, Fault> {
     let libraries = libraries(&icons);
     let find = |(name, label): &(&str, &str)| {
         let library = libraries.iter().find(|library| library.name == *name)?;
-        let shape = library.shapes.iter().find(|shape| shape.label == *label)?;
-        Some((library.name, shape))
+        let shapes = &library.shapes;
+        // `shapeNamed`: by its name, else by that of a thing of its language ("Rust trait").
+        if let Some(shape) = shapes.iter().find(|shape| shape.label == *label) {
+            return Some((library.name, shape, None));
+        }
+        let mut variants = shapes.iter().map(|shape| (shape, shape.variant(label)));
+        let (shape, variant) = variants.find(|(_, variant)| variant.is_some())?;
+        Some((library.name, shape, variant))
     };
-    let mut shapes: Vec<_> = picked.iter().filter_map(find).collect();
+    let mut shapes: Vec<_> = picked.iter().filter_map(find).take(OFFERED).collect();
     if shapes.is_empty() {
-        shapes.extend(
-            libraries
-                .first()
-                .map(|basic| (basic.name, &basic.shapes[0])),
-        );
+        let basic = libraries.first();
+        shapes.extend(basic.map(|basic| (basic.name, &basic.shapes[0], None)));
     }
     let mut items: Vec<Value> = (shapes.into_iter().enumerate())
-        .map(|(at, (library, shape))| {
-            // In sentence case, as a menu says it (J154); a product keeps its name as it is written.
-            let name = match shape.icon {
-                Some(_) => shape.label.to_string(),
+        .map(|(at, (library, shape, variant))| {
+            // In sentence case, as a menu says it (J154); a product and a language keep their names.
+            let name = match &variant {
+                Some(variant) => variant.clone(),
+                None if shape.icon.is_some() || !shape.constructs.is_empty() => shape.label.into(),
                 None => js::lower(shape.label),
             };
-            let mut told = shape.told(true);
+            let mut told = match &variant {
+                Some(variant) => shape.told_as(variant),
+                None => shape.told(true),
+            };
             told.insert("library".into(), json!(library));
-            told.insert("add".into(), shape.add(None));
+            told.insert("add".into(), shape.add(variant));
             json!({ "key": at.to_string(), "says": format!("Add {name}"), "shape": told })
         })
         .collect();

@@ -367,6 +367,21 @@ export interface FoundShape extends Shape {
   library: string
 }
 
+/** A shape as one of its variants, which it then starts as: Rust as "Rust trait". */
+const asVariant = ({ variants: _, ...plain }: Shape, { technology }: { technology: string }, library: string): FoundShape => ({ ...plain, label: technology, technology, library })
+
+/** The shape a library has by a name, or by that of one of its variants, as the search below finds it. */
+export function shapeNamed(libraries: readonly ShapeLibrary[], library: string, label: string): FoundShape | undefined {
+  const shapes = libraries.find((l) => l.name === library)?.shapes ?? []
+  const named = shapes.find((shape) => shape.label === label)
+  if (named) return { ...named, library }
+  for (const shape of shapes) {
+    const variant = shape.variants?.find(({ technology }) => technology === label)
+    if (variant) return asVariant(shape, variant, library)
+  }
+  return undefined
+}
+
 /**
  * The shapes of the libraries that a search finds: by a part of their name, of what they are
  * for, or of their library's name; every word of the search has to be found. Those found by
@@ -384,7 +399,7 @@ export function searchShapes(libraries: readonly ShapeLibrary[], query: string):
       // What it has, before what is said about it: "trait" is a Rust trait, not Rust as it starts.
       const as = (variants ?? [])
         .filter((variant) => has(`${shape.label} ${variant.word} ${library.name}`))
-        .map((variant) => ({ ...plain, label: variant.technology, technology: variant.technology, library: library.name }))
+        .map((variant) => asVariant(shape, variant, library.name))
       if (as.length > 0) return as
       return has(`${shape.label} ${shape.about} ${library.name}`) ? [{ ...plain, library: library.name }] : []
     }),

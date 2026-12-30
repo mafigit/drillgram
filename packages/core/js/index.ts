@@ -1331,7 +1331,7 @@ export interface LibraryShape {
 export type OfferedShape = LibraryShape & { says: string; add: Record<string, unknown> }
 
 export interface QuickMenuAsked extends AppIconsGiven {
-  /** The shapes this reader picked, the latest first, each by its library and label; the client keeps the last six. */
+  /** The shapes this reader picked, the latest first, each by its library and label: the first six there still are, are offered. On a pick keep it, and after it the others offered. */
   recent?: readonly { library: string; label: string }[]
   /** The card it is opened on, by its id; none: the empty canvas. */
   card?: string

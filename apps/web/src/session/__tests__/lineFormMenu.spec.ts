@@ -28,7 +28,8 @@ describe('what the form of a line asks', () => {
   })
 
   it('asks an association for its ends, and a link and a communication path, which have them too', () => {
-    for (const kind of ['Association', 'Aggregation', 'Composition', 'CommunicationPath', 'Link'] as const) expect(ids({ umlShown: true, kind })).toEqual(['label', 'technology', 'uml.kind', ...ENDS])
+    for (const kind of ['Association', 'Aggregation', 'Composition', 'CommunicationPath'] as const) expect(ids({ umlShown: true, kind })).toEqual(['label', 'technology', 'uml.kind', ...ENDS])
+    expect(ids({ umlShown: true, kind: 'Link' })).toEqual(['label', 'technology', 'uml.kind', ...ENDS, 'uml.association'])
     expect(ids({ umlShown: true, kind: 'Generalization' })).toEqual(['label', 'technology', 'uml.kind'])
     const [multiplicity, role, navigable] = lineFormMenu(asked({ umlShown: true, kind: 'Association' })).fields.slice(3)
     expect(multiplicity).toEqual({ id: 'uml.source.multiplicity', as: 'text', label: 'Source multiplicity', hint: '1', title: 'Multiplicity at the source', under: 'Style' })
@@ -41,8 +42,35 @@ describe('what the form of a line asks', () => {
     expect(ids({ sysmlShown: true })).toEqual(['label', 'sysml.kind'])
     expect(ids({ sysmlShown: true, technology: 'HTTPS' })).toEqual(['label', 'technology', 'sysml.kind'])
     // What says its parts has them for its label.
-    expect(ids({ umlShown: true, kind: 'Transition' })).toEqual(['uml.kind'])
-    expect(ids({ sysmlShown: true, sysmlKind: 'Succession' })).toEqual(['sysml.kind'])
+    expect(ids({ umlShown: true, kind: 'Transition' })).toEqual(['trigger', 'guard', 'effect', 'uml.kind'])
+    expect(ids({ sysmlShown: true, sysmlKind: 'Transition' })).toEqual(['trigger', 'guard', 'effect', 'sysml.kind'])
+    expect(ids({ sysmlShown: true, sysmlKind: 'Succession' })).toEqual(['guard', 'sysml.kind'])
+    // In UML too it has its label: what it is there comes first.
+    expect(ids({ umlShown: true, kind: 'Dependency', sysmlShown: true, sysmlKind: 'Transition' })).toEqual(['label', 'technology', 'uml.kind', 'sysml.kind'])
+  })
+
+  it('asks an extend for its extension point, and a flow of an activity for its guard and whether it interrupts (J104, J106)', () => {
+    expect(lineFormMenu(asked({ umlShown: true, kind: 'Extend' })).fields.at(-1)).toEqual({ id: 'uml.extensionPoint', as: 'text', label: 'Extension point', hint: 'Extension point', title: 'Where it extends the use case, e.g. Discount', under: 'Style' })
+    for (const kind of ['ControlFlow', 'ObjectFlow'] as const) {
+      expect(lineFormMenu(asked({ umlShown: true, kind })).fields.slice(3)).toEqual([
+        { id: 'guard', as: 'text', label: 'Guard', hint: '[guard]', title: 'The guard: when the flow is taken', under: 'Style' },
+        { id: 'uml.interrupting', as: 'check', label: 'Interrupting', title: 'It stops what runs in the region it leaves', under: 'Style' },
+      ])
+    }
+  })
+
+  it('asks a SysML line for the parts its kind has, and a connection and an interface for what they carry (J143, J147)', () => {
+    const parts = (sysmlKind: LineFormAsked['sysmlKind']) => ids({ sysmlShown: true, sysmlKind }).slice(2)
+    expect(parts('FlowUsage')).toEqual(['sysml.item', 'sysml.type', 'sysml.sourceChain', 'sysml.targetChain'])
+    expect(parts('ConnectionUsage')).toEqual(['sysml.type', 'sysml.sourceChain', 'sysml.targetChain', 'sysml.flows'])
+    expect(parts('InterfaceUsage')).toEqual(parts('ConnectionUsage'))
+    expect(parts('Require')).toEqual(['sysml.multiplicity'])
+    expect(parts('Specialization')).toEqual([])
+    const flows = lineFormMenu(asked({ sysmlShown: true, sysmlKind: 'ConnectionUsage' })).fields.at(-1)!
+    expect(flows).toMatchObject({ as: 'entries', label: 'Flows it carries', row: 'Flow', adds: { label: 'Add flow', focus: 'item' }, under: 'Style' })
+    // One that is added says nothing yet, and what it says is what it is asked.
+    expect(flows.adds!.entry).toEqual({ kind: 'flow', name: '', type: '', item: '', runs: 'forward' })
+    expect(flows.parts!.map(({ id }) => id)).toEqual(Object.keys(flows.adds!.entry))
   })
 
   it('opens Style where a look or a kind was picked, and on a view in UML or SysML (#57)', () => {

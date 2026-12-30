@@ -11,11 +11,11 @@ import { floatingPanels, placeLineForm } from './formPlace'
 import type { Box } from './geometry'
 import { LINE_DASHES } from './lineStyles'
 import { rectOf, useCanvasSurface, viewOf } from './surface'
-import { SYSML_LINE_FIELD, newFlowRow, sysmlLineCarries, sysmlLineFieldsOf } from './sysmlLineForm'
+import { newFlowRow } from './sysmlLineForm'
+import type { SysmlFlowRow, SysmlLineField } from './sysmlLineForm'
 import { CARD_SELECTOR } from './things'
 import { CANVAS_ACTIONS } from './types'
 import type { ObjectNode } from './types'
-import { isFlowKind } from './umlForm'
 import FormOptions from '../FormOptions.vue'
 import { lineFormMenu } from '@/session/lineFormMenu'
 import type { FormField } from '@/session/boxFormMenu'
@@ -68,8 +68,7 @@ const umlShown = computed(() => actions.umlView.value || umlLatched.value || uml
 const sysmlLatched = ref(false)
 const sysmlEnd = computed(() => ends.value.some(({ data }) => data?.sysml !== undefined))
 const sysmlShown = computed(() => actions.sysmlView.value || sysmlLatched.value || sysmlEnd.value)
-// What it asks, and in what words (`lineFormMenu`); what a transition, a flow, an extend, a link and a kind of
-// SysML ask beside that stands here.
+// What it asks, and in what words (`lineFormMenu`).
 const menu = computed(() =>
   lineFormMenu({
     kind: actions.labelKind.value,
@@ -87,6 +86,13 @@ const ENDS = [
   ['source', { multiplicity: 'sourceMultiplicity', role: 'sourceRole', navigable: 'sourceNavigable' }],
   ['target', { multiplicity: 'targetMultiplicity', role: 'targetRole', navigable: 'targetNavigable' }],
 ] as const
+/** A transition, a SysML one and a succession say their parts instead of a label (J105, SysML 6/10). */
+const parts = computed(() => menu.value.fields.filter(({ id, under }) => !under && (id === 'trigger' || id === 'guard' || id === 'effect')) as (FormField & { id: 'trigger' | 'guard' | 'effect' })[])
+/** What an extend and a link say besides, saved with the label. */
+const OWN = [['uml.association', 'association'], ['uml.extensionPoint', 'extensionPoint']] as const
+/** A SysML line's item, type and chains (J143), by the part each says. */
+const sysmlParts = computed(() => menu.value.fields.filter(({ id, as }) => id.startsWith('sysml.') && as === 'text').map((field) => ({ field, part: field.id.slice('sysml.'.length) as SysmlLineField })))
+type FlowPart = Exclude<keyof SysmlFlowRow, 'from'>
 const said = ({ label, hint, title }: FormField) => ({ 'aria-label': label, title, ...(hint !== undefined && { placeholder: hint }) })
 // It is there for as long as one line is being labelled, and starts as that line is.
 styleOpen.value = menu.value.open.includes('Style') || styleRemembered()
@@ -154,27 +160,12 @@ const formStyle = computed(() => {
     <!-- On a narrow screen the technology goes to a line of its own. Each field says its name over it (J127). -->
     <div class="flex flex-wrap items-end gap-1">
     <!-- A transition of a state machine (J105) says its trigger, guard and effect, each in a
-         field of its own: its line says them as UML writes them. -->
-    <!-- A SysML succession (SysML 6/10) says its guard alone, in the field of a transition's guard. -->
-    <template v-if="actions.labelKind.value === '' && actions.labelSysmlKind.value === 'Succession'">
-      <label class="flex w-40 grow flex-col gap-0.5">
-        <span class="field-label px-1">Guard</span>
-        <Input v-model="actions.newEnds.value.guard" v-focus.select aria-label="Guard" placeholder="[Guard]" title="What must hold for it to be taken" class="h-8" />
-      </label>
-    </template>
-    <!-- So does a SysML transition (SysML 6/10) its trigger, guard and effect. -->
-    <template v-else-if="actions.labelKind.value === 'Transition' || (actions.labelKind.value === '' && actions.labelSysmlKind.value === 'Transition')">
-      <label class="flex w-28 grow flex-col gap-0.5">
-        <span class="field-label px-1">Trigger</span>
-        <Input v-model="actions.newEnds.value.trigger" v-focus.select aria-label="Trigger" placeholder="e.g. tick" title="The event that fires it" class="h-8" />
-      </label>
-      <label class="flex w-28 grow flex-col gap-0.5">
-        <span class="field-label px-1">Guard</span>
-        <Input v-model="actions.newEnds.value.guard" aria-label="Guard" placeholder="[Guard]" title="What must hold for it to fire" class="h-8" />
-      </label>
-      <label class="flex w-28 grow flex-col gap-0.5">
-        <span class="field-label px-1">Effect</span>
-        <Input v-model="actions.newEnds.value.effect" aria-label="Effect" placeholder="/ Effect" title="What it does when it fires" class="h-8" />
+         field of its own: its line says them as UML writes them. So does a SysML transition, and a
+         SysML succession its guard alone (SysML 6/10). -->
+    <template v-if="parts.length > 0">
+      <label v-for="(field, index) in parts" :key="`${parts.length} ${field.id}`" class="flex grow flex-col gap-0.5" :class="parts.length === 1 ? 'w-40' : 'w-28'">
+        <span class="field-label px-1">{{ field.label }}</span>
+        <Input v-model="actions.newEnds.value[field.id]" v-focus.select="index === 0" v-bind="said(field)" class="h-8" />
       </label>
     </template>
     <!-- A SysML line is named, as SysML names a connection; it has no technology (J176): C4's
@@ -268,31 +259,18 @@ const formStyle = computed(() => {
           <FormOptions :choices="at[`uml.${end}.navigable`]!.choices" />
         </select>
       </template>
-      <!-- The association a link is an instance of (J110), by its name: saved with the label, shown on the line. -->
-      <Input
-        v-if="actions.labelKind.value === 'Link'"
-        v-model="actions.newEnds.value.association"
-        aria-label="Association"
-        placeholder="Association"
-        title="The association it is an instance of, e.g. places"
-        class="h-7 w-32 px-1.5 text-xs"
-      />
-      <!-- Where an extend extends its use case (UML 3/15): saved with the label, shown after «extend». -->
-      <Input
-        v-if="actions.labelKind.value === 'Extend'"
-        v-model="actions.newEnds.value.extensionPoint"
-        aria-label="Extension point"
-        placeholder="Extension point"
-        title="Where it extends the use case, e.g. Discount"
-        class="h-7 w-32 px-1.5 text-xs"
-      />
+      <!-- The association a link is an instance of (J110), by its name, and where an extend extends its
+           use case (UML 3/15): saved with the label, shown on the line. -->
+      <template v-for="[id, part] in OWN" :key="id">
+        <Input v-if="at[id]" v-model="actions.newEnds.value[part]" v-bind="said(at[id])" class="h-7 w-32 px-1.5 text-xs" />
+      </template>
       <!-- A flow of an activity (J106): its guard, drawn in brackets where it leaves, and
            whether it interrupts the region it leaves; saved with the label. -->
-      <template v-if="isFlowKind(actions.labelKind.value)">
-        <Input v-model="actions.newEnds.value.guard" aria-label="Guard" placeholder="[guard]" title="The guard: when the flow is taken" class="h-7 w-24 px-1.5 text-xs" />
-        <label class="text-muted-foreground flex items-center gap-1 text-xs" title="It stops what runs in the region it leaves">
+      <template v-if="at['guard']?.under && at['uml.interrupting']">
+        <Input v-model="actions.newEnds.value.guard" v-bind="said(at['guard'])" class="h-7 w-24 px-1.5 text-xs" />
+        <label class="text-muted-foreground flex items-center gap-1 text-xs" :title="at['uml.interrupting'].title">
           <input v-model="actions.newEnds.value.interrupting" type="checkbox" class="accent-primary size-3.5" />
-          Interrupting
+          {{ at['uml.interrupting'].label }}
         </label>
       </template>
     </div>
@@ -311,53 +289,44 @@ const formStyle = computed(() => {
         </select>
       </label>
       <!-- A line of the interconnection view (SysML 4/10, J143): its item, type and the chains of its ends, as SysML writes them; saved with the label. -->
-      <label v-for="field in sysmlLineFieldsOf(actions.labelSysmlKind.value)" :key="field" class="flex flex-col gap-0.5">
-        <span class="field-label px-1">{{ SYSML_LINE_FIELD[field].label }}</span>
-        <Input
-          v-model="actions.newSysmlLine.value[field]"
-          :aria-label="SYSML_LINE_FIELD[field].label"
-          :placeholder="SYSML_LINE_FIELD[field].placeholder"
-          :title="SYSML_LINE_FIELD[field].title"
-          class="h-7 w-36 px-1.5 text-xs"
-        />
+      <label v-for="{ field, part } in sysmlParts" :key="part" class="flex flex-col gap-0.5">
+        <span class="field-label px-1">{{ field.label }}</span>
+        <Input v-model="actions.newSysmlLine.value[part]" v-bind="said(field)" class="h-7 w-36 px-1.5 text-xs" />
       </label>
     </div>
     <!-- The flows and messages a connection or an interface carries (SysML 4/10, J143), a row each,
          as SysML declares them in its body; saved with the label. A row added takes the cursor in its item. -->
-    <div v-if="sysmlShown && sysmlLineCarries(actions.labelSysmlKind.value)" role="group" aria-label="Flows it carries" class="flex flex-col gap-1 px-1">
+    <div v-if="at['sysml.flows']" role="group" :aria-label="at['sysml.flows'].label" class="flex flex-col gap-1 px-1">
       <div v-for="(flow, index) in actions.newSysmlLine.value.flows" :key="index" class="flex flex-wrap items-center gap-1">
-        <select v-model="flow.kind" :aria-label="`Flow ${index + 1} kind`" title="A flow of items, or a message" class="form-select h-7 w-auto py-0 text-xs">
-          <option value="flow">Flow</option>
-          <option value="message">Message</option>
-        </select>
-        <Input v-model="flow.name" :aria-label="`Flow ${index + 1} name`" placeholder="name" title="Its name, if it has one" class="h-7 w-20 px-1.5 text-xs" />
-        <Input v-model="flow.type" :aria-label="`Flow ${index + 1} type`" placeholder="FlowDef" title="What it is typed by: a flow definition" class="h-7 w-20 px-1.5 text-xs" />
-        <Input v-model="flow.item" v-focus="flow.from === undefined" :aria-label="`Flow ${index + 1} item`" placeholder="Item" title="What it carries, as SysML writes it after &quot;of&quot;: Fuel" class="h-7 w-20 px-1.5 text-xs" />
-        <select
-          :value="flow.reversed ? 'back' : 'forward'"
-          :aria-label="`Flow ${index + 1} runs`"
-          title="The way it runs along the line"
-          class="form-select h-7 w-auto py-0 text-xs"
-          @change="flow.reversed = ($event.target as HTMLSelectElement).value === 'back'"
-        >
-          <option value="forward">source → target</option>
-          <option value="back">target → source</option>
-        </select>
+        <template v-for="part in at['sysml.flows'].parts" :key="part.id">
+          <select v-if="part.choices" v-model="flow[part.id as FlowPart]" :aria-label="`${at['sysml.flows'].row} ${index + 1} ${part.label}`" :title="part.title" class="form-select h-7 w-auto py-0 text-xs">
+            <FormOptions :choices="part.choices" />
+          </select>
+          <Input
+            v-else
+            v-model="flow[part.id as FlowPart]"
+            v-focus="flow.from === undefined && part.id === at['sysml.flows'].adds?.focus"
+            :aria-label="`${at['sysml.flows'].row} ${index + 1} ${part.label}`"
+            :placeholder="part.hint"
+            :title="part.title"
+            class="h-7 w-20 px-1.5 text-xs"
+          />
+        </template>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           class="text-muted-foreground"
-          :aria-label="`Remove flow ${index + 1}`"
-          title="Take this flow off the line"
+          :aria-label="`${at['sysml.flows'].removes?.label} ${index + 1}`"
+          :title="at['sysml.flows'].removes?.title"
           @click="actions.newSysmlLine.value.flows.splice(index, 1)"
         >
           <XIcon aria-hidden="true" />
         </Button>
       </div>
-      <Button type="button" variant="ghost" size="sm" class="text-muted-foreground self-start" title="Add a flow or a message this line carries" @click="actions.newSysmlLine.value.flows.push(newFlowRow())">
+      <Button type="button" variant="ghost" size="sm" class="text-muted-foreground self-start" :title="at['sysml.flows'].adds?.title" @click="actions.newSysmlLine.value.flows.push(newFlowRow())">
         <PlusIcon data-icon="inline-start" aria-hidden="true" />
-        Add flow
+        {{ at['sysml.flows'].adds?.label }}
       </Button>
     </div>
     <!-- The style of the line (J85): solid, dashed or dotted; a press draws it so at once. -->

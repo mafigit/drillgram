@@ -22,15 +22,21 @@ export interface FormChoice {
 /** One field of a form. */
 export interface FormField {
   id: string
-  /** `lines`: a text over several lines, as it is. */
-  as: 'text' | 'lines' | 'markdown' | 'check' | 'choice' | 'rows' | 'columns'
+  /** `lines`: a text over several lines, as it is; `entries`: a list of things that say what `parts` ask, a text each by its id. */
+  as: 'text' | 'lines' | 'markdown' | 'check' | 'choice' | 'rows' | 'columns' | 'entries'
   label: string
   /** What an empty field shows. */
   hint?: string
   /** What it is for, where its label is too short to say it. */
   title?: string
-  /** Of rows, what one is called. */
+  /** Of rows and entries, what one is called. */
   row?: string
+  /** Of entries, what each is asked. What else an entry says stays in it as it is. */
+  parts?: readonly FormField[]
+  /** Of entries, the button that adds one, the `entry` it adds, and its part that gets the cursor. */
+  adds?: { label: string; title: string; entry: Readonly<Record<string, string>>; focus: string }
+  /** Of entries, the button that takes one away. */
+  removes?: { label: string; title: string }
   /** The most characters it takes. */
   max?: number
   choices?: readonly FormChoice[]

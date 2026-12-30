@@ -11,14 +11,14 @@ import type { SysmlConnection, SysmlConnectionMetaclass, SysmlLineFlow } from '@
 export const SYSML_LINE_FIELDS = ['item', 'type', 'sourceChain', 'targetChain', 'multiplicity'] as const
 export type SysmlLineField = (typeof SYSML_LINE_FIELDS)[number]
 
-/** A flow or a message a connection carries, as its row in the form says it. */
+/** A flow or a message a connection carries, as its row in the form says it: a text each. */
 export interface SysmlFlowRow {
   kind: SysmlLineFlow['kind']
   name: string
   type: string
   item: string
-  /** It runs from the line's target to its source. */
-  reversed: boolean
+  /** `back`: from the line's target to its source. */
+  runs: 'forward' | 'back'
   /** Which of the line's flows it shows, by its place among them; absent for one added in the form. */
   from?: number
 }
@@ -26,8 +26,8 @@ export interface SysmlFlowRow {
 export type SysmlLineForm = Record<SysmlLineField, string> & { flows: SysmlFlowRow[] }
 
 /** A row for a flow added in the form: a flow of nothing said yet, from the line's source to its target. */
-export function newFlowRow(): SysmlFlowRow {
-  return { kind: 'flow', name: '', type: '', item: '', reversed: false }
+export function newFlowRow(): Omit<SysmlFlowRow, 'from'> {
+  return { kind: 'flow', name: '', type: '', item: '', runs: 'forward' }
 }
 
 /** Whether a line of this metaclass carries flows and messages: a connection, an interface. */
@@ -53,7 +53,7 @@ export function sysmlLineFieldsOf(metaclass: SysmlConnectionMetaclass | ''): Sys
 
 /** The form of what a line says; empty fields for what it does not. */
 export function sysmlLineFormOf(sysml: SysmlConnection | undefined): SysmlLineForm {
-  const flows = (sysml?.flows ?? []).map((flow, from): SysmlFlowRow => ({ kind: flow.kind, name: flow.name ?? '', type: flow.type ?? '', item: flow.item ?? '', reversed: flow.isReversed === true, from }))
+  const flows = (sysml?.flows ?? []).map((flow, from): SysmlFlowRow => ({ kind: flow.kind, name: flow.name ?? '', type: flow.type ?? '', item: flow.item ?? '', runs: flow.isReversed ? 'back' : 'forward', from }))
   return { item: sysml?.item ?? '', type: sysml?.type ?? '', sourceChain: sysml?.sourceChain ?? '', targetChain: sysml?.targetChain ?? '', multiplicity: sysml?.multiplicity ?? '', flows }
 }
 
@@ -65,7 +65,7 @@ const partsOf = ({ text: _text, ...parts }: SysmlLineFlow) => parts
  * that the export writes it as it came in), else one of the row's parts alone, written from them.
  */
 function flowOfRow(row: SysmlFlowRow, before: readonly SysmlLineFlow[]): SysmlLineFlow {
-  const fresh: SysmlLineFlow = { kind: row.kind, name: row.name, type: row.type, item: row.item, ...(row.reversed && { isReversed: true as const }) }
+  const fresh: SysmlLineFlow = { kind: row.kind, name: row.name, type: row.type, item: row.item, ...(row.runs === 'back' && { isReversed: true as const }) }
   const was = row.from === undefined ? undefined : before[row.from]
   const tidy = tidySysmlConnection({ metaclass: 'ConnectionUsage', flows: [fresh] })?.flows?.[0] ?? { kind: row.kind }
   return was !== undefined && JSON.stringify(partsOf(was)) === JSON.stringify(tidy) ? was : tidy

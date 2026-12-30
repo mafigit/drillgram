@@ -71,10 +71,10 @@ describe('the flows a SysML connection carries in its form (J143)', () => {
 
   it('shows each as a row: its kind, name, type, item and the way it runs', () => {
     expect(sysmlLineFormOf(FEED).flows).toEqual([
-      { kind: 'flow', name: '', type: '', item: 'Fuel', reversed: false, from: 0 },
-      { kind: 'message', name: '', type: '', item: 'Ping', reversed: true, from: 1 },
+      { kind: 'flow', name: '', type: '', item: 'Fuel', runs: 'forward', from: 0 },
+      { kind: 'message', name: '', type: '', item: 'Ping', runs: 'back', from: 1 },
     ])
-    expect(newFlowRow()).toEqual({ kind: 'flow', name: '', type: '', item: '', reversed: false })
+    expect(newFlowRow()).toEqual({ kind: 'flow', name: '', type: '', item: '', runs: 'forward' })
   })
 
   it('keeps a flow not edited as it was read, its text too; one edited loses its text and is written from its parts', () => {
@@ -82,7 +82,7 @@ describe('the flows a SysML connection carries in its form (J143)', () => {
     expect(sysmlOfLineForm(form, FEED)).toEqual(FEED)
     form.flows[0]!.item = ' Diesel '
     form.flows[0]!.name = 'fuel'
-    form.flows[1]!.reversed = false
+    form.flows[1]!.runs = 'forward'
     expect(sysmlOfLineForm(form, FEED).flows).toEqual([{ kind: 'flow', name: 'fuel', item: 'Diesel' }, { kind: 'message', item: 'Ping' }])
   })
 

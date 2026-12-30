@@ -1,15 +1,14 @@
 import { isSysmlBehaviourLine, parseTransitionLabel, sameSysml, sameUml, tidySysmlConnection, tidyUmlConnection } from '@drillgram/model'
 import type { Connection, SysmlConnection, SysmlConnectionMetaclass, WorkspaceEvent } from '@drillgram/model'
 import { SYSML_RELATIONSHIP_KINDS, SYSML_RELATIONSHIP_LABEL } from '../components/canvas/sysmlForm'
-import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from '../components/canvas/sysmlLineForm'
+import { SYSML_LINE_FIELD, newFlowRow, sysmlLineCarries, sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from '../components/canvas/sysmlLineForm'
 import type { SysmlLineForm } from '../components/canvas/sysmlLineForm'
-import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, endsFormOf, hasEnds, relationshipKindOf, umlOfKind } from '../components/canvas/umlForm'
+import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, endsFormOf, hasEnds, isFlowKind, relationshipKindOf, umlOfKind } from '../components/canvas/umlForm'
 import type { EndsForm, RelationshipKind } from '../components/canvas/umlForm'
 import type { FormChoice, FormField } from './boxFormMenu'
 
 // The form of a line (J2, J37, J89): what it holds, what it asks, what a kind picked in it changes at once and
-// what it saves. LineForm.vue shows it and DiagramEditor.vue makes its changes; what a transition, a flow, an extend,
-// a link and a kind of SysML ask beside these fields the page still knows itself. The core says the same
+// what it saves. LineForm.vue shows it and DiagramEditor.vue makes its changes. The core says the same
 // (`session_editor`, packages/core/src/session/forms/), for the native apps.
 
 /** What the form of a line holds as it is typed. */
@@ -58,9 +57,19 @@ const endFields = (end: 'source' | 'target', other: 'source' | 'target', hint: s
 ]
 const END_FIELDS: readonly FormField[] = [...endFields('source', 'target', '1'), ...endFields('target', 'source', '*')]
 
+/** The parts of a transition (J105), a SysML one too (SysML 6/10), in fields of their own: its line says them as UML writes them. */
+const TRANSITION: readonly FormField[] = [
+  { id: 'trigger', as: 'text', label: 'Trigger', hint: 'e.g. tick', title: 'The event that fires it' },
+  { id: 'guard', as: 'text', label: 'Guard', hint: '[Guard]', title: 'What must hold for it to fire' },
+  { id: 'effect', as: 'text', label: 'Effect', hint: '/ Effect', title: 'What it does when it fires' },
+]
+/** A SysML succession says its guard alone. */
+const SUCCESSION: readonly FormField[] = [{ id: 'guard', as: 'text', label: 'Guard', hint: '[Guard]', title: 'What must hold for it to be taken' }]
+
 /** Its label and its technology. A line whose parts are its label asks for those (J105, SysML 6/10). */
-function says({ kind, sysmlKind, technology, sysmlShown }: LineFormAsked): FormField[] {
-  if (kind === 'Transition' || (kind === '' && isSysmlBehaviourLine(sysmlKind))) return []
+function says({ kind, sysmlKind, technology, sysmlShown }: LineFormAsked): readonly FormField[] {
+  if (kind === 'Transition' || (kind === '' && sysmlKind === 'Transition')) return TRANSITION
+  if (kind === '' && sysmlKind === 'Succession') return SUCCESSION
   // A SysML line is named, as SysML names a connection; it has no technology (J176). One that has one keeps its field.
   if (sysmlShown && kind === '' && !technology) return [{ id: 'label', as: 'text', label: 'Name', hint: 'e.g. fuelLine' }]
   return [
@@ -69,6 +78,49 @@ function says({ kind, sysmlKind, technology, sysmlShown }: LineFormAsked): FormF
   ]
 }
 
+/** What a kind of UML says beside its label: its ends, or a part of its own. */
+function umlParts(kind: RelationshipKind | ''): readonly FormField[] {
+  const own = (id: string, label: string, title: string): FormField => ({ id: `uml.${id}`, as: 'text', label, hint: label, title, under: STYLE })
+  // The association a link is an instance of (J110), by its name; the line shows it.
+  if (kind === 'Link') return [...END_FIELDS, own('association', 'Association', 'The association it is an instance of, e.g. places')]
+  if (hasEnds(kind)) return END_FIELDS
+  // Where an extend extends its use case (UML 3/15), shown after «extend».
+  if (kind === 'Extend') return [own('extensionPoint', 'Extension point', 'Where it extends the use case, e.g. Discount')]
+  // A flow of an activity (J106): its guard, drawn in brackets where it leaves, and whether it interrupts the region it leaves.
+  if (!isFlowKind(kind)) return []
+  return [
+    { id: 'guard', as: 'text', label: 'Guard', hint: '[guard]', title: 'The guard: when the flow is taken', under: STYLE },
+    { id: 'uml.interrupting', as: 'check', label: 'Interrupting', title: 'It stops what runs in the region it leaves', under: STYLE },
+  ]
+}
+
+/** The flows and messages a connection or an interface carries (SysML 4/10, J143), as SysML declares them in its body. */
+const FLOWS: FormField = {
+  id: 'sysml.flows',
+  as: 'entries',
+  label: 'Flows it carries',
+  row: 'Flow',
+  parts: [
+    { id: 'kind', as: 'choice', label: 'kind', title: 'A flow of items, or a message', choices: [{ value: 'flow', label: 'Flow' }, { value: 'message', label: 'Message' }] },
+    { id: 'name', as: 'text', label: 'name', hint: 'name', title: 'Its name, if it has one' },
+    { id: 'type', as: 'text', label: 'type', hint: 'FlowDef', title: 'What it is typed by: a flow definition' },
+    { id: 'item', as: 'text', label: 'item', hint: 'Item', title: 'What it carries, as SysML writes it after "of": Fuel' },
+    { id: 'runs', as: 'choice', label: 'runs', title: 'The way it runs along the line', choices: [{ value: 'forward', label: 'source → target' }, { value: 'back', label: 'target → source' }] },
+  ],
+  adds: { label: 'Add flow', title: 'Add a flow or a message this line carries', entry: newFlowRow(), focus: 'item' },
+  removes: { label: 'Remove flow', title: 'Take this flow off the line' },
+  under: STYLE,
+}
+
+/** What a kind of SysML says beside its name (J143): its item, type and the chains of its ends, as SysML writes them, and what it carries. */
+const sysmlParts = (kind: SysmlConnectionMetaclass | ''): FormField[] => [
+  ...sysmlLineFieldsOf(kind).map((part): FormField => {
+    const { label, placeholder, title } = SYSML_LINE_FIELD[part]
+    return { id: `sysml.${part}`, as: 'text', label, hint: placeholder, title, under: STYLE }
+  }),
+  ...(sysmlLineCarries(kind) ? [FLOWS] : []),
+]
+
 /** What the form of a line asks, as it stands. A kind picked in it is saved at once, and may make another form. */
 export function lineFormMenu(asked: LineFormAsked): { fields: FormField[]; open: string[] } {
   const { kind, sysmlKind, umlShown, sysmlShown, modelled, styled } = asked
@@ -76,8 +128,9 @@ export function lineFormMenu(asked: LineFormAsked): { fields: FormField[]; open:
     fields: [
       ...says(asked),
       ...(umlShown ? [{ id: 'uml.kind', as: 'choice', label: 'UML relationship', choices: KIND_CHOICES, under: STYLE, asks: 'save' } as const] : []),
-      ...(umlShown && hasEnds(kind) ? END_FIELDS : []),
+      ...(umlShown ? umlParts(kind) : []),
       ...(sysmlShown ? [{ id: 'sysml.kind', as: 'choice', label: 'SysML kind', choices: SYSML_CHOICES, under: STYLE, asks: 'save' } as const] : []),
+      ...(sysmlShown ? sysmlParts(sysmlKind) : []),
     ],
     // Open where a look or a kind was picked, and where the kind of a relationship comes first (#57).
     open: styled || modelled || kind !== '' || sysmlKind !== '' ? [STYLE] : [],

@@ -107,16 +107,12 @@ describe('the form of a box, opened and saved with nothing typed', () => {
     expect(after.sysml).not.toHaveProperty('flows')
   })
 
-  it('keeps the outline a box was given, what it is in UML and in SysML beside it', async () => {
-    const lost: string[] = []
-    for (const of of [{ uml: umlBoxes[0]! }, { sysml: sysmlBoxes[0]! }, {}])
-      for (const shape of BOX_SHAPES) {
-        // A plain note is named by its text.
-        const ws = boxOf('box', { ...of, shape, ...(!('uml' in of || 'sysml' in of) && { description: 'Box' }), ...(shape === 'table' && { columns: [{ name: 'id', type: 'uuid', key: 'primary' }, { name: 'at' }] }) })
-        const after = await saved(ws)
-        if (JSON.stringify(after) !== JSON.stringify(ws.model.objects[0])) lost.push(`${Object.keys(of)[0] ?? 'plain'} ${shape}: now ${after.shape}`)
-      }
-    expect(lost).toEqual([])
+  it.each(BOX_SHAPES.map((shape) => [shape]))('keeps the outline %s a box was given, what it is in UML and in SysML beside it', async (shape) => {
+    for (const of of [{ uml: umlBoxes[0]! }, { sysml: sysmlBoxes[0]! }, {}]) {
+      // A plain note is named by its text.
+      const ws = boxOf('box', { ...of, shape, ...(!('uml' in of || 'sysml' in of) && { description: 'Box' }), ...(shape === 'table' && { columns: [{ name: 'id', type: 'uuid', key: 'primary' }, { name: 'at' }] }) })
+      expect(JSON.stringify(await saved(ws)), Object.keys(of)[0] ?? 'plain').toBe(JSON.stringify(ws.model.objects[0]))
+    }
   })
 
   it('gives a box the outline of the kind picked in the form, and a new one that of the kind it starts as', async () => {

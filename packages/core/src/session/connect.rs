@@ -21,8 +21,13 @@ use crate::text::Measure;
 use crate::text::ask::{measured, needs_json};
 use crate::work::did;
 
-/// The steps of `session_look` that are here.
-pub(super) const STEPS: [&str; 3] = ["connect", "connected", "connectTargets"];
+/// The steps of `session_look` that are here. A page lists the cards of "Connect to…" by itself: the last
+/// is the full build's alone.
+pub(super) const STEPS: &[&str] = if cfg!(feature = "full") {
+    &["connect", "connected", "connectTargets"]
+} else {
+    &["connect", "connected"]
+};
 
 const OUTSIDE: &str = "Cards outside the frame are connected on a diagram they are on, not here.";
 
@@ -282,7 +287,7 @@ pub(super) fn step_json(session: &mut Session, what: &str, o: &mut Said) -> Resu
     };
     let answer = match what {
         "connect" => lines.held(lines.end(o)?),
-        "connectTargets" => lines.targets(),
+        "connectTargets" if cfg!(feature = "full") => lines.targets(),
         _ => return dropped(session, &lines, o),
     };
     session.lines = Some(lines);

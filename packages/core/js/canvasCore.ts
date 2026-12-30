@@ -1,6 +1,6 @@
 // What a build of the core answers beside that for a canvas (`CanvasCore`, src/wasm.rs): pictures,
 // sessions worked on by hand. By itself here: a page loads it after it has drawn. What no page asks is in js/fullCanvas.ts.
-import type { CanvasBox, CanvasPoint, CardResized, CardsDropped, CardsHeld, ConnectTarget, ItemDropped, ItemHeld, LineDropped, LineHeld, SessionLook } from './canvas'
+import type { CanvasBox, CanvasPoint, CardResized, CardsDropped, CardsHeld, ItemDropped, ItemHeld, LineDropped, LineHeld, SessionLook } from './canvas'
 import { CoreError, crossingTo, smallCore } from './crossing'
 import type { CoreSource, Crossing, SmallExports } from './crossing'
 import type { CanvasCore, CanvasLogs, CanvasSessions, ClientMeasure, ClientWidthsGiven, RoleFont, SessionState, TextRole } from './index'
@@ -132,10 +132,6 @@ export function canvasCore(crossing: Crossing<CanvasExports>): CanvasCore {
       connected: (handle, line, at, measure = noClient) => {
         const asked = { ...line, handle, do: 'connected', at, widths: [] }
         return measuredRounds(core.session_look, asked, measure) as LineDropped | null | { unported: string }
-      },
-      connectTargets: (handle, card, measure = noClient) => {
-        const asked = { handle, do: 'connectTargets', card, widths: [] }
-        return measuredRounds(core.session_look, asked, measure) as ConnectTarget[] | null | { unported: string }
       },
       dragItem: (handle, pull, measure = noClient) => {
         const asked = { ...pull, handle, do: 'dragItem', widths: [] }

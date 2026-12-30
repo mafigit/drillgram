@@ -2,7 +2,7 @@
 // without the web's code, which moves the view, selects, answers keys and lays text out by itself.
 // By itself here, for a page not to load it.
 import { canvasRules } from './canvas'
-import type { SeenPlace, SessionLook } from './canvas'
+import type { ConnectTarget, SeenPlace, SessionLook } from './canvas'
 import { noClient, textRounds, widthsSoFar } from './canvasCore'
 import type { CanvasExports } from './canvasCore'
 import { CoreError } from './crossing'
@@ -99,6 +99,10 @@ export function fullCanvas(crossing: Crossing<FullCanvasExports>): { text: CoreT
       placeNew: (handle, event, seen, measure = noClient) => {
         const asked = { ...seen, handle, do: 'placeNew', event, widths: [] }
         return measuredRounds(core.session_look, asked, measure) as SeenPlace | { unported: string }
+      },
+      connectTargets: (handle, card, measure = noClient) => {
+        const asked = { handle, do: 'connectTargets', card, widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as ConnectTarget[] | null | { unported: string }
       },
       key: (handle, press, where = {}, open = {}) => answered(ask(core.session_look, { handle, do: 'key', press, where, open })),
     },

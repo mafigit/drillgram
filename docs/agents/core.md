@@ -2196,7 +2196,7 @@ With `held` and names and labels far out it was 4,430 and 1,449 on 2026-12-30.
 **What no page asks is not in it** (2026-12-30: 440 kB less, 125 with gzip). A page moves the view, selects, answers
 keys and Delete by code of its own; the core has the same for a client without that code. So these are the full
 build's alone, though `canvas_rule` and `session_look` are in both: every rule but `edgePan`, every step but those
-of a hand and `select` (`BY_PAGE` in `session/look.rs`), `text_layout`, `session_shown` and `picture_hit`. A
+of a hand and `select` (`BY_PAGE` in `session/look.rs`; `connectTargets` is no hand's), `text_layout`, `session_shown` and `picture_hit`. A
 `cfg!(not(feature = "full"))` before the one call of the rest leaves it out, and the canvas build says that nothing
 is called so. `CanvasCore` has no function for them, so a page that asks for one does not compile. A page that is to ask
 for one more: put it into `BY_PAGE` or `ruled`, into `CanvasCore`, and look at what it weighs.

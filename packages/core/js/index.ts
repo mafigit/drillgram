@@ -989,8 +989,6 @@ export interface CanvasSessions {
    * then asks for, and the label of a connection, the client's forms have.
    */
   connected(handle: number, line: LinePull | { card: string; onto: string }, at?: string, measure?: ClientMeasure): LineDropped | null | { unported: string }
-  /** The cards "Connect to…" on a card lists, in the order they are drawn: every other one but the notes. `null` where the card has no "Connect to…": a note, and as `connect`. */
-  connectTargets(handle: number, card: string, measure?: ClientMeasure): ConnectTarget[] | null | { unported: string }
   /**
    * What is shown of a message of a sequence diagram, or of a message or a state change of a timing
    * diagram, while it is dragged (src/session/item_drag.rs). A step costs the same however many there
@@ -1039,6 +1037,8 @@ export interface CanvasRest {
   deletion(handle: number, cards?: readonly string[], left?: boolean): SelectionDelete | null | { unported: string }
   /** What Delete deletes, in the title of its button (`deletionTitle` of deletion.ts). */
   deletionTitle(handle: number): string | { unported: string }
+  /** The cards "Connect to…" on a card lists, in the order they are drawn: every other one but the notes. `null` where the card has no "Connect to…": a note, and as `connect`. */
+  connectTargets(handle: number, card: string, measure?: ClientMeasure): ConnectTarget[] | null | { unported: string }
   /** Where the card of `event`, an `objectAdded` for the open view asked for nowhere in particular, goes so that it is seen (J124). */
   placeNew(handle: number, event: object, seen: SeenAsked, measure?: ClientMeasure): SeenPlace | { unported: string }
   /** What a key does: `keyPressed` of the canvas's rules, with what the session knows of the open view, its selection and its lock. */

@@ -615,8 +615,8 @@ pub(crate) fn edit_box_event(
         .and_then(Value::as_str)
         .map(str::to_string)
         .or_else(|| old.shape.clone());
-    // An OCL constraint's note (UML 10/15) is named by its OCL, as any other note by its text: of
-    // the UML given, as it was given.
+    // An OCL constraint's note (UML 10/15) is named by its OCL, of the UML given, as it was given; a
+    // note that is nothing in UML or SysML by its text. A class drawn as one keeps its name.
     let constraint = match details.get("uml") {
         None => old.uml.as_ref(),
         given => given,
@@ -629,7 +629,7 @@ pub(crate) fn edit_box_event(
             Some(_) => return Err(Fault::Unported("a constraint whose OCL is no text".into())),
         };
         crate::constraint::constraint_name(specification)?
-    } else if shape.as_deref() == Some("stickyNote") {
+    } else if shape.as_deref() == Some("stickyNote") && uml_now.is_none() && sysml_now.is_none() {
         note_title(&description)?
     } else {
         given

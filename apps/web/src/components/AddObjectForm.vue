@@ -92,8 +92,8 @@ watch(
   { deep: true, immediate: true },
 )
 
-/** A sticky note is its text alone (J69): no title, no shape to pick. */
-const isNote = computed(() => details.value.shape === 'stickyNote')
+/** A sticky note is its text alone (J69): no title, no shape to pick. A constraint or a class drawn as one is what it is in UML or SysML. */
+const isNote = computed(() => details.value.shape === 'stickyNote' && details.value.uml.metaclass === '' && details.value.sysml.metaclass === '')
 
 // What it is in UML (J89): any box can be a class, an interface, whatever its kind (a piece of
 // code too, J46). Its compartments are written row by row; there is a row to type into. A UML

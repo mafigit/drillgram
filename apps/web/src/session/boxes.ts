@@ -37,9 +37,6 @@ export function editBoxEvent(opened: Opened, { cardRoom, engine }: Placing, obje
   const { workspace, view } = opened
   const object = workspace.model.objects.find((o) => o.id === objectId)
   const description = details.description ?? object?.description ?? ''
-  // An OCL constraint's note (UML 10/15) is named by its OCL, as any other note by its text.
-  const constraint = details.uml === undefined ? object?.uml : details.uml
-  const name = constraint?.metaclass === 'Constraint' ? constraintName(constraint.specification ?? '') : (details.shape ?? object?.shape) === 'stickyNote' ? noteTitle(description) : given
   // Another text needs another room: the card grows or shrinks with it, on this diagram, and
   // moves to the nearest free place where it would otherwise reach into another card.
   let card: { view: string; size: Size; to?: Point } | undefined
@@ -50,6 +47,11 @@ export function editBoxEvent(opened: Opened, { cardRoom, engine }: Placing, obje
   const uml = details.uml === undefined ? object?.uml : tidyUmlElement(details.uml)
   // And those of a SysML element (J140).
   const sysml = details.sysml === undefined ? object?.sysml : tidySysmlElement(details.sysml)
+  // An OCL constraint's note (UML 10/15) is named by its OCL, a note that is nothing in UML or SysML by
+  // its text; a class drawn as one keeps its name.
+  const constraint = details.uml === undefined ? object?.uml : details.uml
+  const isNote = shape === 'stickyNote' && uml === undefined && sysml === undefined
+  const name = constraint?.metaclass === 'Constraint' ? constraintName(constraint.specification ?? '') : isNote ? noteTitle(description) : given
   const rowsChanged = shape === 'table' || object?.shape === 'table' || !sameUml(uml, object?.uml) || uml !== undefined || !sameUml(sysml, object?.sysml) || sysml !== undefined
   if (object && Object.hasOwn(view.positions, objectId) && ((object.description ?? '') !== description.trim() || rowsChanged)) {
     const size = cardRoom({

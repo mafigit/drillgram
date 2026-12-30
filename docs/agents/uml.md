@@ -36,7 +36,9 @@ the third (J104) the use case diagram.
   nothing: a package's or a use case's visibility, the features an import gave what is no classifier,
   stay while the metaclass does (`umlOfForm`), and a row as it was keeps the feature it was made
   from. Another metaclass picked in the form drops them, as "Change kind…" drops what the new kind
-  has not (J122). The outline is set by a pick of a metaclass, never by opening the form. Held by
+  has not (J122). The outline is set by a pick of a metaclass, never by opening the form. A class or a constraint
+  drawn as a sticky note has the form of its kind, and a class so drawn keeps its name on saving: a
+  note, named by its text (J69), is a box that is nothing in UML or SysML. Held by
   `components/__tests__/boxFormKeeps.spec.ts` for every metaclass, and on the corpus by the core's
   `formsKeep.spec.ts`.
 - **Which tab offers what is the library's to say.** The model's lists say what a box can be, not

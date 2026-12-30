@@ -168,10 +168,13 @@ test('J68 A size the same as a card nearby shows while resizing', async ({ edito
   await page.mouse.up()
   await expect(marks).toHaveCount(0)
 
-  // The same for the height.
+  // The same for the height. It is seen that high before it goes back: a card is pulled once a frame, and out
+  // and back within one frame is never another height.
   const bottom = await editor.holdCorner('Notes', 'bottom-right', { x: 0, y: 40 }, scale)
+  await expect.poll(async () => Math.round((await boxOf(notes)).height / scale)).toBe(160)
   await expect(marks).toHaveCount(0)
   await page.mouse.move(bottom.x, bottom.y, { steps: 4 })
+  await expect.poll(async () => Math.round((await boxOf(notes)).height / scale)).toBe(120)
   await expect(marks).toHaveCount(2)
   await page.mouse.up()
   await expect(marks).toHaveCount(0)

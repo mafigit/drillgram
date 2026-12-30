@@ -81,6 +81,10 @@ use crate::model::{View, Workspace};
 use crate::scene::frames::Routes;
 use crate::text::Measure;
 use args::Args;
+#[cfg(feature = "full")]
+pub(crate) use arrange::route_with_clear_labels;
+#[cfg(feature = "full")]
+pub(crate) use blocks::{Card as EngineCard, Link as EngineLink};
 use client::{FromClient, Given};
 
 /// The Overview's id.

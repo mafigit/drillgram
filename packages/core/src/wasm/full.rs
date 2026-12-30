@@ -176,6 +176,13 @@ pub unsafe extern "C" fn graph_layout(ptr: *const u8, len: usize) -> u64 {
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn lines_laid(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::lines_laid::lines_laid_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn deletion_impact(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::deleting::deletion_impact_json) }
 }

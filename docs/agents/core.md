@@ -2443,6 +2443,15 @@ the core is compared with.
   (whose each line is, and the ports its ends go back on) and `opened` (the frame of the opened box, which the lines may
   take further). `toFrame`: the lines between that frame and the cards outside. It measures text (`{needs}`). A card
   being dragged is not among what it is asked: the web counts it where it would land (`moved`).
+  **`lines_laid`** (full build, no session) takes that answer and lays them, as `layLines` of apps/web
+  `lib/lineRouter.ts` and `routeWithClearLabels` do: once for the frame round the cards inside, once more where the lines
+  took it further, then those to the frame. `routes` and `frameRoutes`, each `{route, labelAt?}` by its line, are what
+  `session_set` takes as `platform`. A line the engine refuses a way for is not among them and runs with one bend;
+  `{unported}` beyond the bounds of `layout.rs`. It takes seconds for a large diagram: the client asks it off the thread
+  its canvas is on.
+  **Not used by the iPad and iPhone app yet**: it gives no routes, so that its lines have one bend at most and run
+  behind cards in their way. It is to ask these two at every change that moves a card, a line or a frame, off its main
+  thread, drop an answer a newer ask overtook, and set the last one.
 - `hints` (J87; `hintsMenu` of apps/web `session/hintMenu.ts`, `session/hint_menu.rs`): the panel of the hints, the same
   on every view. `says`, on the button that opens it ("3 hints", "No hints", "Hints off"), and `count`; the `ruleSets`
   the workspace uses, each with its switch, which `says` and is `about`; the `hints` as `check_diagram` finds them,
@@ -2530,7 +2539,9 @@ undo and a redo as the reference has them. `HINT_MENU_COUNTS=<file>` writes the 
 `js/__tests__/linesLaid.spec.ts` holds `linesAsked` to apps/web's `scene/routes.ts` and `scene/frameLines.ts` as JSON text:
 on the views of a quarter of the corpus's workspaces (3,510 on 2026-12-30), on those of another quarter with cards moved
 onto each other and frames around them (3,562), and on 600 interconnection views by seed, parts in parts with ports
-(3,477 halves of ports, 249 of them inward, 534 heads). `LINES_LAID_COUNTS=<file>` writes the counts.
+(3,477 halves of ports, 249 of them inward, 534 heads). It holds `lines_laid` to the web's laying with the engine's own
+module, every route and every label's place: 514 views of a tenth of the corpus, 551 shaken and 112 of parts in parts, 76
+of them laid twice. `LINES_LAID_COUNTS=<file>` writes the counts.
 
 `js/__tests__/modelGraph.spec.ts` holds `modelGraph` to apps/web's `session/modelGraph.ts` as JSON text, on every
 workspace of the corpus with a deployment and a fifth of the others (2,467 graphs on 2026-12-29), and `graph_layout` to

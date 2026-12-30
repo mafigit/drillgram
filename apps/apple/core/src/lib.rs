@@ -6,7 +6,7 @@
 //! caller's to give back with `dg_free`. Pointers here are 64 bits wide, so the
 //! module's own `apply` and friends, which pack a pointer and a length into one `u64`, are not used.
 
-use drillgram_core::{boundary, canvas, catalogue, deleting, display, force_layout, histories, import, keeping, session, steps, text, tutorial, wasm};
+use drillgram_core::{boundary, canvas, catalogue, deleting, display, force_layout, histories, import, keeping, lines_laid, session, steps, text, tutorial, wasm};
 use serde_json::json;
 
 /// The answer to `request` from the function of the core called `name`.
@@ -59,6 +59,8 @@ pub fn ask(name: &str, request: &str) -> String {
         "kind_details" => deleting::kind_details_json,
         // The model's graph laid out (J98), which asks no session: long for a large model.
         "graph_layout" => force_layout::graph_layout_json,
+        // The lines of a view laid (#112), of what `linesAsked` of a session says: seconds for a large diagram.
+        "lines_laid" => lines_laid::lines_laid_json,
         "deletion_impact" => deleting::deletion_impact_json,
         "impact_text" => deleting::impact_text_json,
         // A view's picture kept for a live canvas, as the web's `core.pictures` (js/pictures.ts).

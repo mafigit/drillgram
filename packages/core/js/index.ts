@@ -472,6 +472,13 @@ export interface Core extends CanvasCore {
    */
   graphLayout(graph: GraphAsked): GraphLaid
   /**
+   * The lines of a view laid (#112; apps/web lib/lineRouter.ts `layLines`): `sessions.linesAsked` says what to ask, and
+   * `sessions.set` takes the answer as its platform's. Twice where they take the frame of the opened box further. A
+   * line the engine finds no way for is not among them and runs with one bend. It asks no session and takes seconds
+   * for a large diagram: not on the thread the canvas is on. `{unported}` beyond what the core asks the engine for.
+   */
+  linesLaid(asked: LinesAsked): LinesLaid | { unported: string }
+  /**
    * What "Delete" on cards of a view takes with it (`deletionImpact`) and its words (`impactText`),
    * `workspace` with the view opened; `{unported}` where the core does not take them off yet.
    */
@@ -1453,6 +1460,12 @@ export interface LinesAsked {
   toFrame?: { cards: Boxed[]; around: number[]; outside: ({ id: string } & Boxed)[]; lines: { key: string; other: string; inwards: boolean; label?: { width: number; height: number } }[] }
 }
 
+/** Lines as they run, by their ids and by their keys (`FrameLine`), each with the corner of its label. */
+export interface LinesLaid {
+  routes: Record<string, { route: Point[]; labelAt?: Point }>
+  frameRoutes: Record<string, { route: Point[]; labelAt?: Point }>
+}
+
 /** The model's graph as its dialog draws it (J98; `GraphDrawn`, apps/web session/modelGraph.ts). */
 export interface GraphDrawn {
   /** Each box with its `type` as its card says it ("Container: Go") and its size. */
@@ -1687,6 +1700,7 @@ interface CoreExports extends CanvasExports, TogetherExports {
   plain_lines(pointer: number, length: number): bigint
   kind_details(pointer: number, length: number): bigint
   graph_layout(pointer: number, length: number): bigint
+  lines_laid(pointer: number, length: number): bigint
   deletion_impact(pointer: number, length: number): bigint
   impact_text(pointer: number, length: number): bigint
   session_tool(pointer: number, length: number): bigint
@@ -1763,6 +1777,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     plainLines: (said) => answered<string[]>(ask(core.plain_lines, { text: said })),
     kindDetails: (kind) => answered<KindDetails | { refused: string }>(ask(core.kind_details, { kind })),
     graphLayout: (graph) => answered(ask(core.graph_layout, graph)),
+    linesLaid: (asked) => answered(ask(core.lines_laid, asked)),
     deletionImpact: (request) => answered<{ impact: DeletionImpact; text?: string } | { unported: string }>(ask(core.deletion_impact, request)),
     impactText: (impact, cards) => answered<string | null>(ask(core.impact_text, { impact, cards })),
     sessions: {

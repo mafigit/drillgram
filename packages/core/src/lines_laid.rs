@@ -5,21 +5,26 @@
 //! box. Laying them asks no session, so that a client can do it off the thread its canvas is on.
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::boxes::{is_placed, is_sticky_note};
 use crate::display::Measure;
 use crate::display::frame_names::{boundary_box, boundary_row, group_name_box};
 use crate::frames::{Rect, card_box, cards_within, frame_boxes, sticky_notes};
+use crate::from_text::from_text;
+use crate::layout::Failed;
 use crate::model::{Size, View, Workspace};
 use crate::nesting::nested_cards;
 use crate::opened::holds;
-use crate::port_routes::{Around, port_request};
+use crate::port_routes::{Around, end_on, port_request};
 use crate::quick::{HashMap, HashSet};
-use crate::scene::frame_lines::{frame_lines_of, outside_of};
+use crate::scene::frame_lines::{frame_lines_of, outside_of, overlaps};
 use crate::scene::frames::{
-    boundary, cards_inside, frame_around, frame_ports, framed_of, group_style, within_frame,
+    Route, Routes, boundary, cards_inside, frame_around, frame_ports, framed_of, group_style,
+    within_frame,
 };
 use crate::scene::{SceneGroup, SceneInput, ViewParts};
+use crate::session::{EngineCard, EngineLink, route_with_clear_labels};
 use crate::uml::is_port;
 
 /// `NESTED_HEAD`: how tall a container's head is, above what it holds.
@@ -399,4 +404,223 @@ pub(crate) fn asked_of(
         })
     });
     (lines.is_some() || to_frame.is_some()).then_some(Asked { lines, to_frame })
+}
+
+/// The lines of a view as they run: those between cards by their ids, those to the frame by their keys.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Laid {
+    pub routes: Routes,
+    pub frame_routes: Routes,
+}
+
+/// `frameEdges`: the line of a frame, as four boxes without a width: a label lies on it, or not.
+fn frame_edges(frame: &Rect) -> [Rect; 4] {
+    let level = |y: f64| Rect {
+        y,
+        height: 0.0,
+        ..*frame
+    };
+    let upright = |x: f64| Rect {
+        x,
+        width: 0.0,
+        ..*frame
+    };
+    [
+        level(frame.y),
+        level(frame.y + frame.height),
+        upright(frame.x),
+        upright(frame.x + frame.width),
+    ]
+}
+
+/// What the engine refuses runs with one bend, as on the web: `None`.
+fn unless_refused<T>(laid: Result<T, Failed>) -> Result<Option<T>, Failed> {
+    match laid {
+        Ok(laid) => Ok(Some(laid)),
+        Err(Failed::Said(_)) => Ok(None),
+        Err(beyond) => Err(beyond),
+    }
+}
+
+fn routed(request: &Request, keep_off: &KeepOff) -> Result<Vec<Route>, Failed> {
+    let cards: Vec<EngineCard> = (request.cards.iter())
+        .map(|card| EngineCard {
+            id: card.id.clone(),
+            at: card.at(),
+        })
+        .collect();
+    let links: Vec<EngineLink> = (request.connections.iter())
+        .map(|line| EngineLink {
+            from: line.from.clone(),
+            to: line.to.clone(),
+            label: line.label,
+        })
+        .collect();
+    // `framesOff`: the lines of the frames that do not hold both its ends.
+    route_with_clear_labels(&cards, &links, |line| {
+        let holding = keep_off.holding.get(line).map_or(&[][..], Vec::as_slice);
+        let frames = keep_off.frames.iter().enumerate();
+        frames
+            .filter(|(at, _)| !holding.contains(at))
+            .flat_map(|(_, frame)| frame_edges(frame))
+            .collect()
+    })
+}
+
+impl Lines {
+    /// The routes of the lines in the order asked, their ends put back on the ports.
+    fn laid(&self) -> Result<Vec<Route>, Failed> {
+        let mut routes = routed(&self.request, &self.keep_off)?;
+        for (route, drawn) in routes.iter_mut().zip(&self.drawn) {
+            let points = &mut route.route;
+            let Some(last) = points.len().checked_sub(1).filter(|last| *last > 0) else {
+                continue;
+            };
+            if let Some(port) = &drawn.start {
+                end_on(points, 0, port);
+            }
+            if let Some(port) = &drawn.end {
+                end_on(points, last, port);
+            }
+        }
+        Ok(routes)
+    }
+
+    /// `linesInside`: the places these lines and their labels reach.
+    fn reach(&self, routes: &[Route], lines: &[usize]) -> Vec<Rect> {
+        let mut found = vec![];
+        for at in lines {
+            let (Some(route), Some(line)) = (routes.get(*at), self.request.connections.get(*at))
+            else {
+                continue;
+            };
+            found.extend(route.route.iter().map(|point| Rect {
+                x: point.x,
+                y: point.y,
+                width: 0.0,
+                height: 0.0,
+            }));
+            found.extend(route.label_at.zip(line.label).map(|(at, size)| Rect {
+                x: at.x,
+                y: at.y,
+                width: size.width,
+                height: size.height,
+            }));
+        }
+        found
+    }
+
+    /// The same asked once more, with the frame of the opened box here.
+    fn with_frame(&self, opened: &Opened, frame: Rect) -> Lines {
+        let mut again = self.clone();
+        if opened.named {
+            again.request.cards.pop();
+        }
+        again.keep_off.frames.pop();
+        for line in &opened.within {
+            if let Some(holding) = again.keep_off.holding.get_mut(*line) {
+                holding.pop();
+            }
+        }
+        again.put_frame(opened.clone(), frame);
+        again
+    }
+
+    /// `layLines`: laid for the frame round the cards inside first, and once more where the lines took it
+    /// further.
+    fn lay(&self) -> Result<Vec<Route>, Failed> {
+        let first = self.laid()?;
+        let Some(opened) = &self.opened else {
+            return Ok(first);
+        };
+        let drawn = frame_around(&opened.cards, &self.reach(&first, &opened.around));
+        if drawn == frame_around(&opened.cards, &[]) {
+            return Ok(first);
+        }
+        self.with_frame(opened, drawn).laid()
+    }
+}
+
+/// `frameRouteRequestOf`, laid: around the frame, the frame is a card of its own.
+fn lay_to_frame(asked: &Frame, frame: Rect) -> Result<Routes, Failed> {
+    const FRAME: &str = "\0frame";
+    // A card dragged onto the frame has no way to it, and the engine takes no cards that touch.
+    let mut cards: Vec<Card> = (asked.outside.iter())
+        .filter(|card| !overlaps(&card.at(), &frame))
+        .cloned()
+        .collect();
+    let lines: Vec<&ToFrame> = (asked.lines.iter())
+        .filter(|line| cards.iter().any(|card| card.id == line.other))
+        .collect();
+    if lines.is_empty() {
+        return Ok(Routes::default());
+    }
+    cards.push(Card::new(FRAME.into(), frame));
+    let connections = (lines.iter())
+        .map(|line| {
+            let (other, frame) = (line.other.clone(), FRAME.to_string());
+            let (from, to) = if line.inwards {
+                (other, frame)
+            } else {
+                (frame, other)
+            };
+            Line {
+                from,
+                to,
+                label: line.label,
+            }
+        })
+        .collect();
+    let routes = routed(&Request { cards, connections }, &KeepOff::default())?;
+    let keys = lines.iter().map(|line| line.key.clone());
+    Ok(keys.zip(routes).collect())
+}
+
+/// The lines laid; none where the engine is asked for more than the core asks it (`layout.rs`).
+pub(crate) fn lay(asked: &Asked) -> Result<Laid, Failed> {
+    let mut laid = Laid::default();
+    let mut routes = vec![];
+    if let Some(lines) = &asked.lines {
+        routes = unless_refused(lines.lay())?.unwrap_or_default();
+        let ids = lines.drawn.iter().map(|line| line.id.clone());
+        laid.routes = ids.zip(routes.iter().cloned()).collect();
+    }
+    // The frame goes round the lines inside it: so the lines to it are laid once those are.
+    if let Some(to_frame) = &asked.to_frame {
+        let lines = asked.lines.as_ref();
+        let reach = lines.map_or(vec![], |lines| lines.reach(&routes, &to_frame.around));
+        let frame = frame_around(&to_frame.cards, &reach);
+        laid.frame_routes = unless_refused(lay_to_frame(to_frame, frame))?.unwrap_or_default();
+    }
+    Ok(laid)
+}
+
+/// What `linesAsked` of a session answers → `{routes, frameRoutes}`, each `{route, labelAt?}` by its line,
+/// as `session_set` takes them; `{unported}` for more than the core asks the engine for.
+pub fn lines_laid_json(input: &str) -> String {
+    let asked: Asked = match from_text(input) {
+        Ok(asked) => asked,
+        Err(why) => {
+            return json!({ "error": format!("the request is no lines to lay: {why}") })
+                .to_string();
+        }
+    };
+    let said = |routes: Routes| -> serde_json::Map<String, serde_json::Value> {
+        let said = routes.into_iter().map(|(id, route)| {
+            let mut said = json!({ "route": route.route });
+            if let Some(at) = route.label_at {
+                said["labelAt"] = json!(at);
+            }
+            (id, said)
+        });
+        said.collect()
+    };
+    match lay(&asked) {
+        Ok(laid) => json!({
+            "routes": said(laid.routes),
+            "frameRoutes": said(laid.frame_routes),
+        })
+        .to_string(),
+        Err(Failed::Beyond(why) | Failed::Said(why)) => json!({ "unported": why }).to_string(),
+    }
 }

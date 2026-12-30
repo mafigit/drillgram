@@ -215,7 +215,9 @@ impl Arranging<'_> {
             to: line.to.clone(),
             label: self.label(line.label.as_deref()),
         });
-        let routed = caught(route_with_clear_labels(cards, &links.collect::<Vec<_>>()).map(Some))?;
+        let routed = caught(
+            route_with_clear_labels(cards, &links.collect::<Vec<_>>(), |_| vec![]).map(Some),
+        )?;
         let Some(routed) = routed else {
             return Ok(Vec::new());
         };
@@ -416,8 +418,13 @@ impl Arranging<'_> {
 }
 
 /// `routeWithClearLabels`: the routes of the lines around cards, each with a place for its label; a
-/// label the router had to put on a card beside one piece of its line instead.
-fn route_with_clear_labels(cards: &[Card], links: &[Link]) -> Laid<Vec<Route>> {
+/// label the router had to put on a card beside one piece of its line instead. `keep_off`: what else the
+/// label of a link (by its place) may not lie on, though lines cross it: the line of a frame (J42).
+pub(crate) fn route_with_clear_labels(
+    cards: &[Card],
+    links: &[Link],
+    keep_off: impl Fn(usize) -> Vec<Rect>,
+) -> Laid<Vec<Route>> {
     let answer = layout::route(RouteRequest {
         cards: cards.iter().map(|c| engine_card(&c.id, &c.at)).collect(),
         connections: links.iter().map(connection).collect(),
@@ -442,9 +449,12 @@ fn route_with_clear_labels(cards: &[Card], links: &[Link]) -> Laid<Vec<Route>> {
             })
         })
         .collect();
-    let covers = |label: &Rect| cards.iter().any(|card| crosses(label, &card.at));
+    let covers = |i: usize, label: &Rect| {
+        cards.iter().any(|card| crosses(label, &card.at))
+            || keep_off(i).iter().any(|other| crosses(label, other))
+    };
     let covered: Vec<usize> = (0..labels.len())
-        .filter(|i| labels[*i].as_ref().is_some_and(covers))
+        .filter(|i| labels[*i].as_ref().is_some_and(|label| covers(*i, label)))
         .collect();
     if covered.is_empty() {
         return Ok(routes);
@@ -464,6 +474,7 @@ fn route_with_clear_labels(cards: &[Card], links: &[Link]) -> Laid<Vec<Route>> {
         let obstacles: Vec<Rect> = (cards.iter().map(|card| card.at))
             .chain(pieces.iter().copied())
             .chain(others.filter_map(|(_, other)| *other))
+            .chain(keep_off(i))
             .collect();
         if let Some(corner) = clear_corner(&routes[i].route, label.size(), &obstacles) {
             routes[i].label_at = Some(corner);
@@ -968,7 +979,7 @@ mod tests {
     #[test]
     fn labels_the_engine_puts_on_cards_are_moved_one_after_the_other() {
         for case in recorded("routes") {
-            let routes = route_with_clear_labels(&cards(&case, "cards"), &links(&case));
+            let routes = route_with_clear_labels(&cards(&case, "cards"), &links(&case), |_| vec![]);
             let said: Vec<Option<(f64, f64)>> = (routes.expect("routed").iter())
                 .map(|route| route.label_at.map(|at| (at.x, at.y)))
                 .collect();

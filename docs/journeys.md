@@ -1418,6 +1418,8 @@ Test: `apps/web/e2e/j34-quick-menu.spec.ts`
 6. In a fresh app: add "Online Shop" and "Billing"; right-click "Online Shop", press Escape; pick
    "Edit", then "Connect to…" from its ring; "Delete" from the ring of "Billing", "Open" from the
    ring of "Online Shop".
+7. In a fresh app: add "Online Shop", drag it aside and press Undo; while it glides back, right-click it
+   and pick "Open", by a click and by Enter.
 
 Expected: the form of step 3 floats where the ring was, not in the toolbar. In step 1 a round
 menu opens around the pointer with "Add Box" and "Add existing object" (not available while the
@@ -1431,7 +1433,8 @@ A shape found by a thing of its language is offered as that thing: "Add Rust tra
 starts a box as a trait of Rust. A shape no library has any more takes none of the six places.
 A right-click on a card selects it and opens the same ring with what the bar over a selected
 card offers: "Open" (on a box that opens), "Edit", "Icons" (not on a sticky note), "Connect to…"
-and "Delete", each doing what its button does. Locked, the ring of a card has "Open" alone.
+and "Delete", each doing what its button does. Locked, the ring of a card has "Open" alone. In step 7 the box opens: what
+is picked in the ring is the ring's, though the card was pressed on its way.
 
 ## J35 Keyboard shortcuts
 

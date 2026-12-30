@@ -182,6 +182,21 @@ describe('cards that move by themselves', () => {
     expect(it.canvas.emitted('ground')).toHaveLength(1)
   })
 
+  // A right-click, or a finger the browser took away: the ring it opened stands beside the canvas.
+  it.each([['a pointer', 'pointerdown'], ['a key', 'keydown']])('take no click of a press by %s elsewhere, where the press on them had none', async (_, press) => {
+    const it = await shown([card('a', 0, 0), card('b', 200, 0)])
+    await it.show([card('a', 300, 100), card('b', 200, 0)], gliding)
+    it.canvas.get('[data-for="card:a"]').element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 2 }))
+    const button = document.body.appendChild(document.createElement('button'))
+    const pressed = vi.fn()
+    button.addEventListener('click', pressed)
+    button.dispatchEvent(press === 'keydown' ? new KeyboardEvent(press, { bubbles: true, key: 'Enter' }) : new MouseEvent(press, { bubbles: true }))
+    button.click()
+    button.remove()
+    expect(pressed).toHaveBeenCalledOnce()
+    expect(it.canvas.emitted('update:nodes')).toBeUndefined()
+  })
+
   it('are not taken along by a hand while they are arranged: they would go elsewhere', async () => {
     const it = await shown([card('a', 0, 0), card('b', 200, 0)])
     const take = vi.fn()

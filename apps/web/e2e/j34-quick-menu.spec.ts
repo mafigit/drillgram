@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+import type { DiagramEditor } from './pages/editor.ts'
 
 // J34 Quick menu on the canvas: docs/journeys.md#j34-quick-menu-on-the-canvas
 test('J34 A right-click on the canvas opens a round menu that adds a card there', async ({ editor, consoleErrors }) => {
@@ -142,3 +143,31 @@ test('J34 A right-click on a card opens its actions', async ({ editor, page, con
   await expect(editor.title).toHaveText('Online Shop')
   expect(consoleErrors).toEqual([])
 })
+
+// A press on a card that is on its way has it stand, and its click is the card's wherever the card went meanwhile
+// (J32). A right-click has no click: the next one, on the menu it opened, is the menu's own.
+for (const [how, open] of [
+  ['a click', (editor) => editor.quickMenu.getByRole('menuitem', { name: 'Open' }).click()],
+  ['Enter', (editor) => editor.page.keyboard.press('Enter')],
+] as [string, (editor: DiagramEditor) => Promise<void>][])
+  test(`J34 The ring of a card right-clicked on its way to its place does what ${how} picks in it`, async ({ editor, consoleErrors }) => {
+    await editor.open()
+    const shop = await editor.addElement('Software System', 'Online Shop')
+    const first = await editor.middleDrawn(shop)
+    await editor.move('Online Shop', { x: 80, y: 0 })
+    await expect.poll(async () => (await editor.middleDrawn(shop)).x - first.x).toBeGreaterThan(40)
+    await editor.holdMotion()
+    await editor.undo()
+    await expect(editor.canvas).toHaveAttribute('aria-busy', 'true')
+    // On its way, with its middle over the card where it goes, too.
+    const at = await editor.middleDrawn(shop)
+    expect(at.x - first.x).toBeGreaterThan(40)
+    await editor.openQuickMenu(at)
+    await expect(editor.quickMenu.getByRole('menuitem', { name: 'Open' })).toBeFocused()
+    // The ring has opened.
+    await editor.motionAt(1000)
+    await open(editor)
+    await editor.motionGoesOn()
+    await expect(editor.title).toHaveText('Online Shop')
+    expect(consoleErrors).toEqual([])
+  })

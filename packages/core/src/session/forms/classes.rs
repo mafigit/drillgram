@@ -85,6 +85,25 @@ fn names(said: &str) -> Vec<&str> {
     all.filter(|name| !name.is_empty()).collect()
 }
 
+/// The marks before a feature that its card shows by its style.
+fn marked(feature: &Value, marks: &[(&str, &str)], said: String) -> String {
+    let marks = marks.iter().filter(|(key, _)| feature[*key] == true);
+    let marks: String = marks.map(|(_, mark)| *mark).collect();
+    marks + &said
+}
+
+/// `printAttribute`.
+fn attribute_row(attribute: &Value) -> String {
+    let marks = [("isStatic", "{static} ")];
+    marked(attribute, &marks, print_attribute(attribute))
+}
+
+/// `printOperation`.
+fn operation_row(operation: &Value) -> String {
+    let marks = [("isStatic", "{static} "), ("isAbstract", "{abstract} ")];
+    marked(operation, &marks, print_operation(operation))
+}
+
 /// The rows that say something.
 fn said(rows: &[String]) -> impl Iterator<Item = &str> {
     rows.iter()
@@ -103,8 +122,8 @@ impl ClassForm {
                 .into_iter()
                 .map(String::from)
                 .collect(),
-            attributes: printed("attributes", print_attribute).collect(),
-            operations: printed("operations", print_operation).collect(),
+            attributes: printed("attributes", attribute_row).collect(),
+            operations: printed("operations", operation_row).collect(),
             provided: texts(listed(uml, "provided")).join(", "),
             required: texts(listed(uml, "required")).join(", "),
             held: Vec::new(),
@@ -175,8 +194,8 @@ impl ClassForm {
         };
         let named = |line: &str| json!({ "name": line });
         let (attributes, operations) = (
-            kept("attributes", print_attribute),
-            kept("operations", print_operation),
+            kept("attributes", attribute_row),
+            kept("operations", operation_row),
         );
         let attribute = |line: &str| {
             let was = attributes.get(line).cloned();

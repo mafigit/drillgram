@@ -53,6 +53,27 @@ import XCTest
     XCTAssertTrue(text("1. refused").waitForExistence(timeout: Journey.patience), "changed")
   }
 
+  /// A line drawn from a lifeline's handle onto another (J194) asks the message between them: the
+  /// form of "Add message" opens with those two ends, as the web's does.
+  func testALineDrawnBetweenLifelinesAsksTheMessage() {
+    newSequence("Checkout")
+    addBox("Buyer")
+    addBox("Shop")
+    card("Shop").tap()
+    XCTAssertTrue(app.navigationBars["Box"].waitForExistence(timeout: Journey.patience) || UIDevice.current.userInterfaceIdiom == .phone)
+    let handle = card("Shop").coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+    handle.press(forDuration: 0.2, thenDragTo: card("Buyer").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+    XCTAssertTrue(app.navigationBars["Add message"].waitForExistence(timeout: Journey.patience), "the message's form")
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'From' AND label CONTAINS 'Shop'")).firstMatch.exists, "from Shop")
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'To' AND label CONTAINS 'Buyer'")).firstMatch.exists, "to Buyer")
+    let field = app.textFields["Message text"]
+    field.tap()
+    field.typeText("pay()")
+    app.buttons["Add message"].tap()
+    XCTAssertTrue(text("1. pay()").waitForExistence(timeout: Journey.patience), "listed")
+    XCTAssertTrue(text("Shop → Buyer · Synchronous call").exists, "between the two")
+  }
+
   /// A combined fragment (J107): "Add fragment…" asks its operator, for an alt operands each a
   /// guard and its messages ("Add operand" for one more); listed as "alt [paid] [else]", its guards
   /// edited, deleted, and undo brings it back.

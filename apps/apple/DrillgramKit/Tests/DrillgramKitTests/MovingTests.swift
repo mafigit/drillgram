@@ -52,4 +52,16 @@ import Testing
     }
     #expect(try await session.shown().place.length == 0)
   }
+
+  /// The view going along at the edge while a line is held (J194): pushed as far as the scroll view
+  /// allows and no further, so that nothing jumps back when the line is let go and the view does not
+  /// run on over nothing; a canvas smaller than the view, centred by its insets, stays put.
+  @Test func theViewGoesAlongAtTheEdgeOnlyAsFarAsTheScrollViewAllows() {
+    let size = CGSize(width: 2000, height: 1000), view = CGSize(width: 500, height: 400)
+    #expect(Moving.pushed(CGPoint(x: 100, y: 100), by: CGVector(dx: 10, dy: -5), content: size, view: view, insets: (0, 0, 0, 0)) == CGPoint(x: 110, y: 95))
+    #expect(Moving.pushed(CGPoint(x: 1495, y: 598), by: CGVector(dx: 10, dy: 10), content: size, view: view, insets: (0, 0, 0, 0)) == CGPoint(x: 1500, y: 600), "at the far end")
+    #expect(Moving.pushed(CGPoint(x: 3, y: 2), by: CGVector(dx: -10, dy: -10), content: size, view: view, insets: (0, 0, 0, 0)) == .zero, "at the near end")
+    let small: (top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat) = (50, 100, 50, 100)
+    #expect(Moving.pushed(CGPoint(x: -100, y: -50), by: CGVector(dx: 10, dy: 10), content: CGSize(width: 300, height: 300), view: view, insets: small) == CGPoint(x: -100, y: -50), "centred, it stays")
+  }
 }

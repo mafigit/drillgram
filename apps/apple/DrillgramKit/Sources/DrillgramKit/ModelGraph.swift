@@ -52,6 +52,26 @@ extension Session {
   }
 }
 
+extension Session {
+  /// What the graph's file is written as (J98, `graphFile`): an SVG drawing, PNG (that drawing for
+  /// the client to paint), or JSON for a graph database.
+  public enum GraphFormat: String, Sendable { case svg, png, json }
+
+  /// The graph's file, named after the workspace: `places` the middle of each box as `graph_layout`
+  /// gave it, by its id; a box without one is left out with its lines. JSON asks no places.
+  public func graphFile(_ format: GraphFormat, places: [String: CGPoint] = [:]) throws -> (name: String, text: String) {
+    var asked: [(String, Data)] = [it, ("do", Core.text("graphFile")), ("format", Core.text(format.rawValue))]
+    if !places.isEmpty {
+      let given = places.mapValues { ["x": Double($0.x), "y": Double($0.y)] }
+      asked.append(("places", try JSONSerialization.data(withJSONObject: given)))
+    }
+    let answer = try Core.measured("session_editor", asked, measure: Core.measuredWith(Faces.bundled))
+    struct File: Decodable { let name, text: String }
+    guard let file = try? JSONDecoder().decode(File.self, from: answer) else { throw CoreError(try Core.said(answer)) }
+    return (file.name, file.text)
+  }
+}
+
 extension Core {
   /// `graph_layout`: no session; its time grows with the square of the nodes, so it is asked off the
   /// thread the canvas is on.

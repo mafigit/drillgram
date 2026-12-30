@@ -198,7 +198,8 @@ test('J191 A guest whose core breaks leaves the session, and joins it again', as
   await expect(editor.element('Online Shop')).toBeVisible()
 
   await ben.editor.errors.getByRole('button', { name: 'Try again' }).click()
-  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  // It joins by itself, and has as long for it as at a press of "Join" (`pressJoin`).
+  await expect(ben.editor.element('Online Shop')).toBeVisible({ timeout: 15_000 })
   await expect(editor.people).toHaveCount(2)
   await expect(ben.editor.errors).toHaveCount(0)
 })

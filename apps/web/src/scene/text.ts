@@ -52,6 +52,23 @@ function wordsOf(text: string): string[][] {
   return words
 }
 
+/** So far over its room no more of a text brings it back: letters that stand closer together, or to the "…", are a few px. */
+const FAR = 64
+
+/**
+ * How many of a text's `all` clusters fit in a width, `least` at least. A long text is not measured whole for each
+ * cut: from where it is surely too wide, tried by twice as many each time, one less at a time. A width not known yet
+ * (Infinity) says nothing of where that is.
+ */
+function fitting(all: number, least: number, width: number, wide: (kept: number) => number): number {
+  let kept = 16
+  const tooWide = (its: number) => its > width + FAR && its !== Infinity
+  while (kept < all && !tooWide(wide(kept))) kept *= 2
+  kept = Math.min(kept, all)
+  while (kept > least && wide(kept) > width) kept--
+  return kept
+}
+
 /** A text cut to a width, with "…" where it was cut: the clusters that fit with it, without the blanks they end in, or with them (`blanks`). */
 export function truncate(text: string, width: number, font: string, measure: Measure, blanks = false): string {
   if (measure(text, font) <= width) return text
@@ -60,9 +77,7 @@ export function truncate(text: string, width: number, font: string, measure: Mea
     const said = clusters.slice(0, kept).join('')
     return `${blanks ? said : said.trimEnd()}…`
   }
-  let kept = clusters.length
-  while (kept > 0 && measure(cut(kept), font) > width) kept--
-  return cut(kept)
+  return cut(fitting(clusters.length, 0, width, (kept) => measure(cut(kept), font)))
 }
 
 /**
@@ -81,9 +96,9 @@ export function wrap(text: string, width: number, most: number, font: string, me
     }
     if (line.length > 0) lines.push(line.join(''))
     line = word
-    while (line.length > 1 && measure(line.join(''), font) > width) {
-      let cut = line.length - 1
-      while (cut > 1 && measure(line.slice(0, cut).join(''), font) > width) cut--
+    while (line.length > 1) {
+      const cut = fitting(line.length, 1, width, (kept) => measure(line.slice(0, kept).join(''), font))
+      if (cut === line.length) break
       lines.push(line.slice(0, cut).join(''))
       line = line.slice(cut)
     }

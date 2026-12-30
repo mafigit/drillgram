@@ -66,6 +66,26 @@ fn words(text: &str) -> Vec<&str> {
     words
 }
 
+/// So far over its room no more of a text brings it back: letters that stand closer together, or to
+/// the "…", are a few px.
+const FAR: f64 = 64.0;
+
+/// How many of a text's `all` clusters fit in a width, `least` at least. A long text is not measured
+/// whole for each cut: from where it is surely too wide, tried by twice as many each time, one less
+/// at a time. A width not known yet (infinite) says nothing of where that is.
+fn fitting(all: usize, least: usize, width: f64, wide: &dyn Fn(usize) -> f64) -> usize {
+    let too_wide = |&kept: &usize| {
+        let its = wide(kept);
+        its > width + FAR && its.is_finite()
+    };
+    let doubled = std::iter::successors(Some(16), |kept| Some(kept * 2));
+    let mut kept = (doubled.take_while(|&kept| kept < all).find(too_wide)).unwrap_or(all);
+    while kept > least && wide(kept) > width {
+        kept -= 1;
+    }
+    kept
+}
+
 /// A text cut to a width, with "…" where it was cut (`truncate`): the clusters that fit with the
 /// ellipsis, without the blanks they end in.
 pub fn truncate<W: Widths + ?Sized>(measure: &W, role: Role, text: &str, width: f64) -> String {
@@ -80,21 +100,22 @@ pub fn shortened<W: Widths + ?Sized>(
     width: f64,
     blanks: bool,
 ) -> String {
-    if measure.width(role, text) <= width {
+    shorter(&|text| measure.width(role, text), text, width, blanks)
+}
+
+/// `shortened`, once for whatever measures: the module a page loads has it a single time.
+fn shorter(wide: &dyn Fn(&str) -> f64, text: &str, width: f64, blanks: bool) -> String {
+    if wide(text) <= width {
         return text.to_string();
     }
     let ends = ends(text);
-    let mut kept = ends.len();
     let cut = |kept: usize| {
         let said = &text[..if kept == 0 { 0 } else { ends[kept - 1] }];
         let mut cut = if blanks { said } else { trim_end(said) }.to_string();
         cut.push(ELLIPSIS);
         cut
     };
-    while kept > 0 && measure.width(role, &cut(kept)) > width {
-        kept -= 1;
-    }
-    cut(kept)
+    cut(fitting(ends.len(), 0, width, &|kept| wide(&cut(kept))))
 }
 
 /// A text broken into lines of at most a width, at blanks where it can, at most `most` lines
@@ -107,6 +128,11 @@ pub fn wrap<W: Widths + ?Sized>(
     width: f64,
     most: Option<usize>,
 ) -> Vec<String> {
+    wrapped(&|text| measure.width(role, text), text, width, most)
+}
+
+/// `wrap`, once for whatever measures.
+fn wrapped(wide: &dyn Fn(&str) -> f64, text: &str, width: f64, most: Option<usize>) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
     for word in words(text) {
@@ -115,27 +141,28 @@ pub fn wrap<W: Widths + ?Sized>(
         } else {
             format!("{line} {word}")
         };
-        if measure.width(role, &tried) <= width {
+        if wide(&tried) <= width {
             line = tried;
             continue;
         }
         if !line.is_empty() {
             lines.push(line);
         }
-        line = word.to_string();
-        loop {
-            let ends = ends(&line);
-            if ends.len() <= 1 || measure.width(role, &line) <= width {
+        // What is left of the word: from a byte of it on, the clusters that end after that.
+        let (mut from, all) = (0, ends(word));
+        let mut ends = &all[..];
+        while ends.len() > 1 {
+            let cut = fitting(ends.len(), 1, width, &|kept| {
+                wide(&word[from..ends[kept - 1]])
+            });
+            if cut == ends.len() {
                 break;
             }
-            let mut cut = ends.len() - 1;
-            while cut > 1 && measure.width(role, &line[..ends[cut - 1]]) > width {
-                cut -= 1;
-            }
-            let rest = line.split_off(ends[cut - 1]);
-            lines.push(line);
-            line = rest;
+            lines.push(word[from..ends[cut - 1]].to_string());
+            from = ends[cut - 1];
+            ends = &ends[cut..];
         }
+        line = word[from..].to_string();
     }
     if !line.is_empty() {
         lines.push(line);
@@ -145,7 +172,7 @@ pub fn wrap<W: Widths + ?Sized>(
         Some(most) if lines.len() > most => {
             let last = format!("{} {}", lines[most - 1], lines[most]);
             lines.truncate(most);
-            lines[most - 1] = truncate(measure, role, &last, width);
+            lines[most - 1] = shorter(wide, &last, width, false);
             lines
         }
         _ => lines,

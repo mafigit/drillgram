@@ -851,8 +851,22 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   alone. In Chromium 2 of 500 cards with ordinary tables and none of 1,200 with harsh ones have
   another room, by a step of 20 px; in Firefox 3 and 74. WebKit has another on 72 and 189, one or two steps of
   the ordinary ones: the core is held to Chromium. Until then such a card had no room at all (`{unported}`), and
-  a box with a table in its description was not saved. A cell is measured sign by sign for the least it needs:
-  one of 8,000 characters takes 0.3 s, one of 30,000 takes 4 s.
+  a box with a table in its description was not saved.
+- **A very long text on a card** (`text/flow.rs` `widest_cluster`, `text/wrap.rs` `fitting`; apps/web
+  `scene/textFlow.ts`, `scene/text.ts`): the canvas is painted on the page's main thread, and the server draws for an
+  agent, so the work grows with the text and not with its square. What the least width of a cell is, is found by
+  measuring each sign with at most 63 others; where a text is cut, from its near end. Before, each sign was measured
+  with all before it, and each cut tried from the far end. A text of 20,000 characters, the most an agent gives
+  (the full build under Node, 2026-12-30), in words, and as one word:
+
+  | | Before | Now |
+  |---|---|---|
+  | The room of a card with it in a table's cell | 2.5 s, 1.7 s | 35 ms, 0.2 s |
+  | The canvas's picture of that card | 2.2 s, 1.9 s | 25 ms, 0.2 s |
+  | The SVG, in a cell or as plain text | 67 s, 409 s | 14 ms, 14 ms |
+
+  The tests count the letters measured, not the time (`textFlow.spec.ts` and `text.spec.ts` of apps/web's
+  `scene`, `text/tests.rs`).
 - **Other scripts on a card** (`js/__tests__/cardSigns.spec.ts`, 2026-12-29): a card in emoji or with wide
   spaces has the room Chromium gives it, but for the slash below. One in Chinese, Japanese, Korean or with soft
   hyphens has another on one card in a hundred, by a step of 20 px (Japanese up to two), and one in Thai (one card in four, by up to

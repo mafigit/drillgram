@@ -290,6 +290,15 @@ impl<'r> Joined<'r> {
             if lines.len() >= most {
                 return Ok(lines);
             }
+            // On a line without an end all pieces are: tried one after the other each is measured
+            // with all before it.
+            if width.is_infinite() {
+                if !line.is_empty() {
+                    line.extend(blank.map(|blank| (blank, blank + 1)));
+                }
+                line.push(range);
+                continue;
+            }
             let mut tried = line.clone();
             if !line.is_empty()
                 && let Some(blank) = blank
@@ -328,6 +337,9 @@ impl<'r> Joined<'r> {
             }
         }
         if !line.is_empty() {
+            if width.is_infinite() {
+                self.room_of(&line)?;
+            }
             lines.push(line);
         }
         lines.truncate(most);
@@ -407,6 +419,10 @@ pub(super) fn laid(
     Ok(lines.len())
 }
 
+/// How many clusters are measured together to say how wide one of them is: a long text's, each with
+/// all before it, would be the square of its length.
+const TOGETHER: usize = 64;
+
 /// `widestCluster`: the least width a paragraph may have (`min-content`): that of its widest
 /// cluster, as it stands beside the one after it, with a run's padding where it starts or ends.
 pub(super) fn widest_cluster(runs: &[Run], measure: RunWidth) -> Result<f64, Why> {
@@ -426,16 +442,21 @@ pub(super) fn widest_cluster(runs: &[Run], measure: RunWidth) -> Result<f64, Why
             .grapheme_indices(true)
             .filter(|(_, cluster)| !cluster.chars().all(collapses))
             .collect();
-        // Where a cluster starts: how wide the text is up to its end, without it alone.
-        let from = |&(at, cluster): &(usize, &str)| match at {
-            0 => Ok(0.0),
-            _ => Ok(wide(&part.text[..at + cluster.len()])? - wide(cluster)?),
+        // Where a cluster starts in the text from `start` on: how wide that is up to its end,
+        // without it alone.
+        let from = |(at, cluster): (usize, &str), start: usize| -> Result<f64, Why> {
+            if at == start {
+                return Ok(0.0);
+            }
+            Ok(wide(&part.text[start..at + cluster.len()])? - wide(cluster)?)
         };
-        let from: Vec<f64> = clusters.iter().map(from).collect::<Result<_, Why>>()?;
         for (i, &(at, cluster)) in clusters.iter().enumerate() {
             let next = clusters.get(i + 1);
+            let start = clusters[i - i % TOGETHER].0;
             let mut its = match next {
-                Some(&(after, _)) if after == at + cluster.len() => from[i + 1] - from[i],
+                Some(&next) if next.0 == at + cluster.len() => {
+                    from(next, start)? - from((at, cluster), start)?
+                }
                 _ => wide(cluster)?,
             };
             if i == 0 && part.starts {

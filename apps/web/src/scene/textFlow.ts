@@ -169,6 +169,11 @@ class Joined {
  */
 export function flow(runs: readonly Run[], width: number, measure: Measure, { anywhere = true } = {}): Line[] {
   const joined = new Joined(runs, measure)
+  // Of a line without an end all pieces are at once: tried one after the other each is measured with all before it.
+  if (width === Infinity) {
+    const whole = piecesOf(joined.text).flatMap(({ blank, start, end }, at) => [...(at > 0 && blank !== undefined ? [[blank, blank + 1] as const] : []), [start, end] as const])
+    return whole.length > 0 ? [joined.line(whole)] : []
+  }
   const lines: Line[] = []
   let ranges: (readonly [number, number])[] = []
   let line: Line | undefined
@@ -205,6 +210,9 @@ export function flow(runs: readonly Run[], width: number, measure: Measure, { an
   return lines
 }
 
+/** How many clusters are measured together to say how wide one of them is: a long text's, each with all before it, would be the square of its length. */
+const TOGETHER = 64
+
 /** The least width a paragraph may have (`min-content`): that of its widest cluster, as it stands beside the one after it, with a run's padding where it starts or ends. */
 export function widestCluster(runs: readonly Run[], measure: Measure): number {
   let widest = 0
@@ -215,11 +223,13 @@ export function widestCluster(runs: readonly Run[], measure: Measure): number {
       continue
     }
     const clusters = Array.from(graphemes.segment(text)).filter(({ segment }) => !collapses(segment))
-    // Where a cluster starts: how wide the text is up to its end, without it alone.
-    const from = clusters.map(({ segment, index }) => (index === 0 ? 0 : measure(text.slice(0, index + segment.length), font) - measure(segment, font)))
-    clusters.forEach(({ segment, index }, at) => {
+    // Where a cluster starts in the text from `start` on: how wide that is up to its end, without it alone.
+    const from = ({ segment, index }: { segment: string; index: number }, start: number) => (index === start ? 0 : measure(text.slice(start, index + segment.length), font) - measure(segment, font))
+    clusters.forEach((cluster, at) => {
+      const { segment, index } = cluster
       const next = clusters[at + 1]
-      const wide = next?.index === index + segment.length ? from[at + 1]! - from[at]! : measure(segment, font)
+      const start = clusters[at - (at % TOGETHER)]!.index
+      const wide = next?.index === index + segment.length ? from(next, start) - from(cluster, start) : measure(segment, font)
       widest = Math.max(widest, wide + (at === 0 && starts ? pad : 0) + (next === undefined && ends ? pad : 0))
     })
   }

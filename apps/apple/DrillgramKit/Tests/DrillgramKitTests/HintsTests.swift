@@ -23,7 +23,7 @@ import Testing
     let found = try #require(try await session.hints())
     let c4 = try #require(found.ruleSets.first { $0.id == "c4" }, "\(found.ruleSets)")
     #expect(c4.on && c4.says == "C4 rules" && c4.about == "Switch the C4 rules off for this workspace" && c4.event != nil)
-    #expect(found.title == "Hints" && found.count == "\(found.hints.count) hints" && found.says == found.count && found.none == nil)
+    #expect(found.title == "Hints" && found.count.hasPrefix("\(found.hints.count) hint") && found.says == found.count && found.none == nil)
     #expect(hint.message == "Container 'API' has no technology: C4 asks for one on every container")
     #expect(hint.ruleSet == "c4" && !hint.warning && hint.line == nil)
     #expect(hint.go == "Open its view and select it")

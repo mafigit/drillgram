@@ -417,9 +417,10 @@ With the server (not the Cloudflare build) an agent can work in your workspaces 
 The agent sees every workspace you can open. One that may change edits those you can edit: its changes are in the history as yours, by an
 agent, show at once wherever the workspace is open, and are undone like any other. It can undo its own changes, and nobody else's.
 It finds the app's icons and, if you are a member of the workspace's space, those of that space's library; a library that only your browser has it does not see.
+It gathers a landscape from the workspaces you can open, and updates it (J99): up to 50 at once whose histories are 32 MiB together.
 For most questions a token that only reads is enough. **Revoke** ends a token at once. A new password of
 your own does not end your tokens; one that an admin sets you does. What it cannot do by itself (a PNG, an SVG with signs the server has no
-font for, such as → or 注, gathering from other workspaces, a course, a very large workspace or arranging a very large diagram), it says, and a shared tab can.
+font for, such as → or 注, a course, a very large workspace or arranging a very large diagram), it says, and a shared tab can.
 A card it writes with such signs may be one step (20 px; in Burmese two) too tall or too short for its text until it is resized or its description is changed.
 Arranging in the app places the cards anew, but does not fit them to their text. An SVG it makes by itself has the diagram's icons, as the app's
 export has, and its lines run round the cards as there. It carries no fonts, and on a very large diagram (about 90 lines between 40 cards, or 120 between a few)

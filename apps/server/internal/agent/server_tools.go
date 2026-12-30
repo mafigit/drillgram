@@ -13,10 +13,8 @@ import (
 //go:embed server_tools.json
 var serverCatalogue []byte
 
-// NeedsATab are those of a tab's tools that the server does not run: other workspaces are not read yet, and
-// the courses are a reader's at a screen.
+// NeedsATab are those of a tab's tools that the server does not run: the courses are a reader's at a screen.
 var NeedsATab = []string{
-	"gather_workspaces", "update_from_sources",
 	"list_tutorials", "start_tutorial", "tutorial_status", "check_tutorial_step", "solve_tutorial_step", "load_tutorial_checkpoint",
 }
 

@@ -82,6 +82,7 @@ func (s *server) runOnce(c fiber.Ctx, user store.User, token store.AccessToken, 
 		Person: user.ID, Name: workspace.Name, View: where.view, Tool: tool, Args: args, At: time.Now(), Own: own,
 		Titles: func() json.RawMessage { return s.icons.known().titles },
 		Give:   func(ctx context.Context, want core.Want) (any, error) { return s.give(ctx, user, workspace, want) },
+		Other:  s.others(user),
 		Log: func(ctx context.Context) ([]json.RawMessage, error) {
 			entries, err := s.store.LogWithin(ctx, workspace.ID, s.cfg.AgentWork.LogBytes)
 			if err != nil {
@@ -99,8 +100,12 @@ func (s *server) runOnce(c fiber.Ctx, user store.User, token store.AccessToken, 
 	switch {
 	case errors.Is(err, core.ErrBusy):
 		return nil, refusal("The server is busy with other calls. Try again in a moment, one call after the other.")
+	case errors.Is(err, core.ErrTooLong) && (tool == "gather_workspaces" || tool == "update_from_sources"):
+		return nil, refusal("This took too long, so it was stopped: the workspaces to gather from are large, or many." + nothingChanged + " Gather fewer of them at once. " + inTheBrowser)
 	case errors.Is(err, core.ErrTooLong):
 		return nil, refusal("This took too long, so it was stopped: the workspace is large." + nothingChanged + " " + inTheBrowser)
+	case errors.Is(err, core.ErrSources):
+		return nil, tooMuchToGather
 	case errors.Is(err, store.ErrTooLarge), errors.Is(err, core.ErrNoRoom):
 		return nil, s.tooLarge(c.Context(), workspace.ID, err)
 	case errors.Is(err, core.ErrNoModule):
@@ -152,6 +157,19 @@ func (s *server) give(ctx context.Context, user store.User, workspace store.Work
 		return []any{map[string]any{"place": "space", "sets": sets}}, nil
 	case "iconPicture":
 		return s.spaceIcon(ctx, user, workspace, want.Prefix, want.Name)
+	case "workspaces":
+		all, err := s.store.Workspaces(ctx, user.ID)
+		type other struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		}
+		others := []other{}
+		for _, one := range all {
+			if one.ID != workspace.ID {
+				others = append(others, other{one.ID, one.Name})
+			}
+		}
+		return others, err
 	}
 	return nil, nil
 }
@@ -224,6 +242,32 @@ func (s *server) tooLarge(ctx context.Context, workspace string, why error) erro
 	return refusal(fmt.Sprintf("This workspace is too large for the server to work in by itself: its history, every change ever made in it, has %.1f MB, and %s.%s Trying again does not help. %s",
 		float64(size)/(1<<20), most, nothingChanged, inTheBrowser))
 }
+
+// others reads the logs of other workspaces for a landscape. Whether this person may open one is asked right
+// before it is read, and one they may not open is answered as one that is not there.
+func (s *server) others(user store.User) func(context.Context, string) ([]json.RawMessage, error) {
+	left := s.cfg.AgentWork.SourceBytes
+	return func(ctx context.Context, id string) ([]json.RawMessage, error) {
+		if _, err := s.store.Workspace(ctx, user.ID, id); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, core.ErrNotThere
+			}
+			return nil, err
+		}
+		log, err := s.store.LogWithin(ctx, id, left)
+		if errors.Is(err, store.ErrTooLarge) {
+			return nil, tooMuchToGather
+		}
+		entries := make([]json.RawMessage, len(log))
+		for i, one := range log {
+			left -= int64(len(one.Entry))
+			entries[i], log[i].Entry = one.Entry, nil
+		}
+		return entries, err
+	}
+}
+
+const tooMuchToGather = refusal("The workspaces to gather from are too large together for the server to read by itself." + nothingChanged + " Gather fewer of them at once. " + inTheBrowser)
 
 // writeForAgent writes what a tool changed to the end of the log, all of it or nothing, and tells who has the
 // workspace open.

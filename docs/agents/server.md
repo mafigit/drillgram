@@ -140,7 +140,7 @@ names). Everything else is a tab's agent (J7), as before.
 - **An agent undoes its own changes and no others** (`move_history`): every change it would go over has to be made with the same token, else it
   is refused. A label typed right after a line is drawn joins the line's change in the history: `ownBy` sees to it that somebody else's
   label on the agent's line is not undone with it.
-- **What needs a browser is refused before it begins** (`NeedsATab`): gathering from other workspaces, the courses.
+- **What needs a browser is refused before it begins** (`NeedsATab`): the courses.
 - **What a tool wants of its client the server gives** (`give` in `agent_runs.go`): the core asks before it changes anything, and is asked again with
   what it wanted, six rounds at most (`given` in `core/runner.go`), all in the one turn and time of the call. Then it says in words what it was still without.
 - **Custom icons are the workspace's and those of its space's library**, for who is a member of that space now, as `/api/spaces/<id>/icons` has it: who
@@ -151,6 +151,13 @@ names). Everything else is a tab's agent (J7), as before.
   (`packages/core/src/text/guess.rs` has the table and where it comes from). A card may be one step (20 px; in Burmese two) too tall or too short for its text until it is resized or its
   description is changed. Arranging in the app places the cards anew, but does not fit them to their text. `guessedWidths.spec.ts` in packages/core
   holds both to what Chromium measures. An SVG is refused where it has such signs, in words that name Mermaid and D2: nobody lays its lines out again.
+- **Gathering reads what its person may open at that moment** (J99; `others` in `agent_runs.go`): asked for each workspace right before its log is read, and
+  again for all of them when the call runs again. One they may not open is answered as one that is not there; the only names said are those of their
+  own list, and of the sources as the diagram itself calls them. Each log goes through the core's `landscape_of` in an instance of its own, one after the
+  other, so what breaks over one breaks nothing else. All or nothing: one that cannot be read is named, and nothing is gathered.
+  A call has one instance at a time: the landscape's own is closed while the sources are read, and made again with what they said. The number of boxes
+  costs more than the size of the logs (2026-12-30, on a desktop machine): 50 sources of 10 boxes 0.3 s, of 40 boxes 2.6 s, of 80 boxes 9.8 s; one of 2,000
+  boxes 6.1 s; two with 29 MB of history together 6.2 s. Past the 20 seconds nothing is gathered, and the words say to gather fewer at once.
 - **The app's icons are files of the web build** (`DRILLGRAM_WEB_DIR`), read from there and never from another site (`tech_icons.go`): beside the
   pictures lies `tech-icons/icons.json`, the same list the app has in its code (`tech-icons.vite.ts`; the app never fetches it, and the installed
   app does not keep it). An SVG has the pictures of its diagram's icons and no others: the core asks for the app's (`iconUrls`), and the
@@ -165,7 +172,7 @@ names). Everything else is a tab's agent (J7), as before.
   is added to its arguments there and taken away again before the core is asked (`runOnLog`). `TestEveryReadingToolRunsOnTheServer`
   and `TestEveryChangingToolRunsOnTheServer` fail for one that is offered and not asked.
 - **Who made a change is the server's word** (`vouched` in `agent_runs.go`), as the app has it.
-- **A call is held to its size and time** (`config.AgentWork`, no settings): 32 MiB of log, 16 MB of changes, 20 seconds, 256 MiB of memory; one call at a
+- **A call is held to its size and time** (`config.AgentWork`, no settings): 32 MiB of log, 32 MiB of the logs it gathers from together, 16 MB of changes, 20 seconds, 256 MiB of memory; one call at a
   time for a person and two for everybody, and who waits 10 seconds for a turn is told to try again. Each has a fresh
   instance of the module, which goes with it, and its memory at once: it is the system's and not Go's (`core/memory.go`), which copied it whole each
   time it grew and kept the copies for a while. The log goes into it an entry at a time and stands nowhere else as one text. With a log of 20 MB the

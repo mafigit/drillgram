@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"sync"
@@ -54,8 +55,12 @@ var (
 	ErrNoModule = errors.New("this server was built without the core (packages/core/bin/build server)")
 	// ErrUnread: the log holds what this version of the core does not know.
 	ErrUnread = errors.New("the log cannot be read")
+	// ErrNotThere: there is no such workspace for that person.
+	ErrNotThere = errors.New("no such workspace")
 	// ErrNoRoom: it needs more memory than a call may take, which is memoryBytes.
 	ErrNoRoom = errors.New("the core has no room for it")
+	// ErrSources: it has room for the workspace, and not for those to gather from.
+	ErrSources = errors.New("the core has no room for the workspaces to gather from")
 )
 
 // Runner runs tools. One call has a memory of its own, which goes with it: nothing of one workspace is
@@ -175,6 +180,9 @@ type Call struct {
 	Titles func() json.RawMessage
 	// Give gives what the tool wants of a client; nil for what this server has not.
 	Give func(context.Context, Want) (any, error)
+	// Other reads the log of another workspace that the tool wants to know of; ErrNotThere where the person
+	// may not open it, or nobody can.
+	Other func(ctx context.Context, workspace string) ([]json.RawMessage, error)
 }
 
 // Want is something a tool wants of its client, before it changes anything (packages/core/src/session/client.rs).
@@ -185,6 +193,14 @@ type Want struct {
 	// Prefix and Name, for iconPicture: the custom icon of a library.
 	Prefix string `json:"prefix"`
 	Name   string `json:"name"`
+	// Chosen, for landscapes: the workspaces it wants to know of, called as the diagram calls them.
+	Chosen []Source `json:"chosen"`
+}
+
+// Source is a workspace that another is gathered from.
+type Source struct {
+	Workspace string `json:"workspace"`
+	Name      string `json:"name"`
 }
 
 // rounds is how often a tool may want something: its lists, then what it chose from them.
@@ -204,6 +220,8 @@ type Answer struct {
 	NotOwn bool
 	// wants is what it asked for instead of doing something.
 	wants []Want
+	// gathers are the workspaces it is to know of first, in instances of their own.
+	gathers []Source
 }
 
 // Run runs a tool on a log. What it changes is written nowhere.
@@ -226,7 +244,26 @@ func (r *Runner) Run(ctx context.Context, call Call) (Answer, error) {
 	return answer, err
 }
 
-func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, call Call) (answer Answer, err error) {
+// run has one instance at a time: the workspace's own goes before those of the workspaces it gathers from come, and is
+// made again with what they said. So a call never takes more than the memory of one.
+func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, call Call) (Answer, error) {
+	gave := map[string]any{}
+	for {
+		answer, err := once(ctx, run, code, call, gave)
+		if errors.Is(err, ErrNoRoom) && gave["landscapes"] != nil {
+			return Answer{}, ErrSources
+		}
+		if err != nil || answer.gathers == nil {
+			return answer, err
+		}
+		if gave["landscapes"], err = landscapes(ctx, run, code, answer.gathers, call.Other); err != nil {
+			return Answer{}, err
+		}
+	}
+}
+
+// once runs the call's tool with what it was given so far.
+func once(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, call Call, gave map[string]any) (answer Answer, err error) {
 	entries, err := call.Log(ctx)
 	if err != nil {
 		return Answer{}, err
@@ -279,7 +316,7 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 			return Answer{}, err
 		}
 	}
-	answer, err = i.given(session, call)
+	answer, err = i.given(session, call, gave)
 	if err != nil || answer.Value == nil {
 		// Refused, it changed nothing, whatever the session has of it: that goes with it.
 		return answer, err
@@ -377,8 +414,7 @@ func (i instance) end(broke error) error {
 func namesAnIcon(entry json.RawMessage) bool { return bytes.Contains(entry, []byte(`"icon`)) }
 
 // given runs the call's tool and gives it what it wants on the way. It changes nothing before it has all of that.
-func (i instance) given(session int, call Call) (Answer, error) {
-	gave := map[string]any{}
+func (i instance) given(session int, call Call, gave map[string]any) (Answer, error) {
 	for round := 0; ; round++ {
 		answer, err := i.tool(session, call.Tool, call.Args, call.At, gave)
 		delete(gave, "appIcons") // Some 6,000, which it keeps.
@@ -390,6 +426,9 @@ func (i instance) given(session int, call Call) (Answer, error) {
 		}
 		for _, want := range answer.wants {
 			var value any
+			if want.Want == "landscapes" && call.Other != nil && gave[want.Want] == nil {
+				return Answer{gathers: want.Chosen}, nil
+			}
 			if call.Give != nil {
 				if value, err = call.Give(i.ctx, want); err != nil {
 					return Answer{}, err
@@ -450,6 +489,71 @@ func (w Want) words() string {
 		return "the courses"
 	}
 	return "something that only a browser has"
+}
+
+// landscapes is what other workspaces say now (readLandscapes of the web app's landscapes.ts), one after the
+// other. Each is read in an instance of its own, so what breaks over one breaks nothing else, and its memory
+// goes before the next.
+func landscapes(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, chosen []Source, read func(context.Context, string) ([]json.RawMessage, error)) (any, error) {
+	said := struct {
+		Sources []json.RawMessage `json:"sources"`
+		Unread  []string          `json:"unread"`
+		Later   []string          `json:"later"`
+		Broken  []string          `json:"broken"`
+	}{Sources: []json.RawMessage{}, Unread: []string{}, Later: []string{}, Broken: []string{}}
+	known := map[string]bool{}
+	for _, one := range chosen {
+		if known[one.Workspace] {
+			continue
+		}
+		known[one.Workspace] = true
+		entries, err := read(ctx, one.Workspace)
+		if errors.Is(err, ErrNotThere) {
+			said.Unread = append(said.Unread, one.Name)
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		source, err := landscape(ctx, run, code, one, entries)
+		switch {
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		case errors.Is(err, ErrNoRoom):
+			return nil, ErrSources
+		case errors.Is(err, ErrUnread):
+			said.Later = append(said.Later, one.Name)
+		case err != nil:
+			slog.Error("the core broke over the log of another workspace", "workspace", one.Workspace, "error", err)
+			said.Broken = append(said.Broken, one.Name)
+		default:
+			said.Sources = append(said.Sources, source)
+		}
+	}
+	return said, nil
+}
+
+func landscape(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, one Source, entries []json.RawMessage) (source json.RawMessage, err error) {
+	i, err := start(ctx, run, code)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = i.end(err) }()
+	var said struct {
+		Source   json.RawMessage `json:"source"`
+		Unported *string         `json:"unported"`
+		Error    string          `json:"error"`
+	}
+	if err := i.askOf("landscape_of", entries, map[string]any{"workspace": one.Workspace, "name": one.Name}, &said); err != nil {
+		return nil, err
+	}
+	switch {
+	case said.Unported != nil:
+		return nil, fmt.Errorf("%w: %s", ErrUnread, *said.Unported)
+	case said.Source == nil:
+		return nil, errors.New(said.Error)
+	}
+	return said.Source, nil
 }
 
 func (i instance) call(name string, words ...uint64) (uint64, error) {

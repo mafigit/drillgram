@@ -103,6 +103,21 @@ import XCTest
     field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count + more) + text + (`return` ? "\n" : ""))
   }
 
+  /// A name typed without Return, then another card tapped: what was typed is the first card's,
+  /// saved for it as the field is left, and the second keeps its own name.
+  func testANameLeftByATapOnAnotherCardIsSavedForItsOwnCard() {
+    edit()
+    inspect("Ad Network")
+    XCTAssertTrue(nameField.waitForValue(["Ad Network"]))
+    nameField.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+    XCTAssertTrue(nameField.waitForKeys(), "the name takes the keys")
+    nameField.typeText(" Hub")
+    card("Inventory").tap()
+    XCTAssertTrue(nameField.waitForValue(["Inventory"]), "the other card's name: \(String(describing: nameField.value))")
+    XCTAssertTrue(card("Ad Network Hub").waitForExistence(timeout: Journey.patience), "saved for the card it was typed for")
+    XCTAssertTrue(card("Inventory").exists, "the other keeps its own name")
+  }
+
   func testTheWorkspaceOpensForReadingAndEditUnlocksIt() {
     XCTAssertTrue(app.buttons["Edit"].exists, "the example opens for reading")
     // Disabled while reading, as the web's lock has it; on the phone not in the bar at all.

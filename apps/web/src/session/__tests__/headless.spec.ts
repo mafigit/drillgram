@@ -201,6 +201,15 @@ describe('a session with no editor (#114)', () => {
     expect(xmi['text']).toContain(`modelElement="${shop}"`)
   })
 
+  it('says how large every box is: the usual size once, and those of others by themselves (J201)', async () => {
+    const { call } = headless()
+    const shop = (await call('add_box', { name: 'Shop', at: { x: 0, y: 0 } }))['id'] as string
+    await call('add_box', { name: 'Buyer', at: { x: 400, y: 0 } })
+    expect(await call('read_diagram')).toMatchObject({ usual_size: CARD, sizes: {} })
+    await call('resize_box', { box_id: shop, width: 300, height: 160 })
+    expect(await call('read_diagram')).toMatchObject({ usual_size: CARD, sizes: { [shop]: { width: 300, height: 160 } } })
+  })
+
   it('waits with a picture and with XMI until the lines are laid, not with other text', async () => {
     const lines: ((here: boolean) => void)[] = []
     const editor = sessionEditor(openSession(memoryStore(emptyWorkspace())), { ...platform, linesLaid: () => new Promise<boolean>((resolve) => lines.push(resolve)) })

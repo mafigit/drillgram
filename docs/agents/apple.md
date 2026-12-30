@@ -981,6 +981,11 @@ one simulator, shut down after use.
   run and ignores XCUIDevice's switch until simctl has set it once. It says at its end how much the
   posters take, and plainly past 10 GB; an erase of the simulator (`xcrun simctl erase`) is the
   owner's to do.
+- The app's icon is `Drillgram/Assets.xcassets/AppIcon`: 1024 px, made from
+  `apps/web/public/logo.svg` with `rsvg-convert` (`-w 1024 -h 1024`); a dark look and a tinted one
+  are the logo's card without its background, light and grey. `bin/app-icon`, a step of `bin/check`
+  right after the build, holds that the built app names it (`CFBundleIcons`) and has all three looks
+  in its `Assets.car` (`assetutil`: `UIAppearanceDark`, `ISAppearanceTintable`).
 - GitHub's Macs run the whole on a push to main that touches `apps/apple`, `packages/core`,
   `packages/layout` or the workflow, and by hand (`.github/workflows/apple.yml`): `bin/check build`
   once (all but the journeys, the app built for them), then the journeys in five shares side by side,

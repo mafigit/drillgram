@@ -7,14 +7,15 @@ app=build/DerivedData/Build/Products/Debug-iphonesimulator/Drillgram.app
 named=$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$app/Info.plist" 2>/dev/null || true)
 [ "$named" = AppIcon ] || { echo "apps/apple: the app names no icon (CFBundleIcons: '$named')" >&2; exit 1; }
 info=$(xcrun --sdk iphonesimulator assetutil --info "$app/Assets.car" 2>/dev/null || true)
-for look in '' Dark Tinted; do
+# A look by a word of its appearance in assetutil's words: UIAppearanceDark, ISAppearanceTintable.
+for look in '' Dark Tint; do
   printf '%s' "$info" | python3 -c '
 import json, sys
 look = sys.argv[1]
 items = json.load(sys.stdin)[1:]
 def has(item):
     if item.get("Name") != "AppIcon": return False
-    appearance = item.get("Appearance", "")
+    appearance = item.get("Appearance") or ""
     return (look == "" and appearance in ("", "UIAppearanceAny")) or look in appearance
 sys.exit(0 if any(has(item) for item in items) else 1)' "$look" || { echo "apps/apple: the app's icon has no ${look:-plain} look in Assets.car" >&2; exit 1; }
 done

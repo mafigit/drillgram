@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, openView } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import { loadCore } from '@drillgram/core'
 import type { CanvasCore } from '@drillgram/core'
 import { loadCanvasCore } from '@drillgram/core/canvas'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -339,7 +340,9 @@ describe('a band drawn around cards', () => {
     expect(said.shown.at(-1)).toBeUndefined()
   })
 
-  it('takes the cards the core says a band takes, wherever it is drawn', () => {
+  it('takes the cards the core says a band takes, wherever it is drawn', async () => {
+    // The full build's rule: no page asks for it.
+    const full = await loadCore(new Uint8Array(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_core.wasm'))))
     const random = seeded(119)
     const upTo = (most: number) => Math.round(random() * most * 4) / 4
     const counts = [0, 0]
@@ -352,7 +355,7 @@ describe('a band drawn around cards', () => {
       const short = round % 2 ? 0 : random() / 20
       const band = { ...from, width: (edge.width - short) * camera.zoom + (round % 4 < 2 ? 0 : upTo(300)), height: (edge.height - short) * camera.zoom + (round % 4 < 2 ? 0 : upTo(300)) }
       const taken = bandTakes(some, band, camera)
-      expect(taken, JSON.stringify({ camera, band, some })).toEqual(core.canvas.bandTakes(some, band, camera))
+      expect(taken, JSON.stringify({ camera, band, some })).toEqual(full.canvas.bandTakes(some, band, camera))
       counts[taken.includes('0') ? 1 : 0]!++
     }
     expect(Math.min(...counts)).toBeGreaterThan(50)

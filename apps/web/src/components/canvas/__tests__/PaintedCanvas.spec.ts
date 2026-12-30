@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, openView } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
-import type { CanvasCore } from '@drillgram/core'
+import type { CanvasCore, Core } from '@drillgram/core'
+import { loadCore } from '@drillgram/core'
 import { loadCanvasCore } from '@drillgram/core/canvas'
 import { computed, nextTick, ref } from 'vue'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
@@ -24,12 +25,15 @@ vi.mock('../../../export/measurer', () => ({ facesReady: () => true, measureNow:
 // asked in each frame, counted and not timed. Keeping the picture of a thousand cards, asking for all
 // of it, and painting what is in sight held the page for a sixth of a second in one go (#105).
 let core: CanvasCore
+/** The full build: it alone says how wide a text is. */
+let full: Core
 beforeAll(async () => {
-  core = await loadCanvasCore(new Uint8Array(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_canvas.wasm'))))
+  const module = async (build: string) => new Uint8Array(await readFile(join(process.cwd(), `../../packages/core/pkg/drillgram_${build}.wasm`)))
+  ;[core, full] = await Promise.all([module('canvas').then(loadCanvasCore), module('core').then(loadCore)])
 })
 function measuredByCore() {
   const roles = new Map(core.text.roles().map(({ role, family, weight, size }) => [`${weight} ${size}px ${family === 'mono' ? MONO : SANS}`, role]))
-  return (text: string, font: string) => core.text.width(roles.get(font)!, text, (runs) => runs.map(([, run]) => CORPUS_MEASURE(run, font)))
+  return (text: string, font: string) => full.text.width(roles.get(font)!, text, (runs) => runs.map(([, run]) => CORPUS_MEASURE(run, font)))
 }
 
 /** What the core is asked, in short; `all`: every piece of the picture. */

@@ -6,23 +6,23 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID } from '@drillgram/model'
 import { PICTURE_CASES } from '../../../../apps/web/src/scene/__tests__/pictureCases'
-import { loadCanvasCore } from '../index'
-import type { CanvasCore, ClientMeasure, PictureLook } from '../index'
+import { loadCanvasCore, loadCore } from '../index'
+import type { CanvasCore, ClientMeasure, LookStep, PictureLook } from '../index'
 import { SMALL_FUNCTIONS, functionsOf, moduleOf, pathsIn } from './builds'
 
 /** What it answers beside the small build: `CanvasCore` of js/index.ts, function for function. */
 const CANVAS_FUNCTIONS = [
   'log_fill',
-  ...['picture_keep', 'picture_pieces', 'picture_more', 'picture_hit', 'picture_held', 'picture_free', 'picture_kept'],
-  ...['session_open', 'session_free', 'session_set', 'session_state', 'session_shown', 'session_event', 'session_look', 'session_noted', 'session_kept'],
-  ...['canvas_rule', 'text_layout', 'text_roles'],
+  ...['picture_keep', 'picture_pieces', 'picture_more', 'picture_held', 'picture_free', 'picture_kept'],
+  ...['session_open', 'session_free', 'session_set', 'session_state', 'session_event', 'session_look', 'session_noted', 'session_kept'],
+  ...['canvas_rule', 'text_roles'],
 ]
 
 /**
- * In kB, a little above what it was on 2026-12-23 (1,410 and 4,361). It is not in the offline copy, and no page waits
+ * In kB, a little above what it was on 2026-12-30, without what no page asks. It is not in the offline copy, and no page waits
  * for it: what is in it, and what it would take to make it smaller, is in docs/agents/core.md, Four builds.
  */
-const BUDGET = { gzip: 1450, whole: 4500 }
+const BUDGET = { gzip: 1360, whole: 4100 }
 
 const canvas = await moduleOf('canvas')
 const full = await moduleOf('full')
@@ -60,7 +60,7 @@ const measure: ClientMeasure = (runs) => runs.map(([, run]) => [...run].length *
 
 /** What a page has a core do with a diagram, from first drawn to edited, and all it hears. */
 function played(core: CanvasCore): unknown[] {
-  const heard: unknown[] = [core.text.roles(), core.canvas.constants()]
+  const heard: unknown[] = [core.text.roles(), core.canvas.edgePan({ x: 5, y: 400 }, CANVAS), core.canvas.edgePan({ x: 640, y: 400 }, CANVAS)]
   for (const { workspace, view, icons, locked } of PICTURE_CASES) {
     const look: PictureLook = { view, measure: 'core', icons, input: { locked } }
     const picture = core.pictures.keep({ workspace, ...look }, measure)
@@ -76,14 +76,11 @@ function played(core: CanvasCore): unknown[] {
       continue
     }
     core.sessions.set(session, { view, locked, person: true })
-    heard.push(core.sessions.shown(session), core.sessions.look(session, { do: 'fit', canvas: CANVAS }, measure))
     const card = workspace.model.objects[0]!.id
-    heard.push(core.sessions.look(session, { do: 'press', card }))
-    heard.push(core.sessions.focus(session), core.sessions.acts(session), core.sessions.deletion(session), core.sessions.deletionTitle(session))
+    heard.push(core.sessions.look(session, { do: 'select', cards: [card] }))
     const from = { x: 0, y: 0 }
     const to = { x: 47, y: 133 }
     heard.push(core.sessions.drag(session, { card, from, to }, measure), core.sessions.drop(session, { card, from, to }, at, measure))
-    heard.push(core.sessions.connectTargets(session, card, measure))
     const line = { card, to: { x: 900, y: 80 } }
     const drawn = core.sessions.connect(session, line, measure)
     heard.push(drawn, core.sessions.connected(session, { ...line, left: true }, at, measure))
@@ -93,8 +90,6 @@ function played(core: CanvasCore): unknown[] {
     const pulled = core.sessions.pull(session, { card, grip: 'bottom-right', from, to }, measure)
     heard.push(pulled)
     if (pulled && !('unported' in pulled)) heard.push(core.sessions.resize(session, card, pulled, at, measure), core.sessions.sameSizes(session, card, pulled))
-    const added = { type: 'objectAdded', view, kind: 'softwareSystem', name: '名前 of a new one' }
-    heard.push(core.sessions.placeNew(session, added, { canvas: CANVAS }, measure), core.sessions.key(session, { key: 'Delete' }))
     // Ids are drawn anew each time: of what the event made only that it did.
     heard.push(core.sessions.event(session, { type: 'objectRenamed', object: card, name: 'Said anew' }, at))
     const { workspace: now, length } = core.sessions.state(session)
@@ -110,7 +105,7 @@ const text = (value: unknown) => JSON.stringify(value, (_, one: unknown) => (one
 describe('what a page has it do', () => {
   it('is answered as the full build does, to the letter', async () => {
     const [ours, theirs] = [played(await loadCanvasCore(canvas)), played(await loadCanvasCore(full))]
-    expect(ours.length).toBeGreaterThan(PICTURE_CASES.length * 12)
+    expect(ours.length).toBeGreaterThan(PICTURE_CASES.length * 11)
     // Not a list of refusals: most of it was drawn, dragged and dropped.
     expect(ours.filter((one) => typeof one === 'object' && one !== null && 'unported' in one)).toEqual([])
     for (const [index, one] of ours.entries()) expect(text(one), `answer ${index}`).toBe(text(theirs[index]))
@@ -128,6 +123,24 @@ describe('what a page has it do', () => {
       expect(core.pictures.keep(source, measure)).toMatchObject({ gone: [], put: [{ id: card }] })
     }
     expect([core.logs.kept(), core.sessions.kept(), core.pictures.kept()]).toEqual([1, 1, 2])
+  })
+
+  // A page moves the view, selects and answers keys by itself: what a client without the web's code asks
+  // for that is some 100 kB of what a page loads.
+  it('leaves what no page asks to the full build: how a view is looked at, the canvas\'s other rules, text laid out', async () => {
+    const [ours, theirs] = [await loadCanvasCore(canvas), await loadCore(full)]
+    expect(Object.keys(ours.canvas)).toEqual(['edgePan'])
+    for (const { workspace } of PICTURE_CASES.slice(0, 3)) {
+      const card = workspace.model.objects[0]!.id
+      const steps: LookStep[] = [{ do: 'fit', canvas: CANVAS }, { do: 'pan', by: { x: 1, y: 2 } }, { do: 'press', card }, { do: 'clear' }]
+      const [here, there] = [ours, theirs].map((core) => core.sessions.open({ base: workspace }) as number)
+      for (const step of steps) {
+        expect(theirs.sessions.look(there!, step, measure)).toHaveProperty('camera')
+        expect(() => ours.sessions.look(here!, step as { do: 'select'; cards: string[] }), step.do).toThrow(`no step is called "${step.do}"`)
+      }
+      ours.sessions.free(here!)
+      theirs.sessions.free(there!)
+    }
   })
 
   it('leaves the agent their tools: they are the full build alone', async () => {

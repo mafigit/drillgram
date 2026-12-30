@@ -10,6 +10,8 @@ import { keepWhatWasSaid, noteWhatIsSaid, silentOnPurpose } from '../../e2e/supp
 // and of one that passed though a direct way brought nothing (J19), whose cause is not known yet.
 
 const SILENT = 'The direct connection to the one who shares opened, and no answer came over it within 3 seconds. Trying the meeting point instead.'
+/** By account (J134) the web says it in other words (src/collab/mesh.ts). */
+const SILENT_BY_ACCOUNT = 'The direct connection to somebody in this workspace opened, and nothing came over it within 3 seconds. Going through the server instead.'
 
 let folder: string
 let journey: TestInfo
@@ -54,9 +56,9 @@ describe('what the browsers of a journey said', () => {
     expect(journey.annotations).toEqual([])
   })
 
-  it('is kept of every browser as it stood when a direct way was silent, though the journey passed, and the report and the log say so', async () => {
+  it.each([['with a link', SILENT], ['by account', SILENT_BY_ACCOUNT]])('is kept of every browser as it stood when a direct way was silent, %s, though the journey passed, and the report and the log say so', async (_, silent) => {
     const [ada, ben] = [await browser('first'), await browser('other-1')]
-    ben.warns(SILENT)
+    ben.warns(silent)
     await Promise.resolve()
     ada.says = ben.says = 'long after'
     await keepWhatWasSaid(ben.context, 'other-1', journey)
@@ -65,10 +67,10 @@ describe('what the browsers of a journey said', () => {
       ['silent-way-1-first', 'first at first'],
       ['silent-way-1-other-1', 'other-1 at first'],
     ])
-    expect(journey.annotations).toEqual([{ type: 'silent way', description: `other-1: ${SILENT}` }])
+    expect(journey.annotations).toEqual([{ type: 'silent way', description: `other-1: ${silent}` }])
     // The files of a journey that passed go with CI's container: its log stays.
     const said = log.mock.calls.flat().join('\n')
-    for (const part of ['J19 Two people', SILENT, 'first at first', 'other-1 at first']) expect(said).toContain(part)
+    for (const part of ['J19 Two people', silent, 'first at first', 'other-1 at first']) expect(said).toContain(part)
   })
 
   it('is not kept where the journey makes the way silent itself', async () => {

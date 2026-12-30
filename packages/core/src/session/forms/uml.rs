@@ -248,11 +248,14 @@ impl UmlForm {
         let had = self.rows("slots").count();
         let said: Vec<&str> = self.rows("slots").filter(|row| !is_left(row)).collect();
         let filled: Vec<Value> = said.iter().copied().filter_map(parse_slot).collect();
-        let is_filled = |name: &&&str| filled.iter().any(|slot| slot["feature"] == **name);
-        let missing: Vec<String> = (own.iter())
-            .filter(|name| !is_filled(name))
-            .map(|name| format!("{name} = "))
-            .collect();
+        // One of its general class's that it has itself too is one slot.
+        let mut missing: Vec<String> = Vec::new();
+        for name in own {
+            let row = format!("{name} = ");
+            if !missing.contains(&row) && !filled.iter().any(|slot| slot["feature"] == *name) {
+                missing.push(row);
+            }
+        }
         if said.len() < had || !missing.is_empty() {
             let said = said.into_iter().filter(|row| !trim(row).is_empty());
             let rows: Value = said.chain(missing.iter().map(String::as_str)).collect();

@@ -327,7 +327,8 @@ export function slotsToFill({ metaclass, classifier, slots }: BoxFormDetails['um
     return !(line.includes('=') ? classes.some(({ attributes }) => attributes.includes(slot.feature)) : attributesOf(was).includes(slot.feature))
   })
   const filled = new Set(said.flatMap((line) => parseSlot(line)?.feature ?? []))
-  const missing = own.filter((attribute) => !filled.has(attribute))
+  // One of its general class's that it has itself too is one slot.
+  const missing = [...new Set(own)].filter((attribute) => !filled.has(attribute))
   if (said.length === slots.length && missing.length === 0) return slots
   return [...said.filter((line) => line.trim() !== ''), ...missing.map((attribute) => `${attribute} = `)]
 }

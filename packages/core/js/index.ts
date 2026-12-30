@@ -1149,6 +1149,17 @@ export interface CoreSessions extends CanvasSessions {
    */
   boxForm(handle: number, asked: BoxFormOf & { form?: FormHeld; changed?: string }): BoxFormShown | { refused: string } | { unported: string }
   /**
+   * What the form of a `line` asks (J2, J37, J89; apps/web session/lineFormMenu.ts), with `form` what was typed into it so
+   * far. A line that is a kind of SysML, or of UML beyond a class diagram's, is `unported`, by its name.
+   */
+  lineForm(handle: number, asked: { line: string; form?: FormHeld }): LineFormShown | { refused: string } | { unported: string }
+  /**
+   * What it saves: the `events` to give `event`, in their order, none where nothing was changed. With `changed`, the id
+   * of a field that `asks: 'save'`, the change of that pick alone, and the form as it is then: what else was typed waits in it.
+   */
+  lineSaved(handle: number, asked: { line: string; form: FormHeld }): { events: unknown[] } | { refused: string } | { unported: string }
+  lineSaved(handle: number, asked: { line: string; form: FormHeld; changed: string }): ({ events: unknown[] } & LineFormShown) | { refused: string } | { unported: string }
+  /**
    * The whole model as a graph (J98; apps/web session/modelGraph.ts, `graphDrawn`): each box with its size, what each edge
    * says, the key and what `graphLayout` is asked. The same for every view.
    */
@@ -1263,8 +1274,15 @@ export interface FormField {
   choices?: { value: string; label: string; group?: string }[]
   /** The part of the form it waits in, folded until it is opened. */
   under?: string
-  /** Another value makes another form: ask again, with what `changed`. */
-  asks?: 'form'
+  /** Another value makes another form: ask again, with what `changed`. `save`: it is saved at once so (`lineSaved`). */
+  asks?: 'form' | 'save'
+}
+
+export interface LineFormShown {
+  form: FormHeld
+  fields: FormField[]
+  /** The parts that are open at the start, or once a pick makes them appear. */
+  open: string[]
 }
 
 export interface BoxFormShown {
@@ -1928,6 +1946,8 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       boxSaved: (handle, form, measure) => measuredRounds(core.session_editor, { ...form, handle, do: 'boxSaved', widths: [] } as object, measure) as { event: unknown } | { missing: Record<string, string> } | { refused: string } | { unported: string },
       rowsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'rowsPasted' })),
       boxForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'boxForm' })),
+      lineForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'lineForm' })),
+      lineSaved: (handle: number, asked: object) => answered(ask(core.session_editor, { ...asked, handle, do: 'lineSaved' })),
       modelGraph: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'modelGraph', widths: [] } as object, measure) as GraphDrawn | { unported: string },
       graphFile: (handle, asked, measure) => measuredRounds(core.session_editor, { ...asked, handle, do: 'graphFile', widths: [] } as object, measure) as { name: string; text: string } | { refused: string } | { unported: string },
       linesAsked: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'linesAsked', widths: [] } as object, measure) as LinesAsked | null | { unported: string },

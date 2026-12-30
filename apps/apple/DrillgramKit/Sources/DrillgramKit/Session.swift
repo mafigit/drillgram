@@ -520,12 +520,29 @@ public actor Session {
   /// A shape of "+" (`shapes`, `shapesFound`): its words, and what `add_box` takes for it beside a
   /// name, as the core wrote it.
   public struct Shape: Decodable, Sendable, Equatable, Identifiable {
-    public let kind, label, about, says: String
+    public let kind, label: String
+    /// What "+" says of it; the quick menu's shapes (J34) say neither: `''` then.
+    public let about, says: String
     /// Its library, where it was found by a search.
     public let library: String?
     public let technology, icon, shape: String?
     public let add: RawObject
     public var id: String { "\(library ?? "")\u{0}\(label)" }
+
+    enum CodingKeys: String, CodingKey { case kind, label, about, says, library, technology, icon, shape, add }
+
+    public init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      kind = try c.decode(String.self, forKey: .kind)
+      label = try c.decode(String.self, forKey: .label)
+      about = try c.decodeIfPresent(String.self, forKey: .about) ?? ""
+      says = try c.decodeIfPresent(String.self, forKey: .says) ?? ""
+      library = try c.decodeIfPresent(String.self, forKey: .library)
+      technology = try c.decodeIfPresent(String.self, forKey: .technology)
+      icon = try c.decodeIfPresent(String.self, forKey: .icon)
+      shape = try c.decodeIfPresent(String.self, forKey: .shape)
+      add = try c.decode(RawObject.self, forKey: .add)
+    }
   }
 
   /// What "+" offers: every library with its shapes, the one first and those with a tab, and its words.

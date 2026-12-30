@@ -1005,6 +1005,20 @@ test('J7 An agent checks the diagrams against the rules of their notation and fi
     expect((await client.callTool({ name: 'check_diagram', arguments: { view_id: 'nowhere' } })).isError).toBe(true)
     await expect(editor.hintMark('API')).toBeVisible()
 
+    // "Ignore here" and a rule set's switch are tools too: each says what is left, and an undo takes it back.
+    const c4 = (on: boolean) => [{ id: 'c4', name: 'C4', on }]
+    expect(await call('ignore_hint', { rule: hint.rule, box_id: api.id })).toEqual({ rule_sets: c4(true), hints: [] })
+    await expect(editor.hintMark('API')).toHaveCount(0)
+    expect((await client.callTool({ name: 'ignore_hint', arguments: { rule: hint.rule, box_id: api.id } })).isError).toBe(true)
+    await call('move_history', { action: 'undo' })
+    await expect(editor.hintMark('API')).toBeVisible()
+    expect(await call('switch_hints', { rule_set: 'c4', on: false })).toEqual({ rule_sets: c4(false), hints: [] })
+    await expect(editor.hintMark('API')).toHaveCount(0)
+    await expect(editor.hintCount).toHaveAccessibleName('Hints off')
+    expect((await client.callTool({ name: 'switch_hints', arguments: { rule_set: 'uml', on: false } })).isError).toBe(true)
+    expect(await call('switch_hints', { rule_set: 'c4', on: true })).toEqual({ rule_sets: c4(true), hints: [hint] })
+    await expect(editor.hintMark('API')).toBeVisible()
+
     await call('edit_box', { box_id: api.id, technology: 'Go' })
     expect(await call('check_diagram')).toMatchObject({ hints: [] })
     await expect(editor.hintMark('API')).toHaveCount(0)

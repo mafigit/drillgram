@@ -167,6 +167,28 @@ describe('a session with no editor (#114)', () => {
     await expect(call('check_diagram', { view_id: 'inside-Nobody' })).rejects.toThrow('That view is not in this workspace.')
   })
 
+  it('ignores a hint where it is and switches a rule set, as the panel of the hints does, and says what is left', async () => {
+    const { store, call } = headless()
+    const clerk = (await call('add_box', { name: 'Clerk', uml: { metaclass: 'Actor' }, at: { x: 0, y: 0 } }))['id'] as string
+    const boss = (await call('add_box', { name: 'Boss', uml: { metaclass: 'Actor' }, at: { x: 400, y: 0 } }))['id'] as string
+    const { hints } = (await call('check_diagram')) as { hints: { box_id: string }[] }
+    expect(hints.map((hint) => hint.box_id)).toEqual([clerk, boss])
+    const uml = (on: boolean) => [{ id: 'uml', name: 'UML', on }]
+    expect(await call('ignore_hint', { rule: 'uml.actor-association', box_id: clerk })).toEqual({ rule_sets: uml(true), hints: [hints[1]] })
+    expect(store.history.value.log.at(-1)).toMatchObject({ by: 'agent', event: { type: 'hintIgnored', hint: `uml.actor-association:object:${clerk}` } })
+    expect(await call('switch_hints', { rule_set: 'uml', on: false })).toEqual({ rule_sets: uml(false), hints: [] })
+    // Off, or ignored already: there is no such hint, and nothing is logged.
+    const { length } = store.history.value.log
+    await expect(call('ignore_hint', { rule: 'uml.actor-association', box_id: boss })).rejects.toThrow('There is no such hint now: check_diagram lists them, each with the view_id to give where it has one.')
+    expect(await call('switch_hints', { rule_set: 'uml', on: false })).toEqual({ rule_sets: uml(false), hints: [] })
+    await expect(call('switch_hints', { rule_set: 'c4', on: false })).rejects.toThrow('This workspace uses no rule set c4: check_diagram lists those it uses.')
+    expect(store.history.value.log).toHaveLength(length)
+    expect(await call('switch_hints', { rule_set: 'uml', on: true })).toEqual({ rule_sets: uml(true), hints: [hints[1]] })
+    // Only an undo brings an ignored one back.
+    await call('move_history', { action: 'go_to', position: 2 })
+    expect(await call('check_diagram')).toEqual({ rule_sets: uml(true), hints })
+  })
+
   it('exports the open view as text, from what the view draws', async () => {
     const { call } = headless()
     const shop = (await call('add_box', { name: 'Shop', kind: 'softwareSystem', at: { x: 0, y: 0 } }))['id'] as string

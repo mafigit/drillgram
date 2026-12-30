@@ -56,6 +56,24 @@ describe('check_diagram', () => {
   })
 })
 
+// What the panel of the hints does (J87): "Ignore here", and a rule set's switch.
+describe('ignore_hint and switch_hints', () => {
+  it('ignore a hint by its rule and the one element it is about, with the view of a hint about a place', () => {
+    const { schema, effect } = agentTools.ignore_hint
+    expect(schema.parse({ rule: 'c4.technology', box_id: 'API' })).toEqual({ rule: 'c4.technology', box_id: 'API' })
+    expect(schema.safeParse({ rule: 'c4.relationship-label', relationship_id: 'r1', view_id: 'landscape' }).success).toBe(true)
+    for (const args of [{ rule: 'c4.technology' }, { rule: 'c4.technology', box_id: 'API', relationship_id: 'r1' }, { box_id: 'API' }, { rule: '', box_id: 'API' }]) expect(schema.safeParse(args).success).toBe(false)
+    expect(effect).toBe('edit')
+  })
+
+  it('switch a rule set on or off', () => {
+    const { schema, effect } = agentTools.switch_hints
+    expect(schema.parse({ rule_set: 'c4', on: false })).toEqual({ rule_set: 'c4', on: false })
+    for (const args of [{ rule_set: 'c4' }, { on: true }, { rule_set: '', on: true }, { rule_set: 'c4', on: 'yes' }]) expect(schema.safeParse(args).success).toBe(false)
+    expect(effect).toBe('edit')
+  })
+})
+
 // J90: an agent loads any example of the catalogue by its id; without one, the bookshop.
 describe('load_example', () => {
   it('takes the id of an example of the catalogue, or none', () => {

@@ -1,14 +1,14 @@
 // The session in the core against the reference (#119, sessionWorld.ts), slice 4b: `check_diagram`,
 // the rules of the notations (J87). Those that OCL decides are in session.constraints.spec.ts.
 import { describe, expect, it } from 'vitest'
-import { ROOT_VIEW_ID, emptyWorkspace, startHistory, checkWorkspace, hintKey } from '@drillgram/model'
-import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import { ROOT_VIEW_ID, emptyWorkspace, startHistory, checkWorkspace, hintKey, ruleSetsOf } from '@drillgram/model'
+import type { Hint, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { canonical, firstDifference } from '../canonical'
 import { clientCounting } from './coreMeasure'
 import { sysmlLineWorld, sysmlWorld, umlLineWorld, umlWorld, worldOf } from './worlds'
 import { seeded } from './byName'
 import { core, measured, AT, bothOf, coreSaid, pick, someOf, runFamilies, inBoth, handMade, coreUnported } from './sessionWorld'
-import type { FamilyOf, Prepare } from './sessionWorld'
+import type { FamilyOf, Prepare, Said } from './sessionWorld'
 import { around, topBoxes, appliedAll, earlier, OCL_RULES, checkedOf } from './sessionFamilies'
 import type { HintSaid } from './sessionFamilies'
 
@@ -67,6 +67,33 @@ const CHECK_STARTS: Partial<Record<keyof typeof CHECKS, Prepare>> = {
 /** The fewest calls compared, a little below what was measured on 2026-12-23 (3298 of 3300), and the fewest checks answered, well below (1789), as they come by luck: never lowered. */
 const CHECK_FLOOR = 3270
 const CHECKS_ANSWERED = 1160
+
+/** What an agent does as the panel of the hints does (J87), mixed with the checks and what comes before them. */
+const SWITCHED = {
+  switched: (random, ws, open, length, reference) => {
+    const roll = random()
+    const found = checkWorkspace(ws)
+    const named = ({ rule, element, view }: Pick<Hint, 'rule' | 'element' | 'view'>) => ({ rule, ...(element.kind === 'object' ? { box_id: element.id } : { relationship_id: element.id }), ...(view !== undefined && { view_id: view }) })
+    if (roll < 0.35 && found.length > 0) return { name: 'ignore_hint', args: named(pick(random, found)) }
+    if (roll < 0.45) {
+      // One that may not be there: of another element, of a view, without its view, ignored before, or of a set that is off.
+      const [object, view] = [ws.model.objects.length > 0 ? pick(random, ws.model.objects) : { id: 'nope' }, pick(random, ws.views)]
+      const rule = pick(random, RULES)
+      const hint = found.length > 0 ? named(pick(random, found)) : { rule, box_id: object.id }
+      return { name: 'ignore_hint', args: pick(random, [{ ...hint, view_id: view.id }, { ...hint, view_id: `inside-${object.id}` }, { ...hint, view_id: undefined }, { ...hint, rule }, { rule, box_id: object.id, view_id: 'nowhere' }, { rule, relationship_id: 'nope' }]) }
+    }
+    if (roll < 0.5) return { name: 'ignore_hint', args: pick(random, [{ rule: 'c4.technology' }, { rule: 'c4.technology', box_id: 'a', relationship_id: 'b' }, { rule: '', box_id: 'a' }, { box_id: '' }, { rule: 5, box_id: 'a' }, null]) }
+    if (roll < 0.7) return { name: 'switch_hints', args: { rule_set: pick(random, [...ruleSetsOf(ws).flatMap(({ id }) => [id, id, id, id]), 'c4', 'ocl', 'nope']), on: random() < 0.6 } }
+    if (roll < 0.73) return { name: 'switch_hints', args: pick(random, [{ rule_set: 'c4' }, { on: true }, { rule_set: 'uml', on: 'no' }, { rule_set: '', on: 1 }, null]) }
+    if (roll < 0.8) return { name: 'move_history', args: { action: random() < 0.7 ? 'undo' : 'redo' } }
+    return CHECKS.checks(random, ws, open, length, reference)
+  },
+} satisfies Record<string, FamilyOf>
+/** The fewest calls compared (all of 3300 on 2026-12-30), and the fewest hints ignored and rule sets switched in them, about half of what was measured (641 and 319). */
+const SWITCHED_FLOOR = 3270
+const IGNORED_ANSWERED = 330
+const SWITCHES_ANSWERED = 160
+
 /** The fewest checks of seeded workspaces compared, and the fewest workspaces that show each rule. */
 const WORLDS = 35_900
 const RULE_FLOOR = 25
@@ -116,6 +143,59 @@ describe('the session in the core against sessionEditor, slice 4b: the rules of 
     expect(answered.get('check_diagram')).toBeGreaterThan(CHECKS_ANSWERED)
     expect(core.sessions.kept(), 'every session freed').toBe(0)
   }, 600_000)
+})
+
+describe('ignore_hint and switch_hints in the core against sessionEditor (J87, #119)', () => {
+  it('runs seeded sequences that ignore hints and switch rule sets, mixed with checks and edits, as the reference does', async () => {
+    const { compared, answered, unported, report } = await runFamilies(SWITCHED, 1230, 330, { switched: CHECK_STARTS.checks! })
+    console.log(`session hints switched: ${compared.get('switched')} calls compared, ${answered.get('ignore_hint')} ignored, ${answered.get('switch_hints')} switched; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
+    expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
+    expect(compared.get('switched')).toBeGreaterThan(SWITCHED_FLOOR)
+    expect(answered.get('ignore_hint')).toBeGreaterThan(IGNORED_ANSWERED)
+    expect(answered.get('switch_hints')).toBeGreaterThan(SWITCHES_ANSWERED)
+    expect(core.sessions.kept(), 'every session freed').toBe(0)
+  }, 600_000)
+
+  it('ignores a hint for its element, one about a place for its view alone, also one nobody opened yet, and says what is left', async () => {
+    const boxes = [{ id: 'S', kind: 'softwareSystem', name: 'S', description: 'x' }, { id: 'N', kind: 'infrastructureNode', name: 'N', description: 'x' }, { id: 'P', kind: 'person', name: 'P', description: 'x' }, { id: 'W', kind: 'container', name: 'W', parent: 'S', description: 'x' }]
+    const ws = ruled(boxes, [{ from: 'S', to: 'P' }], [onView('added', ['N'], { name: 'Added' })], {}, 'c4')
+    const none = { refused: 'There is no such hint now: check_diagram lists them, each with the view_id to give where it has one.' }
+    const said = await inBoth(ws, [], [
+      { name: 'check_diagram', args: {} },
+      { name: 'ignore_hint', args: { rule: 'c4.relationship-label', relationship_id: 'r1' } },
+      { name: 'ignore_hint', args: { rule: 'c4.deployment-only', box_id: 'N' } },
+      { name: 'ignore_hint', args: { rule: 'c4.deployment-only', box_id: 'N', view_id: ROOT_VIEW_ID } },
+      { name: 'ignore_hint', args: { rule: 'c4.deployment-only', box_id: 'N', view_id: ROOT_VIEW_ID } },
+      { name: 'ignore_hint', args: { rule: 'c4.relationship-label', box_id: 'r1' } },
+      { name: 'check_diagram', args: { view_id: 'inside-S' } },
+      { name: 'ignore_hint', args: { rule: 'c4.technology', box_id: 'W' } },
+      { name: 'ignore_hint', args: { rule: 'c4.technology', box_id: 'W', view_id: 'nowhere' } },
+    ])
+    const left = (one: Said | undefined) => about(checkedOf(one).hints)
+    expect(left(said[0])).toContain('c4.relationship-label r1')
+    expect(left(said[1])).toEqual(left(said[0]).filter((h) => h !== 'c4.relationship-label r1'))
+    expect(said[2]).toEqual(none)
+    expect(left(said[3])).toEqual(left(said[1]).filter((h) => h !== `c4.deployment-only N on ${ROOT_VIEW_ID}`))
+    expect(said.slice(4, 6)).toEqual([none, none])
+    expect(said[8]).toEqual(none)
+  })
+
+  it('switches a rule set the workspace uses, says what is left, and refuses one it does not use', async () => {
+    const said = await inBoth(ruled([u('A', 'Actor'), { id: 'S', kind: 'softwareSystem', name: 'S' }], [], [], {}, 'c4'), [], [
+      { name: 'switch_hints', args: { rule_set: 'c4', on: false } },
+      { name: 'switch_hints', args: { rule_set: 'c4', on: false } },
+      { name: 'ignore_hint', args: { rule: 'c4.description', box_id: 'S' } },
+      { name: 'switch_hints', args: { rule_set: 'c4', on: true } },
+      { name: 'switch_hints', args: { rule_set: 'sysml', on: true } },
+    ])
+    const uml = { id: 'uml', name: 'UML', on: true }
+    expect(checkedOf(said[0]).rule_sets).toEqual([{ id: 'c4', name: 'C4', on: false }, uml])
+    expect(about(checkedOf(said[0]).hints)).toEqual(['uml.actor-association A'])
+    expect(said[1]).toEqual(said[0])
+    expect(said[2]).toHaveProperty('refused')
+    expect(about(checkedOf(said[3]).hints)).toEqual(['c4.description S', 'uml.actor-association A'])
+    expect(said[4]).toEqual({ refused: 'This workspace uses no rule set sysml: check_diagram lists those it uses.' })
+  })
 })
 
 /** A workspace of these boxes on the Overview (its notation, where said), with these relationships. */

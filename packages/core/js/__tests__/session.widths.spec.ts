@@ -117,7 +117,7 @@ const WITHOUT_TEXT = [
   'remove_icon_set set_relationship_color set_relationship_line delete_relationships ungroup_boxes delete_group move_flow_step delete_flow_step',
   'set_enclosing_boundary set_flow_style move_message delete_message delete_fragment delete_state_change delete_time_constraint set_timeline',
   'set_view_notation delete_view load_example gather_workspaces update_from_sources read_comments resolve_comment delete_comment list_decisions',
-  'read_decision link_decision unlink_decision supersede_decision delete_decision check_diagram read_history move_history delete_constraint',
+  'read_decision link_decision unlink_decision supersede_decision delete_decision check_diagram ignore_hint switch_hints read_history move_history delete_constraint',
   'check_constraints list_tutorials start_tutorial tutorial_status check_tutorial_step solve_tutorial_step load_tutorial_checkpoint',
 ].join(' ').split(' ')
 

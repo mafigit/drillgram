@@ -639,6 +639,9 @@ func TestEveryChangingToolRunsOnTheServer(t *testing.T) {
 	do(o, "add_constraint", `{"box_id":"$class","specification":"inv: true"}`, "ocl=id")
 	do(o, "edit_constraint", `{"constraint_id":"$ocl","name":"always"}`)
 	do(o, "delete_constraint", `{"constraint_id":"$ocl"}`)
+	do(o, "add_box", `{"name":"Clerk","uml":{"metaclass":"Actor"}}`, "clerk=id")
+	do(o, "ignore_hint", `{"rule":"uml.actor-association","box_id":"$clerk"}`)
+	do(o, "switch_hints", `{"rule_set":"uml","on":false}`)
 	do(o, "add_box", `{"name":"Engine","uml":{"metaclass":"Component"}}`, "engine=id")
 	do(o, "add_port", `{"box_id":"$engine","name":"p"}`)
 	do(o, "add_box", `{"name":"Running","uml":{"metaclass":"State"}}`, "running=id")
@@ -651,6 +654,11 @@ func TestEveryChangingToolRunsOnTheServer(t *testing.T) {
 	do(o, "move_history", `{"action":"undo"}`)
 
 	reading := agentOf{t, a.address, makeToken(ada, "Reads").Token}.offered()
+	for _, tool := range []string{"ignore_hint", "switch_hints"} {
+		if slices.Contains(reading, tool) {
+			t.Errorf("%s changes the workspace and is offered to a token that only reads", tool)
+		}
+	}
 	for _, tool := range a.offered() {
 		if !asked[tool] && !slices.Contains(reading, tool) {
 			t.Errorf("%s is offered and was not asked", tool)

@@ -1126,6 +1126,12 @@ export interface CoreSessions extends CanvasSessions, CanvasRest {
    */
   moveOffered(handle: number, box: string): MoveOffered | null | { refused: string } | { unported: string }
   /**
+   * Where "Add port" and "Add constraint" are offered (J109, J113, J117; apps/web session/boxMenus.ts): on the card of a
+   * `box` on the open view (`cardAdds`), or on the `frame` of the opened box (`frameAdds`); none while locked. The
+   * form of a line says its own (`lineForm`).
+   */
+  addsOffered(handle: number, on: { box: string } | { frame: true }): { adds: AddOffered[] } | { refused: string } | { unported: string }
+  /**
    * What "Add shape" offers on the open view (J53, J76, J89, J117; apps/web session/shapeMenus.ts, `shapeMenu`):
    * every library with its shapes, the one shown `first` and those with a tab. `asked`: the libraries this
    * reader picked before, and the app's icons where the core has not had them (`wants`): the clouds' libraries
@@ -1359,6 +1365,14 @@ export type BoxFormOf = { box: string } | { new: { kind: string; shape?: string;
  */
 export type BoxFormOn = { portOn?: undefined; constraintOn?: undefined } | { portOn: string } | { constraintOn: { object: string } | { connection: string } }
 
+/** What a card, a frame or a line offers to put on it, with what its press `opens`: given to `boxForm` as it is, and to `boxSaved` with the `form`. `about`: a tooltip. */
+export interface AddOffered {
+  key: 'port' | 'constraint'
+  says: string
+  about?: string
+  opens: Extract<BoxFormOf, { new: unknown }> & ({ portOn: string } | { constraintOn: { object: string } | { connection: string } })
+}
+
 /** What the fields of a form say, by their ids; what it keeps for a field not shown now is in it too. */
 export type FormHeld = Record<string, unknown>
 
@@ -1401,6 +1415,8 @@ export interface LineFormShown {
   fields: FormField[]
   /** The parts that are open at the start, or once a pick makes them appear. */
   open: string[]
+  /** What it offers to put on the line: a constraint, where UML is in use at it. */
+  adds: AddOffered[]
 }
 
 export interface BoxFormShown {
@@ -2270,6 +2286,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       gatherOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'gather' })),
       gatherSaid: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'gatherSaid' })),
       moveOffered: (handle, box) => answered(ask(core.session_editor, { handle, do: 'moveInto', box })),
+      addsOffered: (handle, on) => answered(ask(core.session_editor, { handle, do: 'adds', ...on })),
       shapes: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'shapes' })),
       quickMenu: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'quickMenu' })),
       shapesFound: (handle, query, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'shapesFound', query })),

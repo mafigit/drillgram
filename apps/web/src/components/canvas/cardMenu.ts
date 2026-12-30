@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import { BracesIcon, ContainerIcon, CornerDownRightIcon, EyeOffIcon, LocateFixedIcon, ShapesIcon, SplineIcon, ScrollTextIcon, SquarePlusIcon, TagIcon, Trash2Icon, WaypointsIcon } from '@lucide/vue'
 import { isPort } from '@drillgram/model'
+import { cardAdds } from '../../session/boxMenus'
 import type { CanvasActions, ObjectNode } from './types'
 
 /**
@@ -30,8 +31,6 @@ export interface CardMenuItem {
 export interface CardMenuOf {
   id: string
   data: ObjectNode['data']
-  /** UML is in use here (J117): the view is drawn in a UML notation, or the card is UML. */
-  umlHere: boolean
   /** Where the tags open: under the button that opened the menu. */
   tagsAt: () => { x: number; y: number }
 }
@@ -79,10 +78,14 @@ function cardMenuItems(card: CardMenuOf, actions: CanvasActions): CardMenuItem[]
     // Where it has containers to compare (J177): on every system of a landscape it was offered to
     // the people and the systems outside too, which have none.
     ...(data.kind === 'softwareSystem' && data.containers ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, group: 'model' as const, run: () => actions.compareCompose(id) }] : []),
-    // A box's ports (J109): any box but a sticky note and a port; UML's, so where UML is in use (J117).
-    ...(!locked && !isNote && !isPortCard && card.umlHere ? [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, group: 'model' as const, run: () => actions.addPort(id) }] : []),
-    // An OCL constraint on any box but a sticky note (UML 10/15): a note stuck on it; where UML is in use.
-    ...(!locked && !isNote && card.umlHere ? [{ id: 'constraint', label: 'Add constraint', icon: BracesIcon, group: 'model' as const, run: () => actions.addConstraint(id) }] : []),
+    // A port on its border (J109), an OCL constraint stuck on it (UML 10/15): where UML is in use (`cardAdds`).
+    ...cardAdds({ ...data, id }, { umlView: actions.umlView.value, locked }).map(({ key, says }) => ({
+      id: key,
+      label: says,
+      icon: key === 'port' ? SquarePlusIcon : BracesIcon,
+      group: 'model' as const,
+      run: () => (key === 'port' ? actions.addPort(id) : actions.addConstraint(id)),
+    })),
     // Delete, last of what is done to this card: every other way to act on a card has it (the
     // right-click menu, the toolbar, the Delete key), the menu that says "More" did not (the
     // critique of 2026-12-14, J169).

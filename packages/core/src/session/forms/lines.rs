@@ -5,6 +5,7 @@
 use serde_json::{Map, Value, json};
 
 use super::super::Fault;
+use super::super::box_menus::line_adds;
 use super::super::edit::relationship;
 use super::choices::choice;
 use super::line_parts::{self, Parts, Place, metaclass};
@@ -395,14 +396,15 @@ impl LineForm {
         all
     }
 
-    /// `lineFormMenu`, with what each field says.
-    fn told(&mut self) -> Value {
+    /// `lineFormMenu`, with what each field says, and `lineAdds`.
+    fn told(&mut self, locked: bool) -> Value {
         // Open where a look or a kind was picked, and where the kind of a relationship comes first (#57).
         let open = self.styled || !self.kind().is_empty() || self.sysml.is_some();
         json!({
             "form": self.held(),
             "fields": self.fields(),
             "open": if open { vec![STYLE] } else { vec![] },
+            "adds": line_adds(&self.id, self.in_uml, locked),
         })
     }
 
@@ -516,14 +518,24 @@ fn end_fields((end, called, other, hint): &(&str, &str, &str, &str)) -> [Value; 
     ]
 }
 
-/// `{line, form?}` → what the form asks: `{form, fields, open}`.
-pub(in super::super) fn form(ws: &Workspace, view: &View, asked: &Value) -> Result<Value, Fault> {
-    Ok(LineForm::asked(ws, view, asked)?.told())
+/// `{line, form?}` → what the form asks and offers: `{form, fields, open, adds}`.
+pub(in super::super) fn form(
+    ws: &Workspace,
+    view: &View,
+    asked: &Value,
+    locked: bool,
+) -> Result<Value, Fault> {
+    Ok(LineForm::asked(ws, view, asked)?.told(locked))
 }
 
 /// `{line, form}` → `{events}`: what the form saves, none where nothing was changed. With the kind that was
-/// `changed`, that pick alone, and the form as it is then: `{events, form, fields, open}`.
-pub(in super::super) fn saved(ws: &Workspace, view: &View, asked: &Value) -> Result<Value, Fault> {
+/// `changed`, that pick alone, and the form as it is then: `{events, form, fields, open, adds}`.
+pub(in super::super) fn saved(
+    ws: &Workspace,
+    view: &View,
+    asked: &Value,
+    locked: bool,
+) -> Result<Value, Fault> {
     let mut form = LineForm::asked(ws, view, asked)?;
     let Some(changed) = asked["changed"].as_str() else {
         return Ok(json!({ "events": form.events() }));
@@ -544,7 +556,7 @@ pub(in super::super) fn saved(ws: &Workspace, view: &View, asked: &Value) -> Res
             )));
         }
     };
-    let mut told = form.told();
+    let mut told = form.told(locked);
     told["events"] = json!(events);
     Ok(told)
 }

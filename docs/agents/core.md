@@ -2430,6 +2430,14 @@ the core is compared with.
   card has no such action; a box the workspace does not have is refused. Picking one is the tool
   `move_box_into` with the place's `id` as `into_box_id`, the top without it. While locked the web does not
   offer it. The model is gone over once, its ids looked up in a map.
+- `adds` `{box}` or `{frame: true}` → `{adds: [{key, says, opens}]}` (`cardAdds` and `frameAdds` of apps/web
+  `session/boxMenus.ts`; `session/box_menus.rs`): where "Add port" (J109) and "Add constraint" (J113) are offered. Of a `box`
+  what its card on the open view has in "More actions", in that order: where UML is in use, on the view or on the box
+  (J117), a `port` but on a port, and a `constraint`; neither on a sticky note, nor on a box without a card there. Of the
+  `frame` of the opened box a port alone, and none on a sequence, communication or timing diagram, whose frame stands round
+  lifelines. None while the session is locked, which it is too while the past is looked at. `opens` is the form a press
+  opens, `{new, portOn}` or `{new, constraintOn}`: given to `boxForm` as it is, and to `boxSaved` with the `form`. As
+  "Add constraint" opens its form the client shows the notes again where they are hidden. A line has its own in `lineForm`.
 - `shapes` `{last?, recent?, here?}` (`shapeMenu`, `session/shape_menus.rs`; its table of shapes
   `shape_table.rs`): what "Add shape" offers on the open view (J53, J76, J89, J117). `libraries`, in order:
   `name`, `about` and `shapes`, each with its `kind`, `label` and `about`, the `icon` of the app's library or
@@ -2549,7 +2557,8 @@ the core is compared with.
   one with the `entry` it adds and the part that gets the cursor (`focus`), `removes` the one that takes one away. What
   else an entry says, `from`, is given back with it: a flow that is not changed keeps the text it was read from. Its
   colour, its style, "Add constraint" and "Delete" are no fields: colour, style and "Delete" are events of their own, at
-  once, and "Add constraint" opens the form of a constraint on the line (`boxSaved` with `constraintOn`).
+  once. "Add constraint" (#42) is in `adds` (`lineAdds` of `session/boxMenus.ts`), as `adds` of a box has it, with its
+  tooltip `about`: where UML is in use at the line, none while locked. What was typed is saved first (`lineSaved`).
 - `lineSaved` `{line, form}` → `{events}`: what the form saves, each to give `session_event` in its order: one for the label
   and the technology, one for its ends and parts in UML, one for what it says in SysML, none where nothing was changed.
   **A field that `asks: "save"`, a kind, is saved as
@@ -2844,6 +2853,12 @@ holds `viewerFile` to the model's writer to the letter and reads each back (4,58
 same way, as JSON text: on views of the corpus, their boxes and lines given sources by seed, with lists of
 workspaces made by seed (some renamed, some gone, the open one among them), and on every mix of what
 could not be read. `BRING_COUNTS=<file>` writes the counts.
+
+`js/__tests__/addsOffered.spec.ts` holds `adds`, and that of `lineForm`, to apps/web's `session/boxMenus.ts` as JSON text, on
+the cards, the frame and the lines of every view of the scene corpus, some of them locked, in another notation, their boxes
+notes, ports or classes by seed (10,714 views on 2026-12-30: a port on 9,687 cards and 1,025 frames, a constraint on
+13,073 cards and 4,173 lines), and opens, fills in and saves one of each view's: 5,198, none refused. `ADDS_COUNTS=<file>`
+writes the counts.
 
 `js/__tests__/boxMenus.spec.ts` holds `moveInto` to apps/web's `session/boxMenus.ts`, as JSON text too: for
 up to six boxes each of a fifth of the corpus's workspaces, most of them nested deeper by seed, with a note

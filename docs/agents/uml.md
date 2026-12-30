@@ -140,7 +140,7 @@ the third (J104) the use case diagram.
 | What OCL reads of a workspace: the objects (M1), the boxes as instances of their metaclasses (M2), a stereotype's instance | `uml/oclModel.ts` |
 | A constraint: the metaclass, its name and its text in braces, its clauses read off its words (`constraintClauses`); adding one to a box or a connection (`addConstraint`, `addConnectionConstraint`, `constraintAdded`) | `uml/constraint.ts`, `uml/constraints.ts` |
 | The checks, kept per model and interactions (`checkConstraints`); pre- and postconditions at calls, in order, refs walked into, invariants again after each call, and initial values at create messages (`callChecks`); OCL's rule set (`OCL_RULES`); a constraint in XMI | `uml/oclCheck.ts`, `uml/oclCalls.ts`, `uml/oclHints.ts`, `uml/xmiConstraint.ts` |
-| On the canvas: "Add constraint" on a card and in a line's form, the note's text, the dashed line to a line, the form's field and where it does not parse | `canvas/cardMenu.ts`, `canvas/LineForm.vue`, `canvas/notes.ts` (`tetherToLine`), `AddObjectForm.vue`, `canvas/umlForm.ts` (`constraintProblem`) |
+| On the canvas: "Add constraint" on a card and in a line's form, the note's text, the dashed line to a line, the form's field and where it does not parse | `session/boxMenus.ts` (`cardAdds`, `lineAdds`), `canvas/cardMenu.ts`, `canvas/LineForm.vue`, `canvas/notes.ts` (`tetherToLine`), `AddObjectForm.vue`, `canvas/umlForm.ts` (`constraintProblem`) |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.

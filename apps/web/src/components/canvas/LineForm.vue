@@ -17,6 +17,7 @@ import { CARD_SELECTOR } from './things'
 import { CANVAS_ACTIONS } from './types'
 import type { ObjectNode } from './types'
 import FormOptions from '../FormOptions.vue'
+import { lineAdds } from '@/session/boxMenus'
 import { lineFormMenu } from '@/session/lineFormMenu'
 import type { FormField } from '@/session/boxFormMenu'
 
@@ -80,6 +81,8 @@ const menu = computed(() =>
     styled: actions.labelColour.value !== undefined || actions.labelLine.value !== undefined,
   }),
 )
+/** What it offers to put on the line. */
+const adds = computed(() => lineAdds(props.id, { umlShown: umlShown.value, locked: actions.locked.value }))
 const at = computed<Partial<Record<string, FormField>>>(() => Object.fromEntries(menu.value.fields.map((field) => [field.id, field])))
 /** The two ends of an association in the form, and where it holds what each says. */
 const ENDS = [
@@ -239,12 +242,14 @@ const formStyle = computed(() => {
       <!-- An OCL constraint on the line (#42): a note beside it, tied to it by a dashed line. Next to
            the kind, at the start of its row: at the end of a wide form it would leave a tablet's screen. -->
       <Button
+        v-for="add in adds"
+        :key="add.key"
         type="button"
         variant="ghost"
         size="icon-sm"
         class="text-muted-foreground"
-        aria-label="Add constraint"
-        title="Add an OCL constraint on this relationship"
+        :aria-label="add.says"
+        :title="add.about"
         @click="actions.constrainLabelled()"
       >
         <BracesIcon aria-hidden="true" />

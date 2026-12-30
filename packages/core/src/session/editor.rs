@@ -2,7 +2,8 @@
 //! tool (#105), as the web's editor has it in its menus and panels: the notations "Notation" offers
 //! and the connections "Add step" offers, what the panel of an interaction (J107) and the form of a
 //! SysML view (J147) offer (apps/web `session/menus.ts`), what "Examples" and "From other workspaces"
-//! say (`bring_menus.rs`), where "Move into…" can put a box (`box_menus.rs`), what "Add shape" and
+//! say (`bring_menus.rs`), where "Move into…" can put a box and what "Add port" and "Add constraint" are
+//! offered on (`box_menus.rs`), what "Add shape" and
 //! "Change kind…" offer (`shape_menus.rs`), what the quick menu offers (J34, `quick_menu.rs`), what the icon picker of a card finds (`icon_menu.rs`),
 //! what "Import icons…" says of files (`icon_import.rs`),
 //! what the key asks where a meaning is written (J92, `shape_menus.rs`), the panel of decisions (J101,
@@ -430,14 +431,15 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
         Some("gather") => bring_menus::gather(ws, view, asked)?,
         Some("gatherSaid") => bring_menus::gather_said(asked)?,
         Some("moveInto") => box_menus::move_into(ws, asked)?,
+        Some("adds") => box_menus::adds(session, &opened, asked)?,
         Some("shapes") => shape_menus::shapes(ws, view, asked)?,
         Some("boxPlaced") => box_placed(&opened, asked)?,
         Some("quickMenu") => quick_menu::quick_menu(session, &opened, asked)?,
         Some("shapesFound") => shape_menus::shapes_found(asked)?,
         Some("kinds") => shape_menus::kinds(ws, view, asked)?,
         Some("boxForm") => forms::form(ws, view, asked)?,
-        Some("lineForm") => forms::line_form(ws, view, asked)?,
-        Some("lineSaved") => forms::line_saved(ws, view, asked)?,
+        Some("lineForm") => forms::line_form(ws, view, asked, session.locked)?,
+        Some("lineSaved") => forms::line_saved(ws, view, asked, session.locked)?,
         Some("composeCompared") => compose_panel::compared(ws, asked, session.locked)?,
         Some("modelViews") => model_views::menu(session, ws, asked),
         Some("modelTree") => model_views::tree(ws, asked),
@@ -474,7 +476,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "quickMenu" | "boxPlaced" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "rowsPasted" | "boxForm" | "boxSaved" | "lineForm" | "lineSaved" | "decisions" |
+/// "gatherSaid" | "moveInto" | "adds" | "shapes" | "quickMenu" | "boxPlaced" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "rowsPasted" | "boxForm" | "boxSaved" | "lineForm" | "lineSaved" | "decisions" |
 /// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
 /// "composeCompared" | "modelViews" | "modelTree" | "dependencyMatrix" | "requirements" | "boxShownAt" | "modelGraph" | "graphFile" | "lesson" | "lessonPressed" | "quizPressed" | "linesAsked" | "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,

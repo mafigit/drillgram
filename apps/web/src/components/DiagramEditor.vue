@@ -50,7 +50,6 @@ import {
   dayOf,
   decisionCounts,
   isStickyNote,
-  isPort,
   ownOf,
   portPlace,
   portSide,
@@ -250,7 +249,7 @@ import type { Importing } from '../session/imports'
 import type { Readers } from '../session/readers'
 import { copyPlacements as copyPlacementsOf } from '../session/places'
 import type { Opened } from '../session/places'
-import { moveMenu } from '../session/boxMenus'
+import { frameAdds, moveMenu } from '../session/boxMenus'
 import { examplesMenu, gatherOffered, gatherSaid } from '../session/bringMenus'
 import { exportMenu as exportMenuOf } from '../session/exportMenu'
 import { connectionOffer, interactionMenu, notationMenu, stepOffers, sysmlViewMenu } from '../session/menus'
@@ -2062,18 +2061,10 @@ const cardBoxes = computed(
 /** The frame of the opened box (scene/frames.ts). */
 const boundary = computed(() => boundaryOf(workspace.value, viewId.value, cardBoxes.value, links.value, routes.value, labelSize, sequence.value))
 
-/**
- * What the frame of the opened box offers in its "More actions": what the box's card offers that
- * belongs on the frame. A port (J109) goes on the frame, as `add_port` with the box's ID puts it
- * there; not on a sequence, communication or timing diagram, whose frame stands round lifelines.
- */
-const frameActions = computed(() => {
-  const about = framed.value?.about
-  // A port is UML's (J117): where UML is in use, on the view or on the box.
-  if (!about || frozen.value || isPort(about) || isStickyNote(about) || !(umlView.value || about.uml)) return []
-  if (sequence.value || interactionView.value || communicationView.value || timingView.value) return []
-  return [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => startAddingPort(about.id) }]
-})
+/** What the frame of the opened box offers in its "More actions": a port (J109), where the frame takes one (`frameAdds`). */
+const frameActions = computed(() =>
+  frameAdds(workspace.value, viewId.value, frozen.value).map(({ key, says }) => ({ id: key, label: says, icon: SquarePlusIcon, run: () => startAddingPort(framed.value!.about.id) })),
+)
 provide(CANVAS_FRAME_ACTIONS, frameActions)
 
 // The box around the opened one (J96, the book's Fig 5-4): a dashed boundary around the frame and
@@ -2863,7 +2854,7 @@ function soleCardMenu() {
     const corner = soleCardMore.value?.$el.getBoundingClientRect()
     return corner ? { x: corner.right, y: corner.bottom } : { x: window.innerWidth / 2, y: window.innerHeight / 3 }
   }
-  const items = cardMenu({ id: card.id, data: card.data, umlHere: umlView.value || card.data.uml !== undefined, tagsAt }, canvasActions)
+  const items = cardMenu({ id: card.id, data: card.data, tagsAt }, canvasActions)
   // What the card's own chip has besides (J154): the chip waits for the pointer while this bar
   // shows, so that a selected card has one bar. In the toolbar's row "Icons" is in this list
   // rather than a button of its own, as "Connect to…" always is: the row has room for the card's

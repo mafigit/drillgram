@@ -63,7 +63,7 @@ function tagsCorner() {
 }
 /** What "More actions" offers this card (cardMenu.ts), read only while the menu is open. */
 const moreActions = () =>
-  actions ? cardMenu({ id: props.id, data: props.data, umlHere: actions.umlView.value === true || props.data.uml !== undefined, tagsAt: tagsCorner }, actions) : []
+  actions ? cardMenu({ id: props.id, data: props.data, tagsAt: tagsCorner }, actions) : []
 
 /**
  * They float over the card's top edge, or under it where a panel floats over that place (the title

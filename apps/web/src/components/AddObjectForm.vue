@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, shallowRef, useId, watch } from 'vue'
-import { PSEUDOSTATE_KINDS, elementHas, kindDetails, extendsMetaclass, parseSlot } from '@drillgram/model'
+import { kindDetails, extendsMetaclass } from '@drillgram/model'
 import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
 import { ChevronDownIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -12,20 +12,20 @@ import MarkdownField from './MarkdownField.vue'
 import SysmlFields from './SysmlFields.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
-import { PSEUDOSTATE_LABEL, constraintProblem } from './canvas/umlForm'
+import { constraintProblem } from './canvas/umlForm'
 import { CANVAS_STEREOTYPES } from './canvas/types'
 import type { OclParser, UmlForm } from './canvas/umlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
 import { loadOcl } from '@/lib/lazyModel'
 import { codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON } from './canvas/kinds'
-import { boxFormMenu, codePicked, nameProblem, rowsToType, sysmlMade, umlMade } from '@/session/boxFormMenu'
+import { boxFormMenu, codePicked, nameProblem, rowsToType, slotsToFill, sysmlMade, umlMade } from '@/session/boxFormMenu'
 import type { BoxFormAsked, FormField } from '@/session/boxFormMenu'
 
 // What a new object says: its name and what it does; a C4 container or component also its
 // technology, a C4 person or software system whether it is ours. Shown in the toolbar, or
 // floating where the quick menu was opened. Which fields it asks, in what words and with what to pick from
-// is `boxFormMenu`'s; what a kind of UML other than a class diagram's asks beside them stands here.
+// is `boxFormMenu`'s; what a constraint asks, and the stereotypes of a profile with their tags, stands here.
 const props = defineProps<{
   kind: ElementKind
   /** Changing an object that is there, not making a new one. */
@@ -39,9 +39,9 @@ const props = defineProps<{
    * The classes of the workspace, each with its attributes and those it inherits (J110): what an
    * object can be an instance of, and the slots its class gives it.
    */
-  classes?: readonly { name: string; attributes: readonly string[] }[]
+  classes?: BoxFormAsked['classes']
   /** The interactions of the workspace by the names of their sequence diagrams (J116): what an interaction overview's node can name. */
-  interactions?: readonly { id: string; name: string }[]
+  interactions?: BoxFormAsked['interactions']
   /** The box is on a view in a UML notation (J117): the form asks what it is in UML. */
   umlInUse?: boolean
   /** The box is on a view in SysML's notation (J140): the form asks what it is in SysML. */
@@ -136,17 +136,10 @@ watch(
 // An object (J110): the class it is an instance of, typed or picked from the workspace's; its
 // slots, a row each. Once its class is one of the workspace's, each of the class's attributes that
 // has no slot yet gets a row to fill in: `total = `.
-const isObject = computed(() => elementHas(uml.value.metaclass, 'slots'))
 watch(
-  () => [uml.value.classifier, isObject.value] as const,
-  ([classifier, object]) => {
-    if (!object) return
-    const known = props.classes?.find((c) => c.name === classifier.trim())
-    if (!known) return
-    const filled = new Set(uml.value.slots.flatMap((line) => parseSlot(line)?.feature ?? []))
-    const missing = known.attributes.filter((attribute) => !filled.has(attribute))
-    if (missing.length === 0) return
-    uml.value.slots = [...uml.value.slots.filter((line) => line.trim() !== ''), ...missing.map((attribute) => `${attribute} = `)]
+  () => [uml.value.classifier, uml.value.metaclass],
+  () => {
+    uml.value.slots = slotsToFill(uml.value, props.classes)
   },
   { immediate: true },
 )
@@ -188,6 +181,8 @@ const asked = computed<BoxFormAsked>(() => ({
   umlShown: umlShown.value,
   sysmlShown: sysmlShown.value,
   sysmlWas,
+  classes: props.classes,
+  interactions: props.interactions,
   inherited: props.inherited,
 }))
 const menu = computed(() => boxFormMenu(asked.value))
@@ -344,38 +339,37 @@ function add() {
             />
           </label>
         </fieldset>
-        <label v-if="elementHas(uml.metaclass, 'applied')" class="text-muted-foreground flex items-center gap-2 text-sm">
+        <label v-if="at['uml.applied']" class="text-muted-foreground flex items-center gap-2 text-sm">
           <input v-model="uml.applied" type="checkbox" class="accent-primary size-4" />
-          Applied to the workspace
+          {{ at['uml.applied'].label }}
         </label>
         <UmlRowsField v-if="at['uml.literals']" v-model="uml.literals" v-bind="compartment(at['uml.literals'])" @save="add()" />
         <!-- An object (J110): its class, then its slots, a row each. -->
-        <template v-if="isObject">
+        <template v-if="at['uml.classifier'] && at['uml.slots']">
           <input
             v-model="uml.classifier"
-            aria-label="Instance of"
+            :aria-label="at['uml.classifier'].label"
             list="uml-classes-of-objects"
-            placeholder="Instance of, e.g. Order"
+            :placeholder="at['uml.classifier'].hint"
             autocomplete="off"
             class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
           />
           <datalist id="uml-classes-of-objects">
-            <option v-for="known in classes ?? []" :key="known.name" :value="known.name" />
+            <option v-for="known in at['uml.classifier'].suggests" :key="known" :value="known" />
           </datalist>
-          <UmlRowsField v-model="uml.slots" label="Slots" row="Slot" placeholder="total = 42" @save="add()" />
+          <UmlRowsField v-model="uml.slots" v-bind="compartment(at['uml.slots'])" @save="add()" />
         </template>
         <UmlRowsField v-if="at['uml.attributes']" v-model="uml.attributes" v-bind="compartment(at['uml.attributes'])" @save="add()" />
         <UmlRowsField v-if="at['uml.operations']" v-model="uml.operations" v-bind="compartment(at['uml.operations'])" @save="add()" />
         <!-- A port's or a part's type and multiplicity; the interfaces a component, a class or a port
              provides and requires, by name (J109). -->
-        <div v-if="elementHas(uml.metaclass, 'type')" class="flex gap-2">
-          <input v-model="uml.type" aria-label="Type" placeholder="Type, e.g. Engine" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
-          <input v-model="uml.multiplicity" aria-label="Multiplicity" placeholder="1..*" autocomplete="off" class="border-input bg-background h-8 w-20 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <div v-if="at['uml.type'] && at['uml.multiplicity']" class="flex gap-2">
+          <input v-model="uml.type" :aria-label="at['uml.type'].label" :placeholder="at['uml.type'].hint" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          <input v-model="uml.multiplicity" :aria-label="at['uml.multiplicity'].label" :placeholder="at['uml.multiplicity'].hint" autocomplete="off" class="border-input bg-background h-8 w-20 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         </div>
         <!-- A node of an interaction overview (J116): the interaction it stands for, or a new one made when it is opened. -->
-        <select v-if="elementHas(uml.metaclass, 'interaction')" v-model="uml.interaction" aria-label="Interaction" class="form-select h-8">
-          <option :value="undefined">A new one, made when it is opened</option>
-          <option v-for="known in interactions ?? []" :key="known.id" :value="known.id">{{ known.name }}</option>
+        <select v-if="at['uml.interaction']" v-model="uml.interaction" :aria-label="at['uml.interaction'].label" class="form-select h-8">
+          <FormOptions :choices="at['uml.interaction'].choices" />
         </select>
         <template v-if="at['uml.provided'] && at['uml.required']">
           <input v-model="uml.provided" :aria-label="at['uml.provided'].label" :placeholder="at['uml.provided'].hint" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
@@ -451,8 +445,8 @@ function add() {
             <select v-model="uml.metaclass" :aria-label="at['uml.metaclass'].label" :title="at['uml.metaclass'].title" class="form-select min-w-0 flex-1">
               <FormOptions :choices="at['uml.metaclass'].choices" />
             </select>
-            <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
-              <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>
+            <select v-if="at['uml.kind']" v-model="uml.kind" :aria-label="at['uml.kind'].label" class="form-select min-w-0 flex-1">
+              <FormOptions :choices="at['uml.kind'].choices" />
             </select>
             <label v-if="at['uml.isAbstract']" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
               <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />

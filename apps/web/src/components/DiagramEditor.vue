@@ -89,8 +89,6 @@ import {
   findUsages,
   findViewInside,
   effectiveNotation,
-  classifierAttributes,
-  isClassifier,
   isViewNotation,
   stateDiagramOfView,
   driftView,
@@ -117,7 +115,7 @@ import { endsFormOf, relationshipKindOf, umlOfForm } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind } from './canvas/umlForm'
 import { sysmlOfForm } from './canvas/sysmlForm'
 import { sysmlLineFormOf } from './canvas/sysmlLineForm'
-import { inheritedOf } from '../session/boxFormMenu'
+import { classesOffered, inheritedOf } from '../session/boxFormMenu'
 import { lineKindPicked, lineSaved, lineSaysNow, lineSysmlKindPicked } from '../session/lineFormMenu'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { MAX_ZOOM } from './canvas/camera'
@@ -3862,15 +3860,8 @@ function mean(entry: KeyEntry, meaning: string) {
   dispatch({ type: 'keyMeaningSet', entry: entry.id, label: entry.words, ...(meaning && { meaning }) })
 }
 
-/**
- * The classes of the workspace for the form of an object (J110): each classifier that has
- * attributes, with them and those it inherits, so that its objects get a slot for each.
- */
-const umlClasses = computed(() =>
-  workspace.value.model.objects
-    .filter((o) => isClassifier(o.uml?.metaclass) && o.uml?.metaclass !== 'Actor' && o.uml?.metaclass !== 'UseCase')
-    .map((o) => ({ name: o.name, attributes: classifierAttributes(workspace.value.model, o.id).map((attribute) => attribute.name) })),
-)
+/** The classes of the workspace for the form of an object (J110). */
+const umlClasses = computed(() => classesOffered(workspace.value))
 
 // The tutorials (Tutorial 2/11, useLesson): the lesson of the course this workspace opened for,
 // a column beside the canvas; "Courses" opens the catalogue. Its checks get where the learner is:

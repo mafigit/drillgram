@@ -1,4 +1,4 @@
-import { BOX_SHAPES, SYSML_DIRECTIONS, elementHas, inheritedFrom, isClassifier, isStateVertex, kindDetails, sysmlElementHas, sysmlShape, umlShape } from '@drillgram/model'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, SYSML_DIRECTIONS, classifierAttributes, elementHas, inheritedFrom, isClassifier, isStateVertex, kindDetails, parseSlot, sysmlElementHas, sysmlShape, umlShape } from '@drillgram/model'
 import type { ElementKind, Workspace } from '@drillgram/model'
 import type { BoxFormDetails } from '../components/canvas/boxForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE } from '../components/canvas/codeLanguages'
@@ -6,11 +6,12 @@ import type { ColumnRow } from '../components/canvas/columns'
 import { KIND_LABEL, UML_METACLASS_GROUPS } from '../components/canvas/kinds'
 import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from '../components/canvas/shapes'
 import { SYSML_LABEL, sysmlFormGroups } from '../components/canvas/sysmlForm'
+import { PSEUDOSTATE_LABEL } from '../components/canvas/umlForm'
 
 // What the form of a box asks (J127): its title, its fields in their order, each with its words and what
-// it offers, and what a pick in one changes in the others. AddObjectForm.vue shows it; what kinds of UML other
-// than a class diagram's ask beside them it still knows itself. The core says the same (`session_editor`,
-// packages/core/src/session/forms/), for the native apps.
+// it offers, and what a pick in one changes in the others. AddObjectForm.vue shows it; what an OCL constraint
+// asks, and the stereotypes of a profile with their tags, it still knows itself. The core says the same
+// (`session_editor`, packages/core/src/session/forms/), for the native apps.
 
 export interface FormChoice {
   value: string
@@ -33,6 +34,8 @@ export interface FormField {
   /** The most characters it takes. */
   max?: number
   choices?: readonly FormChoice[]
+  /** What is offered while a text is typed; any other is taken too. */
+  suggests?: readonly string[]
   /** The part of the form it waits in, folded until it is opened. */
   under?: string
   /** Another value makes another form, its fields are asked for again; `save`: and is saved at once. */
@@ -53,8 +56,17 @@ export interface BoxFormAsked {
   sysmlShown?: boolean
   /** What it was in SysML when the form opened. */
   sysmlWas?: BoxFormDetails['sysml']['metaclass']
+  /** The classes of the workspace an object can be of (J110), and the interactions a node can stand for (J116). */
+  classes?: readonly ClassOffered[]
+  interactions?: readonly { id: string; name: string }[]
   /** What it is a part's from its definition (J152): the part that has it, and the definition that says it. */
   inherited?: { usage: string; definition?: { id: string; name: string } }
+}
+
+/** A class with its attributes and those it inherits (J110): an object of it has a slot for each. */
+export interface ClassOffered {
+  name: string
+  attributes: readonly string[]
 }
 
 export interface BoxFormMenu {
@@ -101,16 +113,36 @@ const isTable = (kind: ElementKind, { shape }: BoxFormDetails) => kindDetails(ki
 const hasCompartments = ({ metaclass }: BoxFormDetails['uml']) => isClassifier(metaclass) && metaclass !== 'Actor' && metaclass !== 'UseCase' && metaclass !== 'Metaclass'
 
 /** What a kind of UML says beside its name (J89): any its stereotypes, a classifier its compartments, a row each as UML writes a feature. */
-function saysInUml({ uml }: BoxFormDetails): FormField[] {
+function saysInUml({ details: { uml }, classes = [], interactions = [] }: BoxFormAsked): FormField[] {
   if (uml.metaclass === '') return []
   return [
     { id: 'uml.stereotypes', as: 'text', label: 'Stereotypes', hint: 'Stereotypes, e.g. entity, remote' },
+    // A profile's (J111).
+    ...(elementHas(uml.metaclass, 'applied') ? [{ id: 'uml.applied', as: 'check', label: 'Applied to the workspace' } as const] : []),
     ...(uml.metaclass === 'Enumeration' ? [{ id: 'uml.literals', as: 'rows', label: 'Literals', row: 'Literal', hint: 'RED' } as const] : []),
+    // An object (J110): its class, one of the workspace's or any other, then its slots.
+    ...(elementHas(uml.metaclass, 'slots')
+      ? ([
+          { id: 'uml.classifier', as: 'text', label: 'Instance of', hint: 'Instance of, e.g. Order', suggests: [...new Set(classes.map(({ name }) => name))], asks: 'form' },
+          { id: 'uml.slots', as: 'rows', label: 'Slots', row: 'Slot', hint: 'total = 42' },
+        ] as const)
+      : []),
     ...(hasCompartments(uml)
       ? ([
           { id: 'uml.attributes', as: 'rows', label: 'Attributes', row: 'Attribute', hint: '-id: UUID [0..1]' },
           { id: 'uml.operations', as: 'rows', label: 'Operations', row: 'Operation', hint: '+place(items: Item [*]): Order' },
         ] as const)
+      : []),
+    // A port's or a part's type and multiplicity (J109).
+    ...(elementHas(uml.metaclass, 'type')
+      ? ([
+          { id: 'uml.type', as: 'text', label: 'Type', hint: 'Type, e.g. Engine' },
+          { id: 'uml.multiplicity', as: 'text', label: 'Multiplicity', hint: '1..*' },
+        ] as const)
+      : []),
+    // The interaction a node of an interaction overview stands for (J116), by its id.
+    ...(elementHas(uml.metaclass, 'interaction')
+      ? [{ id: 'uml.interaction', as: 'choice', label: 'Interaction', choices: [{ value: '', label: 'A new one, made when it is opened' }, ...interactions.map(({ id, name }) => ({ value: id, label: name }))] } as const]
       : []),
     // The interfaces a component, a class or a port provides and requires, by name (J109).
     ...(elementHas(uml.metaclass, 'provided')
@@ -122,6 +154,7 @@ function saysInUml({ uml }: BoxFormDetails): FormField[] {
   ]
 }
 
+const PSEUDOSTATE_CHOICES: readonly FormChoice[] = PSEUDOSTATE_KINDS.map((kind) => ({ value: kind, label: PSEUDOSTATE_LABEL[kind] }))
 const DIRECTION_CHOICES: readonly FormChoice[] = [{ value: '', label: 'None' }, ...named(SYSML_DIRECTIONS)]
 
 /** What a kind of SysML says beside its name (J140, J176), each its own parts: a feature or a constraint a row as SysML writes it. */
@@ -201,6 +234,8 @@ export function boxFormMenu(asked: BoxFormAsked): BoxFormMenu {
     ...(takes.shape && !note && !uml.metaclass && !sysml.metaclass ? [{ id: 'shape', as: 'choice', label: 'Shape', choices: SHAPE_CHOICES, under: STYLE, asks: 'form' } as const] : []),
     // Most boxes are no UML element.
     ...(!note && umlShown ? [{ id: 'uml.metaclass', as: 'choice', label: 'UML', title: 'What it is in UML', choices: UML_CHOICES, under: STYLE, asks: 'form' } as const] : []),
+    // Which vertex of a state machine it is (J105).
+    ...(!note && umlShown && elementHas(uml.metaclass, 'kind') ? [{ id: 'uml.kind', as: 'choice', label: 'Pseudostate kind', choices: PSEUDOSTATE_CHOICES, under: STYLE } as const] : []),
     ...(!note && umlShown && isClassifier(uml.metaclass) ? [{ id: 'uml.isAbstract', as: 'check', label: 'Abstract', under: STYLE } as const] : []),
   ]
   const fields: FormField[] = [
@@ -208,7 +243,7 @@ export function boxFormMenu(asked: BoxFormAsked): BoxFormMenu {
     ...(note ? [] : [{ id: 'name', as: 'text', label: 'Title' } as const]),
     // First after its title (J176): it decides the fields under it.
     ...(!note && sysmlShown ? [{ id: 'sysml.metaclass', as: 'choice', label: 'SysML kind', title: 'What it is in SysML v2', choices: sysmlChoices(sysmlWas), asks: 'form' } as const, ...besideItsKind(details)] : []),
-    ...saysInUml(details),
+    ...saysInUml(asked),
     ...saysInSysml(details),
     ...describes(asked, takes.language),
     ...(isTable(kind, details) ? [{ id: 'columns', as: 'columns', label: 'Columns' } as const] : []),
@@ -268,9 +303,26 @@ export function umlMade(kind: ElementKind, { shape, uml }: BoxFormDetails, picke
       operations: rows(uml.operations, hasCompartments(uml)),
       // A new profile is applied to the workspace: its stereotypes are offered on every box.
       ...(elementHas(metaclass, 'applied') && uml.applied === undefined && { applied: true }),
+      // None picked is one of what its field offers.
+      ...(elementHas(metaclass, 'interaction') && uml.interaction === undefined && { interaction: '' }),
     },
   }
 }
+
+/**
+ * The slots of an object (J110) once its class is one of the workspace's, `classes`: each attribute of the class that
+ * has none yet gets a row to fill in, `total = `. The same rows where there is nothing to add.
+ */
+export function slotsToFill({ metaclass, classifier, slots }: BoxFormDetails['uml'], classes: readonly ClassOffered[] = []): string[] {
+  const known = elementHas(metaclass, 'slots') ? classes.find(({ name }) => name === classifier.trim()) : undefined
+  const filled = new Set(known && slots.flatMap((line) => parseSlot(line)?.feature ?? []))
+  const missing = (known?.attributes ?? []).filter((attribute) => !filled.has(attribute))
+  return missing.length === 0 ? slots : [...slots.filter((line) => line.trim() !== ''), ...missing.map((attribute) => `${attribute} = `)]
+}
+
+/** The classes of a workspace an object can be of (J110): each classifier but an actor and a use case, with its attributes and those it inherits. */
+export const classesOffered = ({ model }: Workspace): ClassOffered[] =>
+  model.objects.filter(({ uml }) => isClassifier(uml?.metaclass) && uml?.metaclass !== 'Actor' && uml?.metaclass !== 'UseCase').map(({ id, name }) => ({ name, attributes: classifierAttributes(model, id).map((attribute) => attribute.name) }))
 
 /**
  * A box that is something in SysML, `picked` just now or as its form opened: its outline where it was picked, a folder for a

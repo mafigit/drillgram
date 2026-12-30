@@ -4,7 +4,7 @@ import type { ElementKind, ModelObject, SysmlMetaclass } from '@drillgram/model'
 import { boxFormOf } from '../../components/canvas/boxForm'
 import { codeOf } from '../../components/canvas/codeLanguages'
 import type { Shape } from '../../components/canvas/kinds'
-import { boxFormMenu, codePicked, inheritedOf, nameProblem, rowsPasted, rowsToType, sysmlMade, umlMade } from '../boxFormMenu'
+import { boxFormMenu, classesOffered, codePicked, inheritedOf, nameProblem, rowsPasted, rowsToType, slotsToFill, sysmlMade, umlMade } from '../boxFormMenu'
 import type { BoxFormAsked } from '../boxFormMenu'
 
 // What the form of a box asks (J2, J46, J56, J69, J82, J84, J99, J127): its title, its fields in their order,
@@ -112,6 +112,46 @@ describe('what the form of a box asks', () => {
       { id: 'uml.operations', as: 'rows', label: 'Operations', row: 'Operation', hint: '+place(items: Item [*]): Order' },
       { id: 'uml.isAbstract', as: 'check', label: 'Abstract', under: 'Style' },
     ])
+  })
+
+  it('asks each kind of the other UML diagrams for what it has beside its stereotypes (J105, J109, J110, J111, J116)', () => {
+    const uml = (kind: Shape['uml'], more: Partial<BoxFormAsked> = {}) =>
+      boxFormMenu(asked('box', { uml: kind }, { umlShown: true, ...more })).fields.filter((one) => one.id.startsWith('uml.') && !['uml.metaclass', 'uml.stereotypes', 'uml.provided', 'uml.required'].includes(one.id))
+    for (const kind of ['State', 'FinalState', 'Action', 'ObjectNode', 'Node', 'Package'] as const) expect(uml(kind), kind).toEqual([])
+    expect(uml('Port')).toEqual([
+      { id: 'uml.type', as: 'text', label: 'Type', hint: 'Type, e.g. Engine' },
+      { id: 'uml.multiplicity', as: 'text', label: 'Multiplicity', hint: '1..*' },
+    ])
+    expect(uml('Property')).toEqual(uml('Port'))
+    expect(ids(asked('box', { uml: 'Port' }))).toEqual(['name', 'uml.stereotypes', 'uml.type', 'uml.multiplicity', 'uml.provided', 'uml.required', 'description'])
+    expect(uml('Profile')).toEqual([{ id: 'uml.applied', as: 'check', label: 'Applied to the workspace' }])
+    const [kind, ...no] = uml('Pseudostate')
+    expect([kind!.choices!.map((one) => one.label), no]).toEqual([['Initial', 'Choice', 'Fork', 'Join', 'Shallow history', 'Deep history', 'Entry point', 'Exit point', 'Terminate'], []])
+    expect(kind).toMatchObject({ id: 'uml.kind', as: 'choice', label: 'Pseudostate kind', under: 'Style' })
+    // An object's class is one of the workspace's or any other; a node stands for an interaction there is, or for a new one.
+    const classes = [{ name: 'Order', attributes: ['id'] }, { name: 'Item', attributes: [] }, { name: 'Order', attributes: [] }]
+    expect(uml('InstanceSpecification', { classes })).toEqual([
+      { id: 'uml.classifier', as: 'text', label: 'Instance of', hint: 'Instance of, e.g. Order', suggests: ['Order', 'Item'], asks: 'form' },
+      { id: 'uml.slots', as: 'rows', label: 'Slots', row: 'Slot', hint: 'total = 42' },
+    ])
+    for (const node of ['InteractionUse', 'Interaction'] as const) {
+      expect(uml(node, { interactions: [{ id: 'i1', name: 'Pay' }] })).toEqual([{ id: 'uml.interaction', as: 'choice', label: 'Interaction', choices: [{ value: '', label: 'A new one, made when it is opened' }, { value: 'i1', label: 'Pay' }] }])
+    }
+  })
+
+  it('gives an object a slot to fill in for each attribute of its class, once that is one of the workspace’s (J110)', () => {
+    const ws = emptyWorkspace()
+    const box = (id: string, name: string, uml: ModelObject['uml']): ModelObject => ({ id, kind: 'box', name, ...(uml && { uml }) })
+    ws.model.objects = [box('a', 'Order', { metaclass: 'Class', attributes: [{ name: 'total' }] }), box('b', 'Entity', { metaclass: 'Class', attributes: [{ name: 'id' }] }), box('c', 'Clerk', { metaclass: 'Actor' }), box('d', 'note', undefined), box('e', 'Colour', { metaclass: 'Enumeration' })]
+    ws.model.connections = [{ id: 'g', from: 'a', to: 'b', uml: { metaclass: 'Generalization' } } as never]
+    const classes = classesOffered(ws)
+    expect(classes).toEqual([{ name: 'Order', attributes: ['total', 'id'] }, { name: 'Entity', attributes: ['id'] }, { name: 'Colour', attributes: [] }])
+    const slots = (classifier: string, said: string[], metaclass: Shape['uml'] = 'InstanceSpecification') => slotsToFill({ ...boxFormOf({ kind: 'box', uml: metaclass }).uml, classifier, slots: said }, classes)
+    expect(slots(' Order ', [])).toEqual(['total = ', 'id = '])
+    expect(slots('Order', ['', 'id = 7', 'note'])).toEqual(['id = 7', 'note', 'total = '])
+    const said = ['', 'total=1', ' id ']
+    // Nothing to add: the rows as they are, an empty one to type into too.
+    expect([slots('Order', said), slots('Nothing', said), slots('Order', said, 'Class')].every((rows) => rows === said)).toBe(true)
   })
 
   it('gives what is picked in UML its outline and rows to type into, and leaves the outline of a box that is there', () => {

@@ -80,6 +80,20 @@ export function seen(): Pick<Sharing, 'state' | 'link' | 'people' | 'you' | 'poi
 /** The signalling server gave no answer in this time: it is not there. */
 const ANSWER_WITHIN = 10_000
 
+/**
+ * A direct way that opened and brings no welcome in this time is given up for the one through the meeting
+ * point. It opened a moment ago, so the welcome is one message there and one back: the time two browsers of
+ * one network have to find each other (peer.ts, 3 s) is long for that. Nothing is lost where it was only slow.
+ */
+const WELCOME_WITHIN = 3_000
+
+/** What `answer` gives, unless it takes longer than `time`. */
+async function within<T>(answer: Promise<T>, time: number): Promise<T> {
+  let late: ReturnType<typeof setTimeout>
+  const tooLong = new Promise<never>((_, reject) => (late = setTimeout(() => reject(new Error('The host does not answer.')), time)))
+  return Promise.race([answer, tooLong]).finally(() => clearTimeout(late))
+}
+
 /** The first message of a room that says how asking for a seat went. */
 function seated(signal: Signal, wanted: FromRoom['type']): Promise<FromRoom> {
   return new Promise((resolve, reject) => {
@@ -140,21 +154,23 @@ export function hostSharing(deps: { server: LogServer; workspace: () => string; 
         const peer = answerPeer({ ice, signal: (data) => opened.send({ type: 'signal', to: guest, data }) })
         peers.set(guest, peer)
         peer.link.then(
-          (link) => session?.add(guest, link),
+          // Or the guest took the way through the server meanwhile.
+          (link) => peers.get(guest) === peer && session?.add(guest, link),
           () => peers.delete(guest),
         )
       } else if (message.type === 'signal' && message.from !== undefined) {
         peers.get(message.from)?.signalled(message.data)
       } else if (message.type === 'relay' && message.from !== undefined && key) {
-        // A guest that found no direct way, and says so by taking this one.
+        // A guest that found no direct way, or one that brought no answer, and says so by taking this one.
         const guest = message.from
         let relay = relays.get(guest)
         if (!relay) {
-          peers.get(guest)?.close()
-          peers.delete(guest)
           relay = relayLink({ key, send: (data) => opened.send({ type: 'relay', to: guest, data }) })
           relays.set(guest, relay)
+          // The new way first: a guest whose direct one opened and brought nothing is the same one still.
           session?.add(guest, sparing(relay.link))
+          peers.get(guest)?.close()
+          peers.delete(guest)
         }
         relay.received(message.data)
       } else if (message.type === 'left') {
@@ -275,49 +291,79 @@ export async function joinSharing(room: string, linkKey: string, name: string, e
   }
 
   const peer = offerPeer({ ice: said.ice, signal: (data) => signal.send({ type: 'signal', data }) })
-  signal.onMessage = (message) => message.type === 'signal' && peer.signalled(message.data)
+  /** Whether the room is still there to go through. */
+  let roomIsThere = true
+  signal.onMessage = (message) => {
+    if (message.type === 'signal') peer.signalled(message.data)
+    else if (message.type === 'ended') roomIsThere = false
+  }
+  signal.onClose = () => (roomIsThere = false)
   const state = seen()
   let moved = () => {}
   /** Whether the two browsers talk directly; else through the server, which then stays connected. */
   let direct = true
-  try {
-    const link = await peer.link.catch(async (): Promise<Link> => {
-      // No direct way: through the server then, sealed with the key of the link. A link
-      // without its key leads nowhere from here.
-      peer.close()
-      const key = await importKey(linkKey)
-      direct = false
-      const relay = relayLink({ key, send: (data) => signal.send({ type: 'relay', data }) })
-      signal.onMessage = (message) => {
-        if (message.type === 'relay') relay.received(message.data)
-        else if (message.type === 'ended') relay.closed()
-      }
-      signal.onClose = () => relay.closed()
-      const through = sparing(relay.link)
-      const close = through.close
-      // Leaving is leaving the room: the server tells the host, once the last word is out.
-      through.close = () => {
-        close()
-        void relay.flushed().finally(() => signal.close())
-      }
-      return through
-    })
+  /** Welcomed. Before that the page is told of no end of a session: there was none yet. */
+  let isIn = false
+  /** How a way ended before the welcome came over it. */
+  let endedEarly: 'bye' | 'lost' | undefined
+  /** Says over one way who is here, and waits for the welcome. */
+  const greet = async (link: Link, time: number) => {
     const session = new GuestSession(link, {
       name,
       onPeople: (people) => (state.people.value = people),
       onPointer: state.pointed,
       onMoved: () => moved(),
       onEnded: (why) => {
+        if (!isIn) {
+          endedEarly = why
+          return
+        }
         state.state.value = 'off'
         state.people.value = []
         state.pointers.value = {}
         ended(why)
       },
     })
-    const welcome = await Promise.race([
-      session.hello(),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('The host does not answer.')), ANSWER_WITHIN)),
-    ])
+    const welcome = await within(session.hello(), time)
+    isIn = true
+    return { session, welcome }
+  }
+  /**
+   * Gives up a way that opened and brought no welcome: whatever still comes over it does not count. It is
+   * closed once the other way leads there; the host then has the same guest on, whom nobody saw go.
+   */
+  const giveUp = (link: Link, failure: unknown): undefined => {
+    link.onMessage = undefined
+    link.onClose = undefined
+    // Stopped sharing meanwhile: no other way leads there.
+    if (endedEarly === 'bye') throw failure
+    const how = endedEarly ? 'and broke before an answer came over it' : `and no answer came over it within ${WELCOME_WITHIN / 1000} seconds`
+    console.warn(`The direct connection to the one who shares opened, ${how}. Trying the meeting point instead.`)
+  }
+  /** Through the server then, sealed with the key of the link. A link without its key leads nowhere from here. */
+  const throughTheRoom = async () => {
+    const key = await importKey(linkKey)
+    if (!roomIsThere) throw new Error('The room is gone.')
+    direct = false
+    const relay = relayLink({ key, send: (data) => signal.send({ type: 'relay', data }) })
+    signal.onMessage = (message) => {
+      if (message.type === 'relay') relay.received(message.data)
+      else if (message.type === 'ended') relay.closed()
+    }
+    signal.onClose = () => relay.closed()
+    const through = sparing(relay.link)
+    const close = through.close
+    // Leaving is leaving the room: the server tells the host, once the last word is out.
+    through.close = () => {
+      close()
+      void relay.flushed().finally(() => signal.close())
+    }
+    return greet(through, ANSWER_WITHIN)
+  }
+  try {
+    const link = await peer.link.catch(() => undefined)
+    const { session, welcome } = (link && (await greet(link, WELCOME_WITHIN).catch((failure) => giveUp(link, failure)))) || (await throughTheRoom())
+    if (!direct) link?.close()
     state.you.value = welcome.you
     state.state.value = 'on'
     state.link.value = sessionLink(room, linkKey)

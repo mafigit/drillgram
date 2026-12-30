@@ -106,7 +106,8 @@ export interface HostDeps {
 
 /** The host's side: serves the log to its guests and tells everybody what the others do. */
 export class HostSession {
-  private guests = new Map<string, { link: Link; person?: Person }>()
+  /** `greeted`: over the way they have now. */
+  private guests = new Map<string, { link: Link; person?: Person; greeted?: true }>()
   private me: Person
 
   constructor(private deps: HostDeps) {
@@ -117,9 +118,19 @@ export class HostSession {
     return [this.me, ...[...this.guests.values()].flatMap((guest) => (guest.person ? [guest.person] : []))]
   }
 
-  /** A guest's browser is connected. It is somebody once it has said its name. */
+  /**
+   * A guest's browser is connected. It is somebody once it has said its name. The same `id` again is the same
+   * guest by another way, because the first brought them no answer: they stay who they are, and the end of
+   * the first, or what still comes over it, is no word of theirs any more.
+   */
   add(id: string, link: Link): void {
-    this.guests.set(id, { link })
+    const before = this.guests.get(id)
+    this.guests.set(id, { link, person: before?.person })
+    if (before) {
+      before.link.onMessage = undefined
+      before.link.onClose = undefined
+      before.link.close()
+    }
     link.onMessage = (message) => void this.said(id, message)
     link.onClose = () => this.gone(id)
   }
@@ -145,7 +156,7 @@ export class HostSession {
   }
 
   private toAll(message: ToGuest, but?: string): void {
-    for (const [id, guest] of this.guests) if (id !== but && guest.person) guest.link.send(message)
+    for (const [id, guest] of this.guests) if (id !== but && guest.greeted) guest.link.send(message)
   }
 
   private gone(id: string): void {
@@ -163,17 +174,20 @@ export class HostSession {
     const answer = (to: ToGuest) => guest.link.send(to)
 
     if (message.t === 'hello') {
-      if (guest.person) return
+      if (guest.greeted) return
+      guest.greeted = true
+      const welcome = () => answer({ t: 'welcome', you: id, workspace: this.deps.workspace, people: this.people })
+      if (guest.person) return welcome()
       const taken = new Set(this.people.map((person) => person.colour))
       const colour = PEOPLE_COLOURS.find((free) => !taken.has(free)) ?? PEOPLE_COLOURS[this.guests.size % PEOPLE_COLOURS.length]!
       guest.person = { id, name: tidyName(message.name), colour }
-      answer({ t: 'welcome', you: id, workspace: this.deps.workspace, people: this.people })
+      welcome()
       this.toAll({ t: 'people', people: this.people }, id)
       this.deps.onPeople(this.people)
       return
     }
     // Nobody reads or writes who has not said who they are.
-    if (!guest.person) return
+    if (!guest.greeted) return
 
     if (message.t === 'pointer') {
       const at = message.at === undefined ? undefined : pointerOf(message.at)

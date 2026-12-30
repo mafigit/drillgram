@@ -258,6 +258,14 @@ took its place.
   before the guest `listens`; `heard`, and nothing sent after it: the guest's page did not open the log.
   Below the messages stands what the browser counted of each connection (`getStats`): more `messagesReceived`
   than are `heard` means that a message arrived and the page was not told.
+- A direct way between two browsers can open and then bring nothing. Known (2026-12-30): in a run of J191 under
+  the load of the whole check, the host had the guest's `hello`, and the guest's page, alive all the while, took
+  no `welcome` in 5 s; one of J19's once waited in the same way. Not known: whether the message was lost on the
+  way or in a browser, and why. It did not come again in 20 runs of all of `browser-only` under that load, nor
+  in 1,996 of J19 alone. The app goes on through the meeting point after 3 s (`WELCOME_WITHIN` in
+  `src/collab/sharing.ts`), so such a journey passes: the console of the guest's page then says "The direct
+  connection to the one who shares opened, and no answer came over it within 3 seconds." A guest joins with
+  `editor.join`, which waits for that way too: the 5 s of a plain `expect` are for a page that is there.
 - The viewer (J80) is its own build: Playwright serves it with `e2e/serve-viewer` (port 4175,
   `e2e/support/viewer.ts`) beside the server, and a journey hands it a file through
   `page.route`, as a static host would.

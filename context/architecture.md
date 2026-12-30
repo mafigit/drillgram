@@ -431,6 +431,12 @@ server of its log for the others.
   session it is a connection like the other. Pointers go through at most 5 times a second
   there: every message counts against the free plan's day. Such a guest's session ends when
   the host's connection to the room does; a direct one does not.
+- **A direct way that opened and says nothing** is given up for that one after 3 seconds
+  (`WELCOME_WITHIN` in `sharing.ts`), or at once when it breaks before the host's welcome. The guest has
+  said its name over it, so the host may show them already: the first `relay` of a guest it knows puts them
+  on the new way as the same person, with their colour, and what the old one still brings, or its end, counts
+  no more (`HostSession.add`). The guest's console warns of it in words. Once welcomed, a direct way that
+  falls silent is not noticed until the browser says that it broke.
 - **The link** is `/s/<room>#<key>`. The room's name is a hash of a secret only the host has,
   and the server seats as host only who shows the secret: nobody else can sit down as the
   host of a link that is around. Who has the link can join and change the workspace: it is

@@ -4,6 +4,9 @@ import type { DiagramEditor } from './pages/editor.ts'
 
 // J191 What the core cannot do: docs/journeys.md#j191-what-the-core-cannot-do
 
+// Its guest once heard nothing back, as one of J19's did: what the two said is kept beside a failed test's trace.
+test.use({ keepsWhatWasSaid: true })
+
 /** What the page notes of it itself, and the browser of an answer that a test held back or refused. */
 const onPurpose = (text: string) => /^(The core (broke|cannot read the log|did not make a change):|Failed to load resource)/.test(text)
 /** A change that a later version may write and this one's core does not know. */

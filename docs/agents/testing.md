@@ -251,11 +251,13 @@ took its place.
   `test-results/ci-check/` (in a run of all projects, one folder per project that failed). CI
   keeps the same as the artifact `failed-<part>-<job>` for 14 days. A journey that failed once
   is found by its trace, not by running it again until it fails.
-- A failed test of J19 has `said-first.txt` (who shares) and `said-other-1.txt` (the guest) beside its trace:
+- A failed test of J19 or J191 has `said-first.txt` (who shares) and `said-other-1.txt` (the guest) beside its trace:
   each message sent and heard, and each read of IndexedDB, by the clock (`keepsWhatWasSaid`,
   `e2e/support/said.ts`). Where one waits for an answer: the host did not hear the `read`: the question was
   lost; a read `asked` and not `answered`: IndexedDB; the answer `sent` and not `heard`: it was lost, or came
   before the guest `listens`; `heard`, and nothing sent after it: the guest's page did not open the log.
+  Below the messages stands what the browser counted of each connection (`getStats`): more `messagesReceived`
+  than are `heard` means that a message arrived and the page was not told.
 - The viewer (J80) is its own build: Playwright serves it with `e2e/serve-viewer` (port 4175,
   `e2e/support/viewer.ts`) beside the server, and a journey hands it a file through
   `page.route`, as a static host would.

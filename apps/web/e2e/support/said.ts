@@ -40,6 +40,14 @@ const noting = () => {
       note(hears ? 'listens' : 'listens no more', named(this))
     },
   })
+  // The connections themselves are only remembered, weakly, and asked once at the end.
+  const connections: WeakRef<RTCPeerConnection>[] = []
+  ;(window as unknown as { connected: typeof connections }).connected = connections
+  const describe = RTCPeerConnection.prototype.setLocalDescription as (...of: unknown[]) => Promise<void>
+  RTCPeerConnection.prototype.setLocalDescription = function (this: RTCPeerConnection, ...of: unknown[]) {
+    if (!connections.some((known) => known.deref() === this)) connections.push(new WeakRef(this))
+    return describe.apply(this, of)
+  }
   let asked = 0
   for (const how of ['get', 'getAll'] as const) {
     const ask = IDBObjectStore.prototype[how] as (...of: unknown[]) => IDBRequest
@@ -59,9 +67,23 @@ export const noteWhatIsSaid = (context: BrowserContext) => context.addInitScript
 /** The last notes of a page, a line each. A page that does not answer says so, and holds nobody up. */
 export const whatWasSaid = (page: Page, last = 200): Promise<string> =>
   Promise.race([
-    page.evaluate((last) => {
-      const { said = [] } = window as unknown as { said?: [number, string, string, string?][] }
-      return said.slice(-last).map(([at, ...rest]) => `${new Date(at).toISOString().slice(11)} ${rest.filter(Boolean).join(' | ')}`).join('\n')
+    page.evaluate(async (last) => {
+      const { said = [], connected = [] } = window as unknown as { said?: [number, string, string, string?][]; connected?: WeakRef<RTCPeerConnection>[] }
+      const lines = said.slice(-last).map(([at, ...rest]) => `${new Date(at).toISOString().slice(11)} ${rest.filter(Boolean).join(' | ')}`)
+      // What the browser itself counted: a message that arrived and that the page never heard shows here.
+      for (const [at, known] of connected.entries()) {
+        const connection = known.deref()
+        if (!connection) {
+          lines.push(`connection ${at + 1}: gone`)
+          continue
+        }
+        lines.push(`connection ${at + 1}: ${connection.connectionState}, sctp ${connection.sctp?.state}`)
+        if (connection.connectionState === 'closed') continue
+        for (const of of (await connection.getStats()).values()) {
+          if (['data-channel', 'transport', 'candidate-pair'].includes(of.type)) lines.push(`  ${JSON.stringify(of)}`)
+        }
+      }
+      return lines.join('\n')
     }, last),
     new Promise<string>((resolve) => setTimeout(resolve, 3_000, 'The page does not answer.')),
   ]).catch(String)

@@ -199,7 +199,15 @@ pub(super) fn boundary_name_at(
 /// `boundaryNameBox`: the room it takes on its frame.
 pub(super) fn boundary_name_box(frame: &Boundary, name: BoundaryName, measure: Measure) -> Rect {
     let BoundaryName { scale, kind } = name;
-    named_box(&frame.rect(), row_width(frame, kind, measure), scale)
+    let row = row_width(frame, kind, measure);
+    let width = js_min(20.0 + row * scale + 20.0 + SLACK, frame.width - 4.0);
+    let height = js_min(16.0 + 24.0 * scale + SLACK, FRAME_TOP - 2.0 * SLACK);
+    Rect {
+        x: frame.x + 2.0 - SLACK,
+        y: frame.y + 2.0 - SLACK,
+        width: width + SLACK,
+        height: height + SLACK,
+    }
 }
 
 /// How wide the opened box's name is at its own size, its kind beside it, for `boundary_box`.
@@ -208,15 +216,12 @@ pub(crate) fn boundary_row(frame: &Boundary, measure: Measure) -> f64 {
     row_width(frame, true, measure)
 }
 
-/// The room the opened box's name takes on this frame at its own size, so wide (`boundary_row`).
+/// `boundary_name_box` at the name's own size for a name so wide (`boundary_row`), where nobody measures. Not
+/// one function with it: the web's canvas build, which has no use for this one, would be larger by it.
 #[cfg(feature = "full")]
 pub(crate) fn boundary_box(frame: &Rect, row: f64) -> Rect {
-    named_box(frame, row, AS_NEAR.scale)
-}
-
-fn named_box(frame: &Rect, row: f64, scale: f64) -> Rect {
-    let width = js_min(20.0 + row * scale + 20.0 + SLACK, frame.width - 4.0);
-    let height = js_min(16.0 + 24.0 * scale + SLACK, FRAME_TOP - 2.0 * SLACK);
+    let width = js_min(20.0 + row + 20.0 + SLACK, frame.width - 4.0);
+    let height = js_min(16.0 + 24.0 + SLACK, FRAME_TOP - 2.0 * SLACK);
     Rect {
         x: frame.x + 2.0 - SLACK,
         y: frame.y + 2.0 - SLACK,

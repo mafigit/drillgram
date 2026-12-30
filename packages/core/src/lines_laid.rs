@@ -154,6 +154,62 @@ pub(crate) struct Asked {
     pub to_frame: Option<Frame>,
 }
 
+/// The most work (`Request::work`) done at once where somebody waits for the answer. By size and never by a
+/// clock, so that a diagram gives the same picture every time.
+///
+/// The engine's search takes the time, and by the square of the lines far more than by the cards. Measured in
+/// the server's runtime on 2026-12-30 (wazero, a quiet desktop machine): 4 to 95 cards, 30 to 160 lines, all with
+/// labels, far across the diagram, all to one card, or all between three cards, the slowest of all. The
+/// slowest at each size took at most 7.3 millionths of a second for each unit of this work, so this is about
+/// 5 s there; diagrams in layers with frames take a third of it and less. The server ends a call after 20 s.
+const MOST_WORK: usize = 650_000;
+
+/// The same for the cards of a request: 40 of these are what a line costs with no card in its way.
+const LINE_ALONE: usize = 40;
+
+/// How often the lines of a view are laid: once more for the frame they took further, or not.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Rounds {
+    Once,
+    Twice,
+}
+
+impl Request {
+    /// About how much there is to do for the engine, in one round.
+    fn work(&self) -> usize {
+        work(self.cards.len(), self.connections.len())
+    }
+}
+
+fn work(cards: usize, lines: usize) -> usize {
+    lines * lines * (LINE_ALONE + cards)
+}
+
+impl Asked {
+    /// How many cards and names of frames are in the way, and how many lines there are to lay.
+    pub(crate) fn size(&self) -> (usize, usize) {
+        let lines = self.lines.as_ref().map(|lines| &lines.request);
+        let (cards, count) = lines.map_or((0, 0), |of| (of.cards.len(), of.connections.len()));
+        let to_frame = self.to_frame.as_ref();
+        let (outside, more) = to_frame.map_or((0, 0), |of| (of.outside.len(), of.lines.len()));
+        (cards.max(outside), count + more)
+    }
+
+    /// How often they are laid for a call that somebody waits for; none where even once takes too long.
+    pub(crate) fn rounds(&self) -> Option<Rounds> {
+        let once = self.lines.as_ref().map_or(0, |lines| lines.request.work());
+        // The frame is one more card.
+        let to_frame =
+            (self.to_frame.as_ref()).map_or(0, |to| work(to.outside.len() + 1, to.lines.len()));
+        let opened = (self.lines.as_ref()).is_some_and(|lines| lines.opened.is_some());
+        let twice = if opened { 2 * once } else { once };
+        [(Rounds::Twice, twice), (Rounds::Once, once)]
+            .into_iter()
+            .find(|(_, work)| work + to_frame <= MOST_WORK)
+            .map(|(rounds, _)| rounds)
+    }
+}
+
 /// `namesInTheWay` for one more name: whether it stands clear of all these.
 fn stands_clear(name: &Rect, of: &[Card]) -> bool {
     let apart = |a: &Rect, b: &Rect| {
@@ -411,6 +467,10 @@ pub(crate) fn asked_of(
 pub(crate) struct Laid {
     pub routes: Routes,
     pub frame_routes: Routes,
+    /// Whether the engine refused some: they run with one bend.
+    pub refused: bool,
+    /// Whether they took the frame further and were not laid once more for it, as was asked (`Rounds`).
+    pub cut_short: bool,
 }
 
 /// `frameEdges`: the line of a frame, as four boxes without a width: a label lies on it, or not.
@@ -527,17 +587,20 @@ impl Lines {
     }
 
     /// `layLines`: laid for the frame round the cards inside first, and once more where the lines took it
-    /// further.
-    fn lay(&self) -> Result<Vec<Route>, Failed> {
+    /// further, if that is wanted; and whether it was not.
+    fn lay(&self, rounds: Rounds) -> Result<(Vec<Route>, bool), Failed> {
         let first = self.laid()?;
         let Some(opened) = &self.opened else {
-            return Ok(first);
+            return Ok((first, false));
         };
         let drawn = frame_around(&opened.cards, &self.reach(&first, &opened.around));
         if drawn == frame_around(&opened.cards, &[]) {
-            return Ok(first);
+            return Ok((first, false));
         }
-        self.with_frame(opened, drawn).laid()
+        match rounds {
+            Rounds::Once => Ok((first, true)),
+            Rounds::Twice => Ok((self.with_frame(opened, drawn).laid()?, false)),
+        }
     }
 }
 
@@ -577,11 +640,13 @@ fn lay_to_frame(asked: &Frame, frame: Rect) -> Result<Routes, Failed> {
 }
 
 /// The lines laid; none where the engine is asked for more than the core asks it (`layout.rs`).
-pub(crate) fn lay(asked: &Asked) -> Result<Laid, Failed> {
+pub(crate) fn lay(asked: &Asked, rounds: Rounds) -> Result<Laid, Failed> {
     let mut laid = Laid::default();
     let mut routes = vec![];
     if let Some(lines) = &asked.lines {
-        routes = unless_refused(lines.lay())?.unwrap_or_default();
+        let found = unless_refused(lines.lay(rounds))?;
+        laid.refused |= found.is_none();
+        (routes, laid.cut_short) = found.unwrap_or_default();
         let ids = lines.drawn.iter().map(|line| line.id.clone());
         laid.routes = ids.zip(routes.iter().cloned()).collect();
     }
@@ -590,7 +655,9 @@ pub(crate) fn lay(asked: &Asked) -> Result<Laid, Failed> {
         let lines = asked.lines.as_ref();
         let reach = lines.map_or(vec![], |lines| lines.reach(&routes, &to_frame.around));
         let frame = frame_around(&to_frame.cards, &reach);
-        laid.frame_routes = unless_refused(lay_to_frame(to_frame, frame))?.unwrap_or_default();
+        let found = unless_refused(lay_to_frame(to_frame, frame))?;
+        laid.refused |= found.is_none();
+        laid.frame_routes = found.unwrap_or_default();
     }
     Ok(laid)
 }
@@ -615,12 +682,95 @@ pub fn lines_laid_json(input: &str) -> String {
         });
         said.collect()
     };
-    match lay(&asked) {
+    match lay(&asked, Rounds::Twice) {
         Ok(laid) => json!({
             "routes": said(laid.routes),
             "frameRoutes": said(laid.frame_routes),
         })
         .to_string(),
         Err(Failed::Beyond(why) | Failed::Said(why)) => json!({ "unported": why }).to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asked(cards: usize, lines: usize, opened: bool, to_frame: usize) -> Asked {
+        let at = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 1.0,
+            height: 1.0,
+        };
+        let line = Line {
+            from: String::new(),
+            to: String::new(),
+            label: None,
+        };
+        let line_to = ToFrame {
+            key: String::new(),
+            other: String::new(),
+            inwards: true,
+            label: None,
+        };
+        Asked {
+            lines: Some(Lines {
+                request: Request {
+                    cards: vec![Card::new(String::new(), at); cards],
+                    connections: vec![line; lines],
+                },
+                keep_off: KeepOff::default(),
+                drawn: vec![],
+                opened: opened.then(|| Opened {
+                    cards: vec![],
+                    around: vec![],
+                    within: vec![],
+                    name: 0.0,
+                    named: false,
+                }),
+            }),
+            to_frame: (to_frame > 0).then(|| Frame {
+                cards: vec![],
+                around: vec![],
+                outside: vec![Card::new(String::new(), at); 9],
+                lines: vec![line_to; to_frame],
+            }),
+        }
+    }
+
+    /// The limit goes by the sizes alone: the lines count by their square, a round more counts again, and so
+    /// do the lines to the frame.
+    #[test]
+    fn how_often_lines_are_laid_goes_by_the_size() {
+        let (once, twice) = (Some(Rounds::Once), Some(Rounds::Twice));
+        for (cards, lines, opened, to_frame, rounds) in [
+            (22, 30, true, 5, twice),
+            (40, 90, false, 0, twice),
+            (40, 91, false, 0, None),
+            (95, 69, false, 0, twice),
+            (95, 70, false, 0, None),
+            // Few cards make up for nothing: 12 with 500 lines took more than 20 s in one round.
+            (12, 111, false, 0, twice),
+            (12, 112, false, 0, None),
+            (12, 500, false, 0, None),
+            (40, 63, true, 0, twice),
+            (40, 64, true, 0, once),
+            (40, 90, true, 0, once),
+            (40, 91, true, 0, None),
+            // 50 for each two lines to a frame with nine cards outside.
+            (40, 63, true, 18, once),
+            (40, 90, false, 6, twice),
+            (40, 90, false, 7, None),
+            (0, 0, false, 114, twice),
+            (0, 0, false, 115, None),
+        ] {
+            let asked = asked(cards, lines, opened, to_frame);
+            assert_eq!(
+                asked.rounds(),
+                rounds,
+                "{cards} cards, {lines} lines, {to_frame} to the frame"
+            );
+        }
     }
 }

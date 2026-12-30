@@ -255,6 +255,9 @@ pub struct Session {
     pub person: bool,
     /// Nobody measures for it: its tools guess the widths they lack (`text/guess.rs`).
     guesses: bool,
+    /// It lays the lines of an SVG itself (`lay.rs`).
+    #[cfg(feature = "full")]
+    lays: bool,
     /// What the workspace is called, which only the client knows: its exports say it.
     #[cfg(feature = "full")]
     pub name: Option<String>,
@@ -323,6 +326,8 @@ impl Session {
             locked: false,
             person: false,
             guesses: false,
+            #[cfg(feature = "full")]
+            lays: false,
             #[cfg(feature = "full")]
             name: None,
             platform: Platform::default(),
@@ -526,6 +531,8 @@ pub(crate) fn run_tool(
             let format = checked.option("format", &formats);
             checked.done()?;
             match format {
+                #[cfg(feature = "full")]
+                Some("svg") if session.lays => lay::svg(session, measure),
                 Some("svg") => svg::export_svg(session, measure),
                 #[cfg(feature = "full")]
                 Some("markdown") => export_menu::markdown(session),
@@ -741,6 +748,10 @@ struct Opening {
     /// client to measure (J201).
     #[serde(default)]
     guess: bool,
+    /// Lay the lines of a diagram exported as SVG: for a client with no layout engine and no canvas (J201).
+    #[cfg(feature = "full")]
+    #[serde(default)]
+    lines: bool,
 }
 
 /// `{base?}`, `{history: {base, log, cursor, comments}, notes?}`, `{entries, notes?}` or `{log}` →
@@ -750,7 +761,8 @@ struct Opening {
 /// keeps the entries of the log that what is done on it makes (`session_noted`), for a client
 /// that writes them where the history came from, a workspace's file. One of an open log shows what
 /// the log does, whenever it is asked; what is done on it is noted, and is there for good once the
-/// client gave it to the log. `guess`, beside any of them: its tools ask for no widths.
+/// client gave it to the log. `guess`, beside any of them: its tools ask for no widths. `lines`, beside any
+/// of them, in the full build: it lays the lines of an SVG itself (`lay.rs`).
 pub fn open_json(input: &str) -> String {
     let opening: Opening = match from_text(input) {
         Ok(opening) => opening,
@@ -783,6 +795,10 @@ pub fn open_json(input: &str) -> String {
     let mut session = Session::new(history);
     session.log = opening.log.map(|log| (log, None));
     session.guesses = opening.guess;
+    #[cfg(feature = "full")]
+    {
+        session.lays = opening.lines;
+    }
     if !session.catch_up() {
         return error("no log to open a session on");
     }

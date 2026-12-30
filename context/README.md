@@ -1416,7 +1416,9 @@ Project started 2026-11-03.
   Flow draws a change of an edge a tick later, by when a fast answer has come), and of the
   routes the worker laid only those that still join their cards where they stand count
   (`routing`): an old one, or one of another diagram, moves no fit and no frame (J3). A line
-  without one runs with one bend (`elbow`). The bar over a selected card takes its first place
+  without one runs with one bend (`elbow`). The core lays the same lines for a client with no engine
+  of its own (`linesAsked`, `lines_laid`, and the SVG of a session opened with `lines`; docs/agents/core.md); the iPad's
+  app does not ask it yet, and has one bend at most. The bar over a selected card takes its first place
   only once they are laid: it keeps clear of the labels of the card's lines, which move when
   they come (the tour's example has 22 cards and 30 lines: its card moved once shown, J63).
   While the lines of a large diagram are in work, those in sight are laid ahead (2026-12-23,

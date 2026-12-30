@@ -934,9 +934,10 @@ export interface CanvasSessions {
    * A session on a history (the empty workspace's, or one made without the core, its log applied
    * again) or on an open log of this core, the Overview open. One on a log shows what the log does,
    * whenever it is asked, until the log is let go of; what is done on it is given to the log by the
-   * client (`noted`), and only then there for good.
+   * client (`noted`), and only then there for good. `lines`, in the full build: `export_diagram` lays the lines of an SVG
+   * itself (J201), for a client without a layout engine; of a diagram too large for that it says so in a `note`.
    */
-  open(start?: { base?: Workspace; notes?: boolean } | { entries: readonly unknown[]; notes?: boolean } | { log: number } | { history: { base: Workspace; log: readonly unknown[]; cursor: number; comments: readonly unknown[] } }): number | { unported: string } | { odd: string }
+  open(start?: { base?: Workspace; notes?: boolean; lines?: boolean } | { entries: readonly unknown[]; notes?: boolean; lines?: boolean } | { log: number } | { history: { base: Workspace; log: readonly unknown[]; cursor: number; comments: readonly unknown[] } }): number | { unported: string } | { odd: string }
   free(handle: number): void
   set(handle: number, settings: SessionSettings): void
   /** What it holds now, its log from the entry `from` on (all without). */

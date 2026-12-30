@@ -2452,6 +2452,15 @@ the core is compared with.
   **Not used by the iPad and iPhone app yet**: it gives no routes, so that its lines have one bend at most and run
   behind cards in their way. It is to ask these two at every change that moves a card, a line or a frame, off its main
   thread, drop an answer a newer ask overtook, and set the last one.
+  **`lines: true` at `session_open`** (J201, `session/lay.rs`): `export_diagram` as SVG lays the lines itself, for a client
+  with neither an engine nor a canvas, the server. The file is the app's own with its lines laid. A diagram has a limit
+  by its size, `Asked::rounds` in `src/lines_laid.rs`: the square of the lines times 40 more than the cards and names in
+  the way, twice for an opened box, whose lines may be laid twice. Never by a clock: the same diagram gives the same
+  file. Beyond it the file has simple lines, and where one round is within it and two are not, the lines of the first;
+  the answer's `note` says which and why, as it does where boxes overlap and the engine lays nothing. The search
+  itself takes the time, not the second round (it doubles it), by the square of the lines: in wazero on a quiet desktop
+  machine 40 cards with 90 lines took 4.7 s where all ran between three of them, 1.6 s far across the diagram,
+  and 12 cards with 500 lines more than 20 s a round. The limit keeps the slowest shape measured to about 5 s there.
 - `hints` (J87; `hintsMenu` of apps/web `session/hintMenu.ts`, `session/hint_menu.rs`): the panel of the hints, the same
   on every view. `says`, on the button that opens it ("3 hints", "No hints", "Hints off"), and `count`; the `ruleSets`
   the workspace uses, each with its switch, which `says` and is `about`; the `hints` as `check_diagram` finds them,
@@ -2541,7 +2550,9 @@ on the views of a quarter of the corpus's workspaces (3,510 on 2026-12-30), on t
 onto each other and frames around them (3,562), and on 600 interconnection views by seed, parts in parts with ports
 (3,477 halves of ports, 249 of them inward, 534 heads). It holds `lines_laid` to the web's laying with the engine's own
 module, every route and every label's place: 514 views of a tenth of the corpus, 551 shaken and 112 of parts in parts, 76
-of them laid twice. `LINES_LAID_COUNTS=<file>` writes the counts.
+of them laid twice. And it holds the SVG of a session opened with `lines` to the web's with its lines laid, to the
+letter (759 files, 219 with lines), and the notes. The limit's arithmetic is a Rust test, its times are not tested.
+`LINES_LAID_COUNTS=<file>` writes the counts.
 
 `js/__tests__/modelGraph.spec.ts` holds `modelGraph` to apps/web's `session/modelGraph.ts` as JSON text, on every
 workspace of the corpus with a deployment and a fifth of the others (2,467 graphs on 2026-12-29), and `graph_layout` to

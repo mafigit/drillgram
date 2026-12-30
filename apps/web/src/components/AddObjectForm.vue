@@ -125,13 +125,18 @@ watch(
 )
 /** What it can be made, with what it was when the form opened. */
 const sysmlGroups = sysmlFormGroups(sysml.value.metaclass)
+/**
+ * Whether a kind was picked, or the box starts as one: then its outline is that kind's. The form of a
+ * box that is there leaves its outline alone on opening (`was` is undefined then).
+ */
+const isPicked = (was: string | undefined) => !props.edit || was !== undefined
 const sysmlHas = (part: Parameters<typeof sysmlElementHas>[1]) => sysmlElementHas(sysml.value.metaclass, part)
 watch(
   () => sysml.value.metaclass,
-  (metaclass) => {
+  (metaclass, was) => {
     if (metaclass === '') return
     // A package is a folder; a definition and a usage are told apart by their corners.
-    details.value.shape = hasShape.value ? (sysmlShape({ metaclass }) ?? '') : ''
+    if (isPicked(was)) details.value.shape = hasShape.value ? (sysmlShape({ metaclass }) ?? '') : ''
     if (sysmlHas('attributes') && sysml.value.attributes.length === 0) sysml.value.attributes.push('')
     if (sysmlHas('ports') && sysml.value.ports.length === 0) sysml.value.ports.push('')
     if (sysmlHas('require') && sysml.value.require.length === 0) sysml.value.require.push('')
@@ -143,10 +148,10 @@ watch(
 const compartments = computed(() => isClassifier(uml.value.metaclass) && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase' && uml.value.metaclass !== 'Metaclass')
 watch(
   () => uml.value.metaclass,
-  (metaclass) => {
+  (metaclass, was) => {
     if (metaclass === '' || isStateVertex(metaclass)) return
     // A use case is an oval (UML 3/15); a node a 3D box, a package and a profile a folder (J110, J111).
-    details.value.shape = hasShape.value ? ((metaclass === 'UseCase' ? 'circle' : umlShape({ metaclass })) ?? '') : ''
+    if (isPicked(was)) details.value.shape = hasShape.value ? ((metaclass === 'UseCase' ? 'circle' : umlShape({ metaclass })) ?? '') : ''
     // A new profile is applied to the workspace: its stereotypes are offered on every box.
     if (elementHas(metaclass, 'applied') && uml.value.applied === undefined) uml.value.applied = true
     if (!compartments.value) return

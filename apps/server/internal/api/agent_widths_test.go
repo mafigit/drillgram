@@ -100,9 +100,9 @@ func TestAnAgentUndoesACardWithSignsNoFontOfTheCoreDraws(t *testing.T) {
 	}
 }
 
-// An SVG is a finished picture that nobody lays out again, so the server guesses nothing in it: it says so in
+// Who opens an SVG draws it with fonts that nobody here knows, so the server guesses nothing in it: it says so in
 // words a person understands, and what to ask for instead.
-func TestAPictureWithSignsNoFontOfTheCoreDrawsIsRefusedInWords(t *testing.T) {
+func TestAnSVGWithSignsNoFontOfTheCoreDrawsIsRefusedInWords(t *testing.T) {
 	s := startWithCore(t)
 	ada := s.user("ada@example.org")
 	a := agentOf{t, s.listen(), makeChangingToken(ada, "Laptop").Token}
@@ -112,7 +112,7 @@ func TestAPictureWithSignsNoFontOfTheCoreDrawsIsRefusedInWords(t *testing.T) {
 	}
 	a.does("add_box", obj{"diagram": at, "name": "Pays → bank", "kind": "container"}, &struct{}{})
 	words := a.refused("export_diagram", obj{"diagram": at, "format": "svg"})
-	for _, said := range []string{"SVG", "Mermaid", "D2", "browser"} {
+	for _, said := range []string{"SVG", "PNG", "Mermaid", "D2", "browser"} {
 		if !strings.Contains(words, said) {
 			t.Errorf("nothing of %s: %q", said, words)
 		}

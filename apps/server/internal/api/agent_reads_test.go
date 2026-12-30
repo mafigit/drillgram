@@ -194,8 +194,8 @@ func TestEveryReadingToolRunsOnTheServer(t *testing.T) {
 
 	// All that is offered was asked, and says that it needs the diagram.
 	got := postMCP(t, address, a.token, nil, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-	if strings.Contains(got.body, "PNG") || strings.Contains(got.body, `"png"`) {
-		t.Error("a picture is offered that the server cannot make")
+	if !strings.Contains(got.body, `"png"`) {
+		t.Error("the PNG is not offered, which the server paints")
 	}
 	var listed struct {
 		Result struct {
@@ -288,10 +288,9 @@ func TestWhatTheServerCannotDoIsSaidInWords(t *testing.T) {
 	if text, failed := a.call("read_diagram", obj{"diagram": "/w/" + id}); failed || !strings.Contains(text, "支払い") {
 		t.Fatalf("%s", text)
 	}
-	for _, format := range []string{"svg", "png"} {
-		if words := a.refused("export_diagram", obj{"diagram": "/w/" + id, "format": format}); !strings.Contains(words, "browser") {
-			t.Errorf("%s: %q", format, words)
-		}
+	// A PNG shows frames for such signs (agent_pictures_test.go).
+	if words := a.refused("export_diagram", obj{"diagram": "/w/" + id, "format": "svg"}); !strings.Contains(words, "browser") {
+		t.Errorf("%q", words)
 	}
 
 	// As in the app: a kind of change that this version does not know is passed over, and a log with a

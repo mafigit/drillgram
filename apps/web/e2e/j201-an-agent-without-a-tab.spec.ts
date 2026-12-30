@@ -208,7 +208,7 @@ test('J201 An agent that may change draws in a diagram people have open, and und
   expect(consoleErrors).toEqual([])
 })
 
-test('J201 The picture an agent gets of a diagram with icons and lines is the one the app exports', async ({ editor, page, consoleErrors }) => {
+test('J201 The pictures an agent gets of a diagram with icons and lines are those the app exports', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop', { description: 'Sells books online' })
   await editor.addElement('Software System', 'Ledger')
@@ -225,7 +225,7 @@ test('J201 The picture an agent gets of a diagram with icons and lines is the on
   expect(ofTheApp.match(/<image /g)).toHaveLength(2)
   for (const label of ['Pays with', 'Books in']) expect(ofTheApp).toContain(label)
 
-  const { token } = (await (await page.request.post('/api/me/tokens', { data: { name: 'Laptop', days: 30 } })).json()) as { token: string }
+  const { token } = (await (await page.request.post('/api/me/tokens', { data: { name: 'Laptop', days: 30, mayChange: true } })).json()) as { token: string }
   const diagram = new URL(page.url()).pathname
   const client = new Client({ name: 'drillgram-journey', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } })
   await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', page.url()), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
@@ -233,11 +233,57 @@ test('J201 The picture an agent gets of a diagram with icons and lines is the on
     const exported = await client.callTool({ name: 'export_diagram', arguments: { diagram, format: 'svg' } })
     // The app's file carries its fonts besides.
     expect((exported.structuredContent as { text: string }).text).toBe(ofTheApp.replace(/<style>.*?<\/style>/s, ''))
+
+    const png = await client.callTool({ name: 'export_diagram', arguments: { diagram, format: 'png' } })
+    const [image, ...words] = png.content as { type: string; data: string; mimeType: string }[]
+    expect(image).toMatchObject({ type: 'image', mimeType: 'image/png' })
+    expect(words).toEqual([])
+    const download = await editor.exportAs('PNG')
+    expect(png.structuredContent).toMatchObject({ file_name: download.suggestedFilename(), format: 'png', scale: 2 })
+    const ofTheAppToo = (await readFile(await download.path())).toString('base64')
+    const { sizes, apart, drawn } = await compared(page, image!.data, ofTheAppToo)
+    expect(sizes[0]).toEqual(sizes[1])
+    // The edges of letters, which each paints in its own way; what is drawn is far more.
+    expect(apart).toBeLessThan(0.02)
+    expect(drawn).toBeGreaterThan(5 * apart)
+
+    // What no font of the server's has is a frame, and is named; an arrow it has.
+    await client.callTool({ name: 'add_box', arguments: { diagram, name: 'Audit', kind: 'softwareSystem', description: 'Orders → bank 🚀' } })
+    const signs = await client.callTool({ name: 'export_diagram', arguments: { diagram, format: 'png' } })
+    expect(signs.structuredContent).toMatchObject({ format: 'png', signs_without_a_font: ['🚀'] })
+    expect((signs.content as { text?: string }[])[1]!.text).toContain('🚀')
   } finally {
     await client.close()
   }
   expect(consoleErrors).toEqual([])
 })
+
+/** Two PNGs beside each other: their sizes, the share of pixels that are clearly another colour, and of those that are not the canvas's. */
+const compared = (page: Page, one: string, other: string) =>
+  page.evaluate(async (pngs) => {
+    const pictures = await Promise.all(
+      pngs.map(async (png) => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${png}`
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = image.naturalWidth
+        canvas.height = image.naturalHeight
+        const context = canvas.getContext('2d')!
+        context.drawImage(image, 0, 0)
+        return context.getImageData(0, 0, canvas.width, canvas.height)
+      }),
+    )
+    const [a, b] = pictures as [ImageData, ImageData]
+    const far = (n: number, from: (at: number) => number, most: number) => [0, 1, 2].some((c) => Math.abs(a.data[n + c]! - from(c)) > most)
+    let [apart, drawn] = [0, 0]
+    for (let n = 0; n < a.data.length; n += 4) {
+      if (far(n, (c) => b.data[n + c]!, 64)) apart++
+      if (far(n, (c) => a.data[c]!, 8)) drawn++
+    }
+    const all = a.data.length / 4
+    return { sizes: [[a.width, a.height], [b.width, b.height]], apart: apart / all, drawn: drawn / all }
+  }, [one, other])
 
 /** An agent with a token of the person's that may change, made without the dialog. */
 async function agentOf(page: Page): Promise<Client> {

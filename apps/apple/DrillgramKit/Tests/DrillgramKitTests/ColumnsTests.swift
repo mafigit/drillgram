@@ -45,4 +45,28 @@ import Testing
     let saved = try #require(try await session.shown().workspace.model.objects.first { $0.id == table.id })
     #expect(saved.columns == [row("id", "uuid", "primary")])
   }
+
+  /// What came into a name, its text against the row's name before, as the web's paste gives the
+  /// core only what was pasted: a Return in the middle of "customer" is a line break alone, a list
+  /// pasted behind "id" its lines alone.
+  @Test func whatCameInIsTheTextBetweenWhatStayed() {
+    #expect(DatabaseColumn.typedIn("cust\nomer", over: "customer") == "\n")
+    #expect(DatabaseColumn.typedIn("id\nb int\nc text", over: "id") == "\nb int\nc text")
+    #expect(DatabaseColumn.typedIn("a uuid\nb int", over: "") == "a uuid\nb int")
+    #expect(DatabaseColumn.typedIn("idx", over: "id") == "x")
+    #expect(DatabaseColumn.typedIn("total", over: "total") == "")
+  }
+
+  /// A column without a key or a type is saved too: what is not said is left out, as the core writes
+  /// the rows it takes (the tools refuse an empty key).
+  @Test func aColumnWithoutKeyOrTypeIsSaved() async throws {
+    let session = try await Session.open(try Session.new(named: "Shop"))
+    _ = try await session.change("add_box", Arguments(["name": "orders", "kind": "box", "shape": "table"]))
+    let table = try #require(try await session.shown().workspace.model.objects.first { $0.name == "orders" })
+    let take = try #require(try await session.columnsMenu([row("total", "", "")]).take)
+    let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(take))
+    _ = try await session.change("edit_box", Arguments(["box_id": table.id, "columns": encoded]))
+    let saved = try #require(try await session.shown().workspace.model.objects.first { $0.id == table.id })
+    #expect(saved.columns == [row("total", "", "")])
+  }
 }

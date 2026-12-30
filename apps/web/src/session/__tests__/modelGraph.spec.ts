@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, addObject, connect, emptyWorkspace, modelGraph } from '@drillgram/model'
-import { graphDrawn } from '../modelGraph'
+import { graphDrawn, graphFile } from '../modelGraph'
 
 /** Ten px a letter. */
 const measure = (text: string) => text.length * 10
@@ -41,5 +41,35 @@ describe('the graph of the model as its dialog draws it (J98)', () => {
       { type: 'partOf', label: 'Part of', width: 1, dashes: '2 3' },
       { type: 'deployedIn', label: 'Deployed in', width: 1, dashes: '6 4' },
     ])
+  })
+})
+
+describe('the files of the graph (J98)', () => {
+  let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'softwareSystem', 'Payments', { external: true })
+  ws = addObject(ws, ROOT_VIEW_ID, 'container', 'API')
+  ws = connect(ws, ROOT_VIEW_ID, 'API', 'Payments', 'Charges')
+  const graph = modelGraph(ws)
+
+  it('are named after the workspace; a PNG is painted from the drawing', () => {
+    const places = { Payments: { x: 0, y: 0 }, API: { x: 300, y: 0 } }
+    const svg = graphFile('svg', 'Büro & Co.', graph, places, measure)
+    expect(svg.name).toBe('buro-co-graph.svg')
+    expect(svg.text).toContain('<title>Büro &amp; Co.: model graph</title>')
+    expect(svg.text).toContain('>Charges</text>')
+    expect(graphFile('png', 'Büro & Co.', graph, places, measure)).toEqual({ name: 'buro-co-graph.png', text: svg.text })
+  })
+
+  it('leave out of the drawing a box without a place, and its lines', () => {
+    const { text } = graphFile('svg', 'Shop', graph, { API: { x: 0, y: 0 } }, measure)
+    expect(text).toContain('data-node="API"')
+    expect(text).not.toContain('data-node="Payments"')
+    expect(text).not.toContain('data-edge')
+  })
+
+  it('are as JSON the nodes and edges, whatever stands where', () => {
+    const { name, text } = graphFile('json', 'Shop', graph, {}, measure)
+    expect(name).toBe('shop-graph.json')
+    expect(JSON.parse(text)).toEqual({ name: 'Shop', nodes: graph.nodes, edges: graph.edges })
+    expect(text.endsWith('}\n')).toBe(true)
   })
 })

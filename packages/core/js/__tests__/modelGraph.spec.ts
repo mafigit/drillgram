@@ -2,23 +2,25 @@
 // `session_editor`, each box with its size, what each edge says, the key and what the layout is asked
 // (apps/web session/modelGraph.ts, which ModelGraph.vue draws), as JSON text; and `graph_layout`, which asks
 // no session, against the model's `forceLayout` to the pixel, with the ends of the lines (`graphEdgeEnds`).
-// On workspaces of the corpus and on graphs by seed (#119, #105).
+// On workspaces of the corpus and on graphs by seed (#119, #105). And the files the dialog saves (`graphFile`), to
+// the letter, on the corpus's workspaces with more said of their boxes.
 import { writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { forceLayout, modelGraph } from '@drillgram/model'
 import type { Workspace } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { graphEdgeEnds } from '../../../../apps/web/src/export/graphSvg'
-import { graphDrawn } from '../../../../apps/web/src/session/modelGraph'
-import type { GraphDrawn } from '../../../../apps/web/src/session/modelGraph'
+import { graphDrawn, graphFile } from '../../../../apps/web/src/session/modelGraph'
+import type { GraphDrawn, GraphPlaces } from '../../../../apps/web/src/session/modelGraph'
 import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
-import { among, seeded } from './byName'
+import { among, drawnFor, seeded } from './byName'
 import type { Random } from './byName'
 import { clientCounting, coreMeasured, referenceMeasure } from './coreMeasure'
 import type { CoreMeasured } from './coreMeasure'
 import { corpusCases, namesAlone } from './corpus'
+import { NAMES, one, told, workspaces } from './exportWorlds'
 
 let core: Core
 let measured: CoreMeasured
@@ -126,5 +128,67 @@ describe('the graph of the model (J98, #119)', () => {
   it('has nothing to lay out of an empty model, and says of a request that it is none', () => {
     expect(core.graphLayout({ nodes: [], links: [] })).toEqual({ places: [], lines: [] })
     expect(() => core.graphLayout({} as never)).toThrow('the request is no graph')
+  })
+})
+
+describe('the files of the graph (J98, #119)', () => {
+  /** Half of what ran on 2026-12-30 (GRAPH_FILE_COUNTS=<file> writes it there). */
+  const FLOORS = { graphs: 970, named: 760, unplaced: 170, cut: 60000, external: 11000, connection: 1000, partOf: 21000, deployedIn: 7, says: 670 }
+
+  it('are those the web saves, to the letter, wherever the boxes stand', () => {
+    const client = clientCounting(measured).measure
+    const measure = referenceMeasure(core, measured, client)
+    const counts = { graphs: 0, named: 0, unplaced: 0, cut: 0, external: 0, connection: 0, partOf: 0, deployedIn: 0, says: 0 }
+    for (const { file, name, ws } of workspaces(1)) {
+      // Few hold a deployment: those are all taken, of the others a part.
+      if (!name.includes('"deploymentNode"') && !among(name, 0.15)) continue
+      const random = drawnFor(`graph ${name}`)
+      const handle = core.sessions.open({ base: told(ws, random) })
+      if (typeof handle !== 'number') continue
+      try {
+        const called = random() < 0.8 ? one(random, NAMES) : undefined
+        if (called !== undefined) core.sessions.set(handle, { name: called })
+        const { workspace, name: title } = core.sessions.shown(handle)
+        const theirs = modelGraph(workspace)
+        // Whole px as the layout says them, or any; boxes over each other; some without a place.
+        const [far, whole, all] = [one(random, [0, 300, 5000]), random() < 0.5, random() < 0.7]
+        const along = () => (random() - 0.5) * far
+        const places: GraphPlaces = Object.fromEntries(
+          theirs.nodes.filter(() => all || random() < 0.8).map(({ id }) => [id, whole ? { x: Math.round(along()), y: Math.round(along()) } : { x: along(), y: along() }]),
+        )
+        for (const format of ['svg', 'png', 'json'] as const) {
+          const ours = core.sessions.graphFile(handle, { format, ...(format !== 'json' && { places }) }, client)
+          const web = graphFile(format, called ?? title, theirs, places, measure)
+          if (JSON.stringify(ours) !== JSON.stringify(web)) expect.fail(`${file}, ${format}: ${firstDifference(ours, web)}`)
+          if (format !== 'svg') continue
+          const has = (pattern: RegExp) => [...web.text.matchAll(pattern)].length
+          counts.graphs++
+          if (called !== undefined) counts.named++
+          if (Object.keys(places).length < theirs.nodes.length) counts.unplaced++
+          counts.cut += has(/…<\/text>/g)
+          counts.external += has(/ stroke-dasharray="4 3"/g)
+          for (const type of ['connection', 'partOf', 'deployedIn'] as const) counts[type] += has(new RegExp(`data-edge="${type}"`, 'g'))
+          counts.says += has(/ fill-opacity="0.9"/g)
+        }
+      } finally {
+        core.sessions.free(handle)
+      }
+    }
+    if (process.env['GRAPH_FILE_COUNTS']) writeFileSync(process.env['GRAPH_FILE_COUNTS'], JSON.stringify(counts))
+    for (const [what, floor] of Object.entries(FLOORS)) expect(counts[what as keyof typeof counts], what).toBeGreaterThanOrEqual(floor)
+    expect(core.sessions.kept()).toBe(0)
+  })
+
+  it('are its title alone where no box has a place, and none in another format', () => {
+    const handle = core.sessions.open({}) as number
+    try {
+      core.sessions.set(handle, { name: 'Büro & Co.' })
+      const web = (format: 'svg' | 'json') => graphFile(format, 'Büro & Co.', { nodes: [], edges: [] }, {}, referenceMeasure(core, measured, () => []))
+      for (const format of ['svg', 'json'] as const) expect(core.sessions.graphFile(handle, { format })).toEqual(web(format))
+      expect(core.sessions.graphFile(handle, { format: 'pdf' as never })).toEqual({ refused: 'The graph is saved as svg, png or json.' })
+      expect(core.sessions.graphFile(handle, { format: 'svg', places: { a: { x: 1 } } as never })).toEqual({ refused: 'A place is {x, y}, by the id of its box.' })
+    } finally {
+      core.sessions.free(handle)
+    }
   })
 })

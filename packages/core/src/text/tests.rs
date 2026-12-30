@@ -78,7 +78,7 @@ fn every_instance_of_faces_json_is_embedded_and_nothing_else() {
 #[test]
 fn every_role_has_a_name_of_its_own_and_its_font() {
     let names: std::collections::HashSet<&str> = Role::all().map(Role::name).collect();
-    assert_eq!(names.len(), 35);
+    assert_eq!(names.len(), 36);
     for role in Role::all() {
         assert_eq!(Role::named(role.name()), Some(role));
         // No two roles share a font.

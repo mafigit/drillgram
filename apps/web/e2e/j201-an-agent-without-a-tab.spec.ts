@@ -208,17 +208,22 @@ test('J201 An agent that may change draws in a diagram people have open, and und
   expect(consoleErrors).toEqual([])
 })
 
-test('J201 The picture an agent gets of a diagram with icons is the one the app exports', async ({ editor, page, consoleErrors }) => {
+test('J201 The picture an agent gets of a diagram with icons and lines is the one the app exports', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop', { description: 'Sells books online' })
   await editor.addElement('Software System', 'Ledger')
+  await editor.addElement('Software System', 'Bank')
+  await editor.connect('Online Shop', 'Bank', 'Pays with')
+  await editor.connect('Online Shop', 'Ledger', 'Books in')
   await editor.openIconPicker('Ledger')
   await editor.iconPicker.getByRole('combobox', { name: 'Find an icon' }).fill('postgres')
   await editor.iconPicker.getByRole('option', { name: 'PostgreSQL', exact: true }).click()
   await page.keyboard.press('Escape')
   await expect(editor.element('Ledger').getByRole('img', { name: 'PostgreSQL' })).toBeVisible()
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
   const ofTheApp = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
   expect(ofTheApp.match(/<image /g)).toHaveLength(2)
+  for (const label of ['Pays with', 'Books in']) expect(ofTheApp).toContain(label)
 
   const { token } = (await (await page.request.post('/api/me/tokens', { data: { name: 'Laptop', days: 30 } })).json()) as { token: string }
   const diagram = new URL(page.url()).pathname
@@ -226,7 +231,7 @@ test('J201 The picture an agent gets of a diagram with icons is the one the app 
   await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', page.url()), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
   try {
     const exported = await client.callTool({ name: 'export_diagram', arguments: { diagram, format: 'svg' } })
-    // The app's file carries its fonts besides, and its lines as the page laid them: no line here.
+    // The app's file carries its fonts besides.
     expect((exported.structuredContent as { text: string }).text).toBe(ofTheApp.replace(/<style>.*?<\/style>/s, ''))
   } finally {
     await client.close()

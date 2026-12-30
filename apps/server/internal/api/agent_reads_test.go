@@ -43,6 +43,41 @@ func drawnBox(name string, x int) obj {
 	return obj{"type": "objectAdded", "view": "landscape", "kind": "softwareSystem", "name": name, "at": obj{"x": x, "y": 0}}
 }
 
+// The core knows how large a diagram may be for that (lines_laid.rs); that the lines are the app's is the journey's (J201).
+func TestAPictureSaysWhenItsLinesAreNotLaidAroundTheBoxes(t *testing.T) {
+	s := startWithCore(t)
+	ada := s.user("ada@example.org")
+	a := agentOf{t, s.listen(), makeToken(ada, "Laptop").Token}
+	picture := func(boxes int) (string, string) {
+		id := newWorkspace(ada, "Lines", "")
+		var events []obj
+		for i := range boxes {
+			events = append(events, drawnBox(fmt.Sprintf("Box%d", i), i%4*400))
+			events[i]["at"] = obj{"x": i % 4 * 400, "y": i / 4 * 300}
+		}
+		for i := range boxes {
+			for k := range boxes {
+				if i != k {
+					events = append(events, obj{"type": "connected", "view": "landscape", "from": fmt.Sprintf("Box%d", i), "to": fmt.Sprintf("Box%d", k)})
+				}
+			}
+		}
+		writes(ada, id, events...)
+		var exported struct {
+			Text string `json:"text"`
+			Note string `json:"note"`
+		}
+		a.does("export_diagram", obj{"diagram": "/w/" + id, "format": "svg"}, &exported)
+		return exported.Text, exported.Note
+	}
+	if svg, note := picture(3); note != "" || !strings.Contains(svg, "Box2") {
+		t.Errorf("a small one: %q %s", note, svg)
+	}
+	if svg, note := picture(12); !strings.Contains(note, "too large to lay its lines") || !strings.Contains(note, "12 boxes and names of frames, 132 lines") || !strings.Contains(svg, "Box11") {
+		t.Errorf("a large one: %q", note)
+	}
+}
+
 // shop is a workspace with the boxes Shop and Billing and a line from one to the other.
 func shop(c *client) string {
 	id := newWorkspace(c, "Shop", "")

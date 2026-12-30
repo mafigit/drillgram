@@ -6991,8 +6991,8 @@ workspaces. What each tool answers, who may read what and what a call is held to
 7. Go up to the Overview. Add the person "Customer" while "Laptop" adds "Mailer".
 8. Have "Laptop" add "Ledger", and undo. Add the person "Clerk", and have "Laptop" undo. Have it add "Archive" and undo. Have it
    add "Bank" with the description "Orders → bank, ≤ 3 days ✓ 🚀 注文を受け付けて発送します。", read the diagram, and undo. Reload.
-9. Draw "Online Shop" and "Ledger", give "Ledger" the icon "PostgreSQL" and export the diagram as SVG. Have the
-   agent export it as SVG too.
+9. Draw "Online Shop", "Ledger" and "Bank". Connect "Online Shop" to "Bank" with "Pays with" and to "Ledger" with "Books in", give "Ledger" the icon
+   "PostgreSQL" and export the diagram as SVG. Have the agent export it as SVG too.
 10. In the space "Platform", whose library has the set "Demo Icons" with "leaf", make the workspace "Checkout" with "Ledger" and "Garden". Have the
     agent search for "postgresql" and for "demo:", put the first on "Ledger" and the second on "Garden", put "Ledger" into a frame "Cloud" of AWS, export the diagram, and undo twice.
 
@@ -7003,6 +7003,6 @@ client is refused. 5. Nothing is wider than the dialog, and "Revoke" is in sight
 6. "Only read" is chosen until one asks for more, and the list says which token does what. "Reader" is refused in words. "Payments" is in the history as "Agent: Added …", by
 the person, whose view stays where it is. 7. "Payments" is there, and so are both new ones. 8. "Ledger" goes. "Clerk" is not the agent's: it is refused and "Clerk" stays; "Archive" goes. "Bank" shows its description,
 and the agent reads it as it wrote it; it goes too. After
-the reload all of it is as it was. 9. Both files are the same, but for the fonts the app's carries: the icon is on its card and in the key, with its title. 10. It
+the reload all of it is as it was. 9. Both files are the same, but for the fonts the app's carries: the icon is on its card and in the key, with its title, and the lines run round the cards in their way, with their labels in the same places. 10. It
 finds "PostgreSQL" in the app and "leaf" in the space, each with its set and licence. Both show on their cards at once, each as one step of the
 history. The files are the same again, and undone twice "leaf" is off.

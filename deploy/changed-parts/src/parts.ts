@@ -55,7 +55,9 @@ const RULES: readonly Rule[] = [
   { files: /^apps\/apple\//, ...NOTHING },
   { files: /^deploy\/helm\/|^\.github\/|^Dockerfile$/, ...NOTHING },
   // The tools of the checks, each with tests of its own.
-  { files: /^deploy\/(changed-parts|licences|migrations-check|overlap-check|release)\/src\//, ...UNIT },
+  { files: /^deploy\/(changed-parts|licences|migrations-check|overlap-check)\/src\//, ...UNIT },
+  // What makes and publishes the releases, held by its own tests: no build of the app has any of it.
+  { files: /^deploy\/release\//, ...UNIT },
   // Tests that are no journeys.
   { files: /^(apps\/web|packages\/model)\/src\/(.+\/)?__tests__\//, ...UNIT },
   { files: /^packages\/core\/(js\/__tests__|corpus)\//, ...UNIT },

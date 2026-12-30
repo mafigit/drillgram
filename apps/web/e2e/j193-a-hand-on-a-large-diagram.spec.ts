@@ -227,36 +227,43 @@ test('J193 On a large diagram the cards of a view that is left go in one go, and
   expect(consoleErrors).toEqual([])
 })
 
-test('J22 The dots along the lines of a selected card cost the page nothing once they run, and stand where many are selected', async ({ page, editor, consoleErrors }) => {
-  await openLarge(page, editor)
-  // The journeys stand still; this one is about what moves.
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.evaluate(() => document.querySelector('[data-no-motion]')!.remove())
-  await zoomIn(page)
-  const { x, y } = await middleCard(editor)
-  await page.mouse.click(x, y)
-  const running = () => page.evaluate(() => document.getAnimations().filter(({ playState, effect }) => playState === 'running' && effect!.getTiming().iterations === Infinity).map(({ effect }) => (effect as KeyframeEffect).getKeyframes().flatMap((frame) => Object.keys(frame).filter((name) => !['offset', 'easing', 'composite', 'computedOffset'].includes(name)))))
-  await expect.poll(async () => (await running()).length).toBeGreaterThanOrEqual(2)
-  // Moved, and nothing else: what is moved the browser moves by itself, without the page.
-  expect(new Set((await running()).flat())).toEqual(new Set(['transform']))
-  await frames(page, 60)
-  const rest = await workOf(page, () => frames(page, 60))
-  expect(rest.painted).toBe(0)
-  // Now and then the browser asks again whether they are in sight.
-  expect(rest.styled).toBeLessThan(60)
+test.describe('what a card that is selected costs while all rests', () => {
+  // The browser's own frames, as above: a page that asks for them while all rests has it style what moves in each.
+  test.use({ ownFrames: true })
 
-  // A frame drawn around some fifty cards, from between four of them to between four others.
-  await page.getByRole('button', { name: 'Fit to screen' }).click()
-  await frames(page, 20)
-  const [middle, zoom] = [await middleCard(editor), await editor.zoom()]
-  const between = (columns: number, rows: number) => [middle.x + (columns - 0.5) * 320 * zoom, middle.y + (rows - 0.5) * 240 * zoom] as const
-  await page.keyboard.down('Shift')
-  await page.mouse.move(...between(-4, -2))
-  await page.mouse.down()
-  await page.mouse.move(...between(5, 3), { steps: 4 })
-  await page.mouse.up()
-  await page.keyboard.up('Shift')
-  await expect(editor.selectedCards).toHaveCount(45)
-  await expect.poll(async () => (await running()).length).toBe(0)
-  expect(consoleErrors).toEqual([])
+  test('J22 The dots along the lines of a selected card cost the page nothing once they run, and stand where many are selected', async ({ page, editor, consoleErrors }) => {
+    await openLarge(page, editor)
+    // The journeys stand still; this one is about what moves.
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.evaluate(() => document.querySelector('[data-no-motion]')!.remove())
+    await zoomIn(page)
+    const { x, y } = await middleCard(editor)
+    await page.mouse.click(x, y)
+    const running = () => page.evaluate(() => document.getAnimations().filter(({ playState, effect }) => playState === 'running' && effect!.getTiming().iterations === Infinity).map(({ effect }) => (effect as KeyframeEffect).getKeyframes().flatMap((frame) => Object.keys(frame).filter((name) => !['offset', 'easing', 'composite', 'computedOffset'].includes(name)))))
+    await expect.poll(async () => (await running()).length).toBeGreaterThanOrEqual(2)
+    // Moved, and nothing else: what is moved the browser moves by itself, without the page.
+    expect(new Set((await running()).flat())).toEqual(new Set(['transform']))
+    await frames(page, 60)
+    // A second goes by. Not counted in frames: one the test asks for has the browser style what moves, as one the page asks for would.
+    const second = () => page.evaluate(() => new Promise((done) => setTimeout(done, 1000)))
+    const rest = await workOf(page, second, async () => {})
+    expect(rest.painted).toBe(0)
+    // Now and then the browser asks again whether they are in sight.
+    expect(rest.styled).toBeLessThan(60)
+
+    // A frame drawn around some fifty cards, from between four of them to between four others.
+    await page.getByRole('button', { name: 'Fit to screen' }).click()
+    await frames(page, 20)
+    const [middle, zoom] = [await middleCard(editor), await editor.zoom()]
+    const between = (columns: number, rows: number) => [middle.x + (columns - 0.5) * 320 * zoom, middle.y + (rows - 0.5) * 240 * zoom] as const
+    await page.keyboard.down('Shift')
+    await page.mouse.move(...between(-4, -2))
+    await page.mouse.down()
+    await page.mouse.move(...between(5, 3), { steps: 4 })
+    await page.mouse.up()
+    await page.keyboard.up('Shift')
+    await expect(editor.selectedCards).toHaveCount(45)
+    await expect.poll(async () => (await running()).length).toBe(0)
+    expect(consoleErrors).toEqual([])
+  })
 })

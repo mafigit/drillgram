@@ -121,6 +121,24 @@ export class DiagramEditor {
     return this.page.evaluate(() => (window as unknown as { tourCardPlaces: string[] }).tourCardPlaces)
   }
 
+  /**
+   * Counts from now on the frames the page asks for; what this gives says how many it did while the browser drew
+   * thirty. On the browser's own frames alone (`ownFrames`), which the thirty are of.
+   */
+  async framesAsked(): Promise<() => Promise<number>> {
+    await this.page.evaluate(() => {
+      const ask = window.requestAnimationFrame
+      const counting = Object.assign(window, { framesAsked: 0 })
+      window.requestAnimationFrame = (draw) => (counting.framesAsked++, ask(draw))
+    })
+    return () =>
+      this.page.evaluate(() => new Promise<number>((done) => {
+        const { framesAsked, ownFrames } = window as unknown as { framesAsked: number; ownFrames: Pick<Window, 'requestAnimationFrame'> }
+        const next = (left: number) => (left === 0 ? done((window as unknown as { framesAsked: number }).framesAsked - framesAsked) : ownFrames.requestAnimationFrame(() => next(left - 1)))
+        next(30)
+      }))
+  }
+
   /** Notes from now on each place the bar over the selected card stands at, frame by frame: read them with `cardBarPlaces`. */
   async watchCardBar(): Promise<void> {
     await this.page.evaluate(() => {

@@ -325,6 +325,67 @@ test('J98 A selected card\'s main actions stand in a bar of their own, at full s
   await expect(toolbar.getByRole('button', { name: 'Open', exact: true })).toHaveCount(0)
 })
 
+test.describe('the bar of a selected card, frame by frame', () => {
+  // The browser's own frames: what the page asks for while all rests is counted of those (support/ownFrames.ts).
+  test.use({ ownFrames: true })
+
+  test('J98 The bar of a selected card asks for no frame while nothing moves, and goes with its card once something does', async ({ page, editor, hasTouch, consoleErrors }) => {
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+    await expect(editor.element('Web Shop')).toBeVisible()
+    const asked = await editor.framesAsked()
+    const rests = (after: string) => expect.poll(asked, `Frames asked for once all rests after ${after}`).toBe(0)
+    await rests('the diagram was opened')
+    await editor.element('Web Shop').click()
+    const bar = page.getByRole('toolbar', { name: 'Selected card' })
+    await expect(bar).toBeVisible()
+    await rests('a card was selected')
+
+    /** How far the bar's middle is from its card's. */
+    const off = async () => {
+      const [a, b] = [(await bar.boundingBox())!, (await editor.element('Web Shop').boundingBox())!]
+      return { x: Math.round(a.x + a.width / 2 - b.x - b.width / 2), y: Math.round(a.y + a.height / 2 - b.y - b.height / 2) }
+    }
+    const near = (one: { x: number; y: number }, other: { x: number; y: number }) => Math.hypot(one.x - other.x, one.y - other.y) <= 2
+    const beside = (after: string) => expect.poll(async () => (await editor.selectedCardBar('Web Shop'))?.gap ?? 999, `How far the bar is from its card after ${after}`).toBeLessThanOrEqual(hasTouch ? 200 : 24)
+
+    // The view, then the card, in a hand: the bar is as far from the card half way as before.
+    let before = await off()
+    await editor.pan({ x: 60, y: 24 }, () => expect.poll(async () => near(await off(), before), 'The bar goes with the view').toBe(true))
+    await beside('the view moved')
+    await rests('the view moved')
+    if (!hasTouch) {
+      before = await off()
+      const card = (await editor.element('Web Shop').boundingBox())!
+      const [x, y] = [card.x + card.width / 2, card.y + card.height / 2]
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 30, y + 90, { steps: 5 })
+      await expect.poll(async () => near(await off(), before), 'The bar goes with the card').toBe(true)
+      expect((await editor.element('Web Shop').boundingBox())!.y, 'The card moved').toBeGreaterThan(card.y + 40)
+      await page.mouse.up()
+      // There the cards around leave it no place right beside its own: over none of them, as wherever it comes to rest.
+      await rests('the card was moved')
+      expect((await editor.outOfSight(await editor.cards.all(), { bar })).filter((fault) => fault.endsWith('under the bar'))).toEqual([])
+      await editor.undo()
+      await expect.poll(async () => Math.abs((await editor.element('Web Shop').boundingBox())!.y - card.y)).toBeLessThan(3)
+      await beside('the card went back')
+      await rests('the card went back')
+    }
+
+    // The window, and what opens over the canvas.
+    const size = page.viewportSize()!
+    await page.setViewportSize({ width: size.width - 160, height: size.height - 60 })
+    await editor.fitToScreen()
+    await rests('the window is another size')
+    expect(await editor.outOfSight([bar], { tools: page.getByRole('toolbar', { name: 'Diagram tools' }) })).toEqual([])
+    await editor.openDecisions()
+    await expect.poll(() => editor.outOfSight([bar], { decisions: editor.decisionsPanel })).toEqual([])
+    await rests('a panel opened')
+    expect(consoleErrors).toEqual([])
+  })
+})
+
 test('J98 The bar of a selected card keeps clear of the key and the other panels, on a low screen too', async ({ page, editor, hasTouch }) => {
   if (!hasTouch) await page.setViewportSize({ width: 1280, height: 600 })
   await editor.open()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOOKS_EACH, RESTS_FOR, follower } from '../barFollow'
+import { LOOKS_EACH, RESTS_FOR, SLEEPS_AFTER, follower, sleeper } from '../barFollow'
 
 // The bar over a selected card: what is to be done for it in a frame.
 const card = (x = 0, y = 0, width = 100) => ({ x, y, width, height: 60 })
@@ -49,5 +49,27 @@ describe('the bar over a card', () => {
     const follow = follower()
     expect(new Set(during(follow, 100, frame(card(), { held: true, placed: false })))).toEqual(new Set(['wait']))
     expect(follow(frame(card(), { placed: false }))).toBe('look')
+  })
+})
+
+describe('what looks after the bar', () => {
+  it('sleeps once nothing has moved for a while, and only at a look that found all as it was', () => {
+    const sleeps = sleeper()
+    expect(sleeps.after('still', 1000)).toBe(false)
+    expect(sleeps.after('still', 1000 + SLEEPS_AFTER - 1)).toBe(false)
+    // What came since the last look is not seen yet.
+    expect(sleeps.after('looking', 1000 + SLEEPS_AFTER)).toBe(false)
+    expect(sleeps.after('still', 1000 + SLEEPS_AFTER + 1)).toBe(true)
+  })
+
+  it('stays awake as long again with each thing that moved, and once woken', () => {
+    const sleeps = sleeper()
+    sleeps.after('still', 0)
+    expect(sleeps.after('moved', SLEEPS_AFTER)).toBe(false)
+    expect(sleeps.after('still', 2 * SLEEPS_AFTER - 1)).toBe(false)
+    expect(sleeps.after('still', 2 * SLEEPS_AFTER)).toBe(true)
+    sleeps.wake()
+    expect(sleeps.after('still', 9 * SLEEPS_AFTER)).toBe(false)
+    expect(sleeps.after('still', 10 * SLEEPS_AFTER)).toBe(true)
   })
 })

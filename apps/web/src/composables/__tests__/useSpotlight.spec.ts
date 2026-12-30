@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { boxAround, onItsWay } from '../useSpotlight'
+import { effectScope, nextTick, ref } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { boxAround, onItsWay, useSpotlight } from '../useSpotlight'
 
 /** An element of the page at a place of its own: jsdom lays nothing out. */
 function laidOut(id: string, box: { x: number; y: number; width: number; height: number }, style = '') {
@@ -38,4 +39,32 @@ describe('the light of the tour (J63)', () => {
     expect(boxAround(both, true)).toEqual({ x: 300, y: 10, width: 80, height: 30 })
     expect(onItsWay(both, true)).toBe(false)
   })
+})
+
+it('looks after what the light is on frame by frame while there is a light, and asks for no frame without one', async () => {
+  let asked = 0
+  let draw: FrameRequestCallback | undefined
+  vi.stubGlobal('requestAnimationFrame', (then: FrameRequestCallback) => (asked++, (draw = then), asked))
+  vi.stubGlobal('cancelAnimationFrame', () => (draw = undefined))
+  const frame = () => draw?.(performance.now())
+  const scope = effectScope()
+  const active = ref(false)
+  laidOut('lit', { x: 10, y: 20, width: 30, height: 40 })
+  const { light } = scope.run(() => useSpotlight({ target: ['#lit'], active }))!
+  await nextTick()
+  expect(asked).toBe(0)
+
+  active.value = true
+  await nextTick()
+  frame()
+  frame()
+  expect(light.value).toMatchObject({ width: '42px', height: '52px' })
+  expect(asked).toBe(3)
+
+  active.value = false
+  await nextTick()
+  expect(draw).toBeUndefined()
+  expect(asked).toBe(3)
+  scope.stop()
+  vi.unstubAllGlobals()
 })

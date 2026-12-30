@@ -3412,6 +3412,8 @@ Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`; iPad and iPhone (the grap
 7. In a fresh app: load the example, open "Decisions" and select, one by one, every card the
    panel leaves free.
 8. In a fresh app: load the example and open "Model graph".
+9. In a fresh app: load the example and select "Web Shop"; move the view, drag the card and press
+   Undo, make the window smaller and press "Fit", open "Decisions", and let all rest after each.
 
 Expected: two other views of the model, as the book's chapter 12 says (alternative
 visualisations): read-only, also when the workspace is locked and in the viewer (J80). "Model
@@ -3457,7 +3459,9 @@ a low screen (1280 x 600) too, for the cards beside the key and over the toolbar
 open in the canvas's corner (step 7: it lay over the decisions and hid their words, #62); it covers
 none of the cards. Under its buttons it says in a line, muted, what the far card does not: its
 kind and description ("Software system · Lets customers browse and buy books."), cut short with
-"…" and whole in its title. Nearer, the card's own buttons are big enough and there is no bar.
+"…" and whole in its title. Nearer, the card's own buttons are big enough and there is no bar. In step 9 the
+bar goes along with the view and with the card in the hand, and takes its place anew once that rests. While
+nothing moves the page asks the browser for no frame, with a card selected and without: it costs nothing to leave it open.
 
 ## J99 A landscape gathered from the workspaces of its teams
 

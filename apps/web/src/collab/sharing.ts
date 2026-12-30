@@ -1,5 +1,3 @@
-import { ref, shallowRef } from 'vue'
-import type { Ref, ShallowRef } from 'vue'
 import type { LogServer } from '../lib/workspaceLog'
 import { answerPeer, offerPeer } from './peer'
 import type { Peer } from './peer'
@@ -7,8 +5,11 @@ import { importKey, newKey, relayLink, sparing } from './relay'
 import type { Relay } from './relay'
 import { newSecret, roomOf } from './rooms'
 import type { FromRoom, IceServer } from './rooms'
-import { GuestSession, HOST, HostSession } from './session'
-import type { Link, Person, Pointer, Selection } from './session'
+import { HOST } from './said'
+import type { Link } from './said'
+import { GuestSession, HostSession } from './session'
+import { JoinFailed, seen } from './shown'
+import type { HostSharing, Sharing } from './shown'
 import { openSignal } from './signal'
 import type { Signal } from './signal'
 
@@ -16,66 +17,11 @@ import type { Signal } from './signal'
 // Here the parts meet: the room on the signalling server (rooms.ts, signal.ts), the direct
 // connections (peer.ts) and what is said over them (session.ts).
 
-export interface Sharing {
-  /**
-   * Whether this browser shares its own workspace, or is in somebody else's (by a link, the
-   * app without a server: J19), or is one of the members who have a workspace of the server
-   * open (J134).
-   */
-  role: 'host' | 'guest' | 'member'
-  state: Ref<'off' | 'starting' | 'on'>
-  /** The link that leads the others here; the host has it while it shares. */
-  link: Ref<string | undefined>
-  /** Everybody in the session, the host first. */
-  people: ShallowRef<Person[]>
-  /** Who of them this browser is. */
-  you: Ref<string>
-  /** Where the others point, by their ids. */
-  pointers: ShallowRef<Record<string, Pointer>>
-  /** Begins to share (the host). Throws, in words, when the signalling server is not there. */
-  start(name: string): Promise<void>
-  /** Stops sharing (the host), or leaves (a guest). */
-  stop(): void
-  /** Says where this browser's own pointer is; nowhere when it left the canvas. */
-  point(at: Pointer | undefined): void
-  /**
-   * What the others have selected, by their ids (J134). Empty in a session by a link (J19),
-   * which does not share selections.
-   */
-  selections: ShallowRef<Record<string, Selection>>
-  /** Says what this browser has selected; nothing when it selects nothing. */
-  select(selection: Selection | undefined): void
-}
-
 /**
  * The address of a shared session: what the host gives to the others. After the "#" its key
  * (collab/relay.ts), which a browser keeps to itself: no server is ever sent that part.
  */
 export const sessionLink = (room: string, key: string) => `${location.origin}/s/${room}#${key}`
-
-export function seen(): Pick<Sharing, 'state' | 'link' | 'people' | 'you' | 'pointers' | 'selections'> & {
-  pointed(from: string, at: Pointer | undefined): void
-  selected(from: string, selection: Selection | undefined): void
-} {
-  const pointers = shallowRef<Record<string, Pointer>>({})
-  const selections = shallowRef<Record<string, Selection>>({})
-  return {
-    selections,
-    selected(from, selection) {
-      const { [from]: _, ...others } = selections.value
-      selections.value = selection ? { ...others, [from]: selection } : others
-    },
-    state: ref<'off' | 'starting' | 'on'>('off'),
-    link: ref<string>(),
-    people: shallowRef<Person[]>([]),
-    you: ref(HOST),
-    pointers,
-    pointed(from, at) {
-      const { [from]: _, ...others } = pointers.value
-      pointers.value = at ? { ...others, [from]: at } : others
-    },
-  }
-}
 
 /** The signalling server gave no answer in this time: it is not there. */
 const ANSWER_WITHIN = 10_000
@@ -113,17 +59,11 @@ function seated(signal: Signal, wanted: FromRoom['type']): Promise<FromRoom> {
   })
 }
 
-export interface HostSharing extends Sharing {
-  /** The host's own editor wrote to the log: the guests are told. */
-  moved(head: number): void
-}
-
 /**
  * Sharing of a workspace this browser keeps. `server`: its log, as the editor writes it.
  * `workspace`: its name. `pull`: tells the editor that a guest wrote to the log.
  */
-export function hostSharing(deps: { server: LogServer; workspace: () => string; pull: () => void }): HostSharing {
-  const state = seen()
+export function hostSharing(deps: { server: LogServer; workspace: () => string; pull: () => void }, state = seen()): HostSharing {
   let session: HostSession | undefined
   let signal: Signal | undefined
   let secret = ''
@@ -246,21 +186,6 @@ export function hostSharing(deps: { server: LogServer; workspace: () => string; 
     point: (at) => session?.pointer(at),
     select: () => {},
     moved: (head) => session?.moved(head),
-  }
-}
-
-/** Why a link did not lead into a session. */
-export class JoinFailed extends Error {
-  constructor(
-    /**
-     * - `unreachable`: the signalling server does not answer.
-     * - `nobody`: nobody shares under this link (not yet, or not any more).
-     * - `full`: the session has as many people as it takes.
-     * - `noWay`: the two browsers found no way to each other.
-     */
-    readonly why: 'unreachable' | 'nobody' | 'full' | 'noWay',
-  ) {
-    super(`The session could not be joined: ${why}.`)
   }
 }
 

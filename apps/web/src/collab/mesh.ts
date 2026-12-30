@@ -4,8 +4,8 @@ import type { Peer } from './peer'
 import { relayLink, sparing } from './relay'
 import type { Relay } from './relay'
 import type { IceServer } from './rooms'
-import { entriesOf, PEOPLE_COLOURS, pointerOf, selectionOf } from './session'
-import type { Link, Person, Pointer, Selection } from './session'
+import { entriesOf, PEOPLE_COLOURS, pointerOf, selectionOf } from './said'
+import type { Link, Person, Pointer, Selection } from './said'
 
 // Working together by account (J134, #86): the browsers that have one workspace open, as they
 // talk to each other. The server's room of the workspace (apps/server, `api/live.go`) says who

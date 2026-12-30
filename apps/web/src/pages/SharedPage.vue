@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
 import { keepName, keptName } from '../collab/name'
-import { JoinFailed } from '../collab/sharing'
+import { linkSharing } from '../collab/sharingArriving'
+import { JoinFailed } from '../collab/shown'
 import { GuestUnsent } from '../collab/unsent'
 import { useCoreCard } from '../composables/useCoreCard'
 import { showError } from '../composables/useErrors'
@@ -17,6 +18,7 @@ import { openSharedStore } from '../composables/useWorkspaceStore'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { CoreNotLoaded } from '../lib/core'
 import { NOT_TAKEN_THERE, TOO_LARGE } from '../lib/largeChange'
+import { PartNotLoaded, tryAgain } from '../lib/partArriving'
 import { listed, notKept } from '../lib/unsent'
 import type { Problem } from '../lib/workspaceLog'
 
@@ -55,6 +57,10 @@ const unsent = new GuestUnsent()
 /** The same in words, for a page without a session. `by`: who did it; `ended`: the one who shares stopped, and no way leads back. */
 const notReached = shallowRef<{ changes: string[]; by: string; ended: boolean }>()
 const one = computed(() => notReached.value?.changes.length === 1)
+/** Closes the card that says that what joins did not load. */
+let closeNotLoaded = () => {}
+// On its way while the name is typed; where it does not come, "Join" asks for it again and says so.
+void linkSharing().catch(() => {})
 /** What was not kept, on a card that waits until it was read: the next change does not take it away. */
 const untilRead = (text: string) => showError(text, undefined, true)
 /** The core every workspace opens on did not load, and nobody was joined; or it cannot read this one, or broke. */
@@ -91,9 +97,11 @@ async function join() {
   if (joining.value || name.value.trim() === '') return
   joining.value = true
   forgetCard()
+  closeNotLoaded()
   try {
     // After the "#" of the link: the key of the session, which this browser tells no server.
-    const ready = await openSharedStore(props.room, route.hash.slice(1), keepName(name.value), said, ended, unsent)
+    const ready = await openSharedStore(props.room, route.hash.slice(1), keepName(name.value), said, ended, unsent, () => left)
+    if (!ready) return
     // Or its log is over already, before the editor was here to show it.
     if (left || coreMissing.value) return ready.sharing.stop()
     store.value = ready
@@ -102,7 +110,9 @@ async function join() {
     notReached.value = undefined
     if (ready.dropped.length > 0) untilRead(listed(`${ready.dropped.length} ${ready.dropped.length === 1 ? 'change' : 'changes'} ${by} made ${ready.dropped.length === 1 ? 'was' : 'were'} not passed on, as somebody else joined:`, ready.dropped))
   } catch (failure) {
-    if (!left && !isCoreMissing(failure)) why.value = failure instanceof JoinFailed ? failure.why : 'unreachable'
+    if (left || isCoreMissing(failure)) return
+    if (failure instanceof PartNotLoaded) closeNotLoaded = showError(failure.message, { label: 'Try again', press: () => (closeNotLoaded(), tryAgain(failure, () => void join())) })
+    else why.value = failure instanceof JoinFailed ? failure.why : 'unreachable'
   } finally {
     joining.value = false
   }
@@ -115,6 +125,7 @@ const leave = () => store.value?.sharing?.stop()
 let left = false
 onBeforeUnmount(() => {
   left = true
+  closeNotLoaded()
   leave()
 })
 useEventListener(window, 'pagehide', leave)

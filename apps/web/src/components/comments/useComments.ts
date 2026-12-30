@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import type { ComputedRef } from 'vue'
 import type { CommentThread, Point, View, Workspace } from '@drillgram/model'
-import type { Sharing } from '../../collab/sharing'
+import type { Sharing } from '../../collab/shown'
 import { keepName, keptName } from '../../collab/name'
 import type { WorkspaceStore } from '../../composables/useWorkspaceStore'
 import { cardUnder, commentsHere } from '../../session/commentsHere'

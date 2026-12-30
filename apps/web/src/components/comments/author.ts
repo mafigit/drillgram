@@ -1,4 +1,4 @@
-import { PEOPLE_COLOURS, tidyName } from '../../collab/session'
+import { PEOPLE_COLOURS, tidyName } from '../../collab/said'
 import type { LineColour } from '@drillgram/model'
 
 // Who a comment is from (J17), and how a pin shows it.

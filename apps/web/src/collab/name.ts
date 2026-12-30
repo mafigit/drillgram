@@ -1,4 +1,4 @@
-import { tidyName } from './session'
+import { tidyName } from './said'
 
 // The name somebody goes by in a shared session. It is typed once and belongs to the browser,
 // like the theme: the next session starts with it.

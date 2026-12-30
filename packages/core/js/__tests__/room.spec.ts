@@ -9,7 +9,8 @@
 // plays so many of them, for a longer look.
 import { readFile } from 'node:fs/promises'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { hostSharing, joinSharing, seen } from '../../../../apps/web/src/collab/sharing'
+import { hostSharing, joinSharing } from '../../../../apps/web/src/collab/sharing'
+import { seen } from '../../../../apps/web/src/collab/shown'
 import { liveSharing } from '../../../../apps/web/src/collab/live'
 import { joiner } from '../../../../apps/web/src/collab/frames'
 import * as roomsReference from '../../../../apps/web/src/collab/rooms'
@@ -85,7 +86,7 @@ async function difference(place: Place, seed: number, steps: readonly Act[], cou
   return undefined
 }
 
-const FILES = ['mesh', 'live', 'session', 'sharing', 'relay', 'frames', 'rooms'].map((name) => `apps/web/src/collab/${name}.ts`)
+const FILES = ['mesh', 'live', 'said', 'session', 'shown', 'sharing', 'relay', 'frames', 'rooms'].map((name) => `apps/web/src/collab/${name}.ts`)
 
 /** About half of what the seeds reach (`ROOM_COUNTS=1`); one that is missed wants more schedules, never a lower floor. */
 const FLOORS: Record<Place, Counts> = {
@@ -105,7 +106,7 @@ const LEFT_OUT = [
   // The page is served by https here: by hand below.
   'live.ts enter: : "ws"',
   // Every guest of these says a name as it comes: by hand below.
-  'session.ts tidyName: : ""',
+  'said.ts tidyName: : ""',
   // They do nothing: a part of `Sharing` that has no meaning there.
   'live.ts start: ',
   'sharing.ts select: ',

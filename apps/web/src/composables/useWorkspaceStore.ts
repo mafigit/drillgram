@@ -5,8 +5,8 @@ import type { ChangeAuthor, ChangeWords, CommentEvent, CommentThread, History, L
 import { liveSharing } from '../collab/live'
 import type { LiveSharing } from '../collab/live'
 import type { MemberRole } from '../collab/mesh'
-import { hostSharing, joinSharing } from '../collab/sharing'
-import type { HostSharing, Sharing } from '../collab/sharing'
+import { hostSharingLater, linkSharing } from '../collab/sharingArriving'
+import type { HostSharing, Sharing } from '../collab/shown'
 import type { GuestUnsent } from '../collab/unsent'
 import { api, ApiError, browserOnly } from '../lib/api'
 import type { SpaceRef, WorkspaceInfo } from '../lib/api'
@@ -188,7 +188,7 @@ async function openOwnStore(workspaceId: string, onProblem: OnProblem): Promise<
   }
   const opened = await openLog(told, new Unsent(storedOutbox(workspaceId)), onProblem)
   const { workspaces } = useWorkspaces()
-  sharing = hostSharing({
+  sharing = hostSharingLater({
     server: own,
     workspace: () => workspaces.value.find((known) => known.id === workspaceId)?.name ?? 'Workspace',
     pull: () => void opened.log.pull(),
@@ -210,7 +210,8 @@ async function openOwnStore(workspaceId: string, onProblem: OnProblem): Promise<
  * kept in this one. `key`: what the link has after its "#". `ended`: the session is over.
  * `unsent`: what the page holds of a session before that broke, which goes on now, if it is the
  * same person's; `dropped` is what was not theirs to pass on, in words.
- * Throws `JoinFailed`, and `CoreFailed`: where the core did not load, before anybody is joined.
+ * Throws `JoinFailed`; and before anybody is joined `CoreFailed` where the core did not load, and
+ * `PartNotLoaded` where what joins did not. `left`: nobody waits for it any more, and nobody is joined.
  */
 export async function openSharedStore(
   room: string,
@@ -219,8 +220,10 @@ export async function openSharedStore(
   onProblem: OnProblem,
   ended: (why: 'bye' | 'lost') => void,
   unsent: GuestUnsent,
-): Promise<WorkspaceStore & { sharing: Sharing; workspaceName: string; dropped: string[] }> {
-  await coreThere()
+  left: () => boolean,
+): Promise<(WorkspaceStore & { sharing: Sharing; workspaceName: string; dropped: string[] }) | undefined> {
+  const [{ joinSharing }] = await Promise.all([linkSharing(), coreThere()])
+  if (left()) return undefined
   const sharing = await joinSharing(room, key, name, ended)
   try {
     const dropped = unsent.joined(name)

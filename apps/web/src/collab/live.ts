@@ -3,9 +3,9 @@ import type { SentEntry } from '../lib/workspaceLog'
 import { Mesh } from './mesh'
 import type { FromLive, MemberRole } from './mesh'
 import { answerPeer, offerPeer } from './peer'
-import type { Selection } from './session'
-import type { Sharing } from './sharing'
-import { seen } from './sharing'
+import type { Selection } from './said'
+import type { Sharing } from './shown'
+import { seen } from './shown'
 
 // Working together by account (J134, #86), in the app with a server: opening a workspace is
 // being in it with everybody else who has it open. No link, no name to type, no host: the

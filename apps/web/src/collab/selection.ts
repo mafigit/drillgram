@@ -1,4 +1,4 @@
-import type { Person, Selection } from './session'
+import type { Person, Selection } from './said'
 
 // What the others have selected, as one browser shows it (J134): each card of the diagram open
 // here that another person has selected, with that person, never one's own. A selection names

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { CheckIcon, CopyIcon, LoaderCircleIcon } from '@lucide/vue'
 import MembersPanel from './MembersPanel.vue'
@@ -8,9 +8,10 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle } from '@/components/ui/popover'
 import type { MemberRole } from '../collab/mesh'
 import { keepName, keptName } from '../collab/name'
-import type { Sharing } from '../collab/sharing'
+import type { Sharing } from '../collab/shown'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
+import { PartNotLoaded, tryAgain } from '../lib/partArriving'
 
 // Working together (J19): who has the workspace shares it under a link, and whoever opens
 // the link changes it with them, browser to browser (collab/). In the top bar: who is here; "Share"
@@ -68,11 +69,23 @@ if (member) {
   )
 }
 
+/** Closes the card that says that what shares did not load. It is about this workspace: with another one it goes. */
+let closeNotLoaded = () => {}
+watch(() => props.sharing, () => closeNotLoaded())
+onBeforeUnmount(() => closeNotLoaded())
 const start = () =>
   run(async () => {
+    closeNotLoaded()
     try {
       await props.sharing.start(keepName(name.value))
     } catch (failure) {
+      // What shares comes with this press (collab/sharingArriving.ts), and did not.
+      if (failure instanceof PartNotLoaded) {
+        // The panel closes with a press elsewhere: it opens again for the link to be in it.
+        const again = () => ((opened.value = true), void start())
+        closeNotLoaded = showError(failure.message, { label: 'Try again', press: () => (closeNotLoaded(), tryAgain(failure, again)) })
+        return
+      }
       showError(failure instanceof Error ? failure.message : 'Sharing could not be started.')
     }
   })

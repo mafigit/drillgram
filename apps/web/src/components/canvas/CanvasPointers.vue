@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useEventListener } from '@vueuse/core'
-import type { Sharing } from '../../collab/sharing'
-import type { Pointer } from '../../collab/session'
+import type { Sharing } from '../../collab/shown'
+import type { Pointer } from '../../collab/said'
 import { pointerReporter } from './pointerReporter'
 import { pointAt, useCanvasSurface } from './surface'
 

@@ -1,5 +1,5 @@
 import { frames, joiner } from './frames'
-import type { Link } from './session'
+import type { Link } from './said'
 
 // The way between two browsers that find no direct one (a strict firewall, some mobile
 // networks, WebRTC switched off): what they say to each other is passed on by the room of the

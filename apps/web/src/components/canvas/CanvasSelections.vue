@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { selectionsShown } from '../../collab/selection'
-import type { Sharing } from '../../collab/sharing'
+import type { Sharing } from '../../collab/shown'
 import { CARD } from './geometry'
 import { useCanvasSurface, viewOf } from './surface'
 

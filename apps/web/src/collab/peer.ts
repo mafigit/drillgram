@@ -1,6 +1,6 @@
 import { frames, joiner } from './frames'
 import type { IceServer } from './rooms'
-import type { Link } from './session'
+import type { Link } from './said'
 
 // A direct connection between two browsers (WebRTC, a data channel): what the people of a
 // shared session say to each other goes this way, encrypted by the browsers, and through no

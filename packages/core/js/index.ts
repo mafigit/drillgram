@@ -1137,6 +1137,11 @@ export interface CoreSessions extends CanvasSessions {
     measure?: ClientMeasure,
   ): { event: unknown } | { missing: Record<string, string> } | { refused: string } | { unported: string }
   /**
+   * Text pasted into the row `at` of a field shown as `rows` (`rowsPasted`): the rows then and the one that gets the
+   * cursor; `null` where the field takes the text itself, for one line.
+   */
+  rowsPasted(handle: number, asked: { text: string; at: number; rows: readonly string[] }): { rows: string[]; focus: number } | null | { refused: string } | { unported: string }
+  /**
    * What the form of a box asks (J127; apps/web session/boxFormMenu.ts): of a `box` that is there, or a `new` one as
    * `add` in `shapes` says it. `form` holds what each field says, by its id: the client keeps it, and asks again with it
    * once a field that `asks` was `changed`. The whole of it goes to `boxSaved`. A kind of UML or SysML is `unported`, by
@@ -1246,11 +1251,13 @@ export type FormHeld = Record<string, unknown>
 /** One field of a form (apps/web session/boxFormMenu.ts, `FormField`). */
 export interface FormField {
   id: string
-  as: 'text' | 'markdown' | 'check' | 'choice' | 'columns'
+  as: 'text' | 'markdown' | 'check' | 'choice' | 'rows' | 'columns'
   label: string
   /** What an empty field shows. */
   hint?: string
   title?: string
+  /** Of `rows`, a list of texts, what one is called. */
+  row?: string
   /** The most characters it takes. */
   max?: number
   choices?: { value: string; label: string; group?: string }[]
@@ -1919,6 +1926,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       columnsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columns' })),
       columnsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columnsPasted' })),
       boxSaved: (handle, form, measure) => measuredRounds(core.session_editor, { ...form, handle, do: 'boxSaved', widths: [] } as object, measure) as { event: unknown } | { missing: Record<string, string> } | { refused: string } | { unported: string },
+      rowsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'rowsPasted' })),
       boxForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'boxForm' })),
       modelGraph: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'modelGraph', widths: [] } as object, measure) as GraphDrawn | { unported: string },
       graphFile: (handle, asked, measure) => measuredRounds(core.session_editor, { ...asked, handle, do: 'graphFile', widths: [] } as object, measure) as { name: string; text: string } | { refused: string } | { unported: string },

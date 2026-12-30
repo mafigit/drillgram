@@ -128,39 +128,41 @@ const DIRECTION_CHOICES: readonly FormChoice[] = [{ value: '', label: 'None' }, 
 function saysInSysml({ sysml }: BoxFormDetails): FormField[] {
   const { metaclass } = sysml
   if (metaclass === '') return []
-  const asks = (part: Parameters<typeof sysmlElementHas>[1], ...fields: FormField[]) => (sysmlElementHas(metaclass, part) ? fields : [])
-  const text = (part: string, label: string, hint: string): FormField => ({ id: `sysml.${part}`, as: 'text', label, hint })
-  const lines = (part: string, label: string, hint: string): FormField => ({ id: `sysml.${part}`, as: 'lines', label, hint })
-  const rows = (part: Parameters<typeof sysmlElementHas>[1], label: string, row: string, hint: string) => asks(part, { id: `sysml.${part}`, as: 'rows', label, row, hint })
+  type Part = Parameters<typeof sysmlElementHas>[1]
+  // A field for a part the kind does not have would lose what is typed into it.
+  const asks = (part: Part, field: Omit<FormField, 'id'>): FormField[] => (sysmlElementHas(metaclass, part) ? [{ id: `sysml.${part}`, ...field }] : [])
+  const text = (part: Part, label: string, hint: string) => asks(part, { as: 'text', label, hint })
+  const lines = (part: Part, label: string, hint: string) => asks(part, { as: 'lines', label, hint })
+  const rows = (part: Part, label: string, row: string, hint: string) => asks(part, { as: 'rows', label, row, hint })
   return [
-    ...asks(
-      'type',
-      text('type', 'Type', sysmlElementHas(metaclass, 'isConjugated') ? 'e.g. FuelPort or ~FuelPort' : 'e.g. Engine'),
-      text('multiplicity', 'Multiplicity', '1..*'),
-      { id: 'sysml.direction', as: 'choice', label: 'Direction', choices: DIRECTION_CHOICES },
-    ),
+    ...text('type', 'Type', sysmlElementHas(metaclass, 'isConjugated') ? 'e.g. FuelPort or ~FuelPort' : 'e.g. Engine'),
+    ...text('multiplicity', 'Multiplicity', '1..*'),
+    ...asks('direction', { as: 'choice', label: 'Direction', choices: DIRECTION_CHOICES }),
     // A parameter of the action it stands in, drawn as a pin on its border (#103).
-    ...asks('isParameter', { id: 'sysml.isParameter', as: 'check', label: 'Parameter: a pin on its action' }),
+    ...asks('isParameter', { as: 'check', label: 'Parameter: a pin on its action' }),
     ...rows('attributes', 'attributes', 'Attribute', 'mass : Real'),
     ...rows('ports', 'ports', 'Port', 'in fuel : ~FuelPort'),
     // A requirement's subject and constraints, its stakeholders and concerns and those it frames, a constraint's expression (SysML 5/10).
-    ...asks('subject', text('subject', 'Subject', 'e.g. v : Vehicle')),
+    ...text('subject', 'Subject', 'e.g. v : Vehicle'),
     ...rows('require', 'require constraints', 'Require constraint', '{ v.mass <= 2000 }'),
     ...rows('assume', 'assume constraints', 'Assume constraint', '{ v.fuel > 0 }'),
     ...rows('stakeholders', 'stakeholders', 'Stakeholder', "se : 'Systems Engineer'"),
     ...rows('concerns', 'concerns', 'Concern', 'noise : Noise'),
     ...rows('frames', 'frames', 'Frame', 'A concern it frames, e.g. modularity'),
-    ...asks('expression', lines('expression', 'Expression', 'e.g. mass <= 2000')),
+    ...lines('expression', 'Expression', 'e.g. mass <= 2000'),
     // Behaviour (SysML 6/10): an action's parameters, drawn as pins; a state's entry, do and exit; what a send or an accept says; what a perform performs.
     ...rows('parameters', 'parameters', 'Parameter', 'in fuel : Fuel'),
-    ...asks('entry', text('entry', 'Entry action', 'e.g. action ignite'), text('do', 'Do action', 'e.g. action ignite'), text('exit', 'Exit action', 'e.g. action ignite')),
-    ...asks('payload', text('payload', 'Payload', sysmlElementHas(metaclass, 'receiver') ? 'What it sends, e.g. Stop()' : 'What it accepts, e.g. sig : Signal'), text('via', 'Via', 'A port, e.g. p')),
-    ...asks('receiver', text('receiver', 'Receiver', 'e.g. driver')),
-    ...asks('performs', text('performs', 'Performs', 'The action it performs, e.g. steer')),
+    ...text('entry', 'Entry action', 'e.g. action ignite'),
+    ...text('do', 'Do action', 'e.g. action ignite'),
+    ...text('exit', 'Exit action', 'e.g. action ignite'),
+    ...text('payload', 'Payload', sysmlElementHas(metaclass, 'receiver') ? 'What it sends, e.g. Stop()' : 'What it accepts, e.g. sig : Signal'),
+    ...text('via', 'Via', 'A port, e.g. p'),
+    ...text('receiver', 'Receiver', 'e.g. driver'),
+    ...text('performs', 'Performs', 'The action it performs, e.g. steer'),
     // A case's (SysML 7/10).
-    ...asks('objective', lines('objective', 'Objective', 'What the case is for')),
-    text('shortName', 'Short name', 'e.g. V1'),
-    lines('doc', 'Doc', 'What it is, as its doc comment says'),
+    ...lines('objective', 'Objective', 'What the case is for'),
+    ...text('shortName', 'Short name', 'e.g. V1'),
+    ...lines('doc', 'Doc', 'What it is, as its doc comment says'),
   ]
 }
 

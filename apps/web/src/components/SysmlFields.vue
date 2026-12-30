@@ -46,7 +46,8 @@ const FIELD = 'border-input bg-background rounded-md border text-xs outline-none
 </script>
 
 <template>
-  <div role="group" aria-label="SysML" class="flex flex-col gap-2">
+  <!-- Some kinds say no more than their name: a start, a done. -->
+  <div v-if="shown.length > 0" role="group" aria-label="SysML" class="flex flex-col gap-2">
     <div v-for="{ line, fields: together } in shown" :key="together[0]!.id" :class="line ?? 'contents'">
       <template v-for="{ id, part, as, label, hint, row, choices, room } in together" :key="id">
         <UmlRowsField v-if="as === 'rows'" v-model="rows[part]!" :label="label" :row="row ?? ''" :placeholder="hint ?? ''" @save="emit('save')" />

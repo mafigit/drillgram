@@ -2501,14 +2501,15 @@ the core is compared with.
   `columns`' and `columnsPasted`'s). `form` can hold what no field shows now: a table's rows while another shape is tried. A
   class, an interface, an enumeration and a data type (J89) have their compartments as `rows`, a line of text each as UML
   writes a feature, with what one `row` is called; one that is empty is there to type into, and is not saved. A row nobody
-  changed keeps what it was made from. A box in SysML (J140, J176; `forms/sysml.rs`) has the parts of its kind,
-  `sysml.type`, `sysml.attributes` and so on, its features, constraints and stakeholders `rows` as SysML writes them
-  (`sysml_rows.rs` reads a typed one as the model's `parseSysmlFeature` and `parseSysmlConstraint` do); a kind picked gives
-  it that kind's outline. `inherited` stands on what a part has from its definition (J152, J172): what it `says`, the words
-  of the button that `opens` the `definition`, whose id it is. The client shows its fields and takes nothing into them, with
-  that button for "Save"; `boxSaved` refuses it. **What is anything else in UML, or is made it, is `{unported}` by the name
-  of its kind** ("State"), here and in `boxSaved`: their fields are not here yet; so is a class where the workspace has
-  stereotypes of a profile ("Stereotypes of a profile"). The client shows such a box with what it has for it, and says so.
+  changed keeps what it was made from. A box in SysML (J140, J176; `forms/sysml.rs`) has the parts its kind
+  keeps (`element_has`) and no other, `sysml.type`, `sysml.attributes` and so on, its features, constraints and
+  stakeholders `rows` as SysML writes them (`sysml_rows.rs` reads a typed one as the model's `parseSysmlFeature` and
+  `parseSysmlConstraint` do); a kind picked gives it that kind's outline. `inherited` stands on what a part has from
+  its definition (J152, J172): what it `says`, the words of the button that `opens` the `definition`, whose id it is.
+  The client shows its fields and takes nothing into them, with that button for "Save"; `boxSaved` refuses it. **What
+  is anything else in UML, or is made it, is `{unported}` by the name of its kind** ("State"), here and in `boxSaved`:
+  their fields are not here yet; so is a class where the workspace has stereotypes of a profile ("Stereotypes of a
+  profile"). The client shows such a box with what it has for it, and says so.
 - `rowsPasted` `{text, at, rows}` → `{rows, focus}` or `null` (`rowsPasted` of `boxFormMenu.ts`): what lines pasted into the
   row `at` of a compartment make of its `rows`, and the one that gets the cursor: a line each, in place of the row while it
   is empty, else after it. `null` for a single line, which the field takes itself.

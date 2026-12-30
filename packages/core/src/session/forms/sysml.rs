@@ -54,19 +54,6 @@ const PARTS: [(&str, As); 26] = [
     ("doc", Text),
 ];
 
-/// Whether the form of a kind asks for a part: a usage's type with how many and which way, a state's
-/// three actions together, what is sent with the way it goes; any its short name and its doc.
-fn asks(kind: &str, part: &str) -> bool {
-    let with = match part {
-        "shortName" | "doc" => return true,
-        "multiplicity" | "direction" => "type",
-        "do" | "exit" => "entry",
-        "via" => "payload",
-        _ => part,
-    };
-    element_has(kind, with)
-}
-
 fn listed<'v>(sysml: Option<&'v Value>, part: &str) -> &'v [Value] {
     let list = sysml
         .and_then(|sysml| sysml.get(part))
@@ -145,9 +132,10 @@ impl SysmlForm {
     /// features, constraints or parameters (`sysmlMade`).
     pub fn made(&mut self, kind: &str) {
         let asked = PARTS.iter().map(|(part, _)| *part);
-        self.held.extend(asked.filter(|part| asks(kind, part)));
+        self.held
+            .extend(asked.filter(|part| element_has(kind, part)));
         for part in ["attributes", "ports", "require", "parameters"] {
-            if asks(kind, part) && self.rows(part).next().is_none() {
+            if element_has(kind, part) && self.rows(part).next().is_none() {
                 self.said.insert(part, json!([""]));
             }
         }
@@ -366,7 +354,7 @@ pub(super) fn fields(kind: &str) -> Vec<Value> {
         ),
     ];
     all.into_iter()
-        .filter(|(part, ..)| asks(kind, part))
+        .filter(|(part, ..)| element_has(kind, part))
         .map(|(part, shown, label, more)| field(&format!("sysml.{part}"), shown, label, more))
         .collect()
 }

@@ -1069,9 +1069,10 @@ Project started 2026-11-03.
     the buttons beside it stay put. A SysML import says what it brought with Undo
     (`importSysml`); a paste that is no SysML gets plain words.
   - SysML forms (J176): the kind is a select of its own under the title, in groups
-    (`SYSML_FORM_GROUPS`), every SysML field has a visible label, a SysML line's label is its
-    "Name" with no technology, Delete stands apart. A box with parts has a square in a square,
-    Open the magnifier; the «keyword» stays 10 px of the screen or more.
+    (`SYSML_FORM_GROUPS`), every SysML field has a visible label, a kind is asked only for the
+    parts it keeps (`SYSML_ELEMENT_PARTS`), a SysML line's label is its "Name" with no
+    technology, Delete stands apart. A box with parts has a square in a square, Open the
+    magnifier; the «keyword» stays 10 px of the screen or more.
   - Words (J177): "Open System Context view"; Compose only on a system with containers
     (`NodeData.containers`); "Start the 3-minute course"; on a phone 376 px wide or more each tool
     and control has a word under its sign (`.tool-word`, hidden from screen readers), the header's

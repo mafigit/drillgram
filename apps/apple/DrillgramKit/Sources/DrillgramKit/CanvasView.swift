@@ -588,6 +588,24 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   }
   #endif
 
+  /// A key of a hardware keyboard the canvas does nothing with itself (J35), by the web's names:
+  /// what it does is the core's (`Session.keyDeed`), asked by whoever shows the canvas.
+  public var onKey: ((Session.KeyPress) -> Void)?
+
+  /// A key by the web's names (`KeyboardEvent.key`): the arrows, Escape and Enter by theirs, a letter
+  /// or a sign as typed without its modifiers.
+  static func webName(_ key: UIKey) -> String {
+    switch key.charactersIgnoringModifiers {
+    case UIKeyCommand.inputUpArrow: "ArrowUp"
+    case UIKeyCommand.inputDownArrow: "ArrowDown"
+    case UIKeyCommand.inputLeftArrow: "ArrowLeft"
+    case UIKeyCommand.inputRightArrow: "ArrowRight"
+    case UIKeyCommand.inputEscape: "Escape"
+    case "\r": "Enter"
+    case let typed: typed
+    }
+  }
+
   /// The presses the canvas took itself, whose end is not handed on either.
   private var takenPresses: Set<ObjectIdentifier> = []
 
@@ -620,6 +638,10 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       } else {
         arrow = arrow || Moving.arrowStep(key.charactersIgnoringModifiers) != nil
         rest.insert(press)
+        // Asked of the core, and handed on all the same: whether it is taken is known only then.
+        let flags = key.modifierFlags
+        onKey?(Session.KeyPress(key: Self.webName(key), modified: !flags.isDisjoint(with: [.command, .control]),
+                                alt: flags.contains(.alternate), shift: flags.contains(.shift)))
       }
     }
     guard !rest.isEmpty else { return }
@@ -697,7 +719,20 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
         return command
       }
     }
+    // ⌘G, which the system's menu takes first for Find Next: asked of the core as any key (J35).
+    if onKey != nil {
+      let group = UIKeyCommand(input: "g", modifierFlags: .command, action: #selector(keyed))
+      group.wantsPriorityOverSystemBehavior = true
+      commands.append(group)
+    }
     return commands.isEmpty ? nil : commands
+  }
+
+  @objc private func keyed(_ command: UIKeyCommand) {
+    #if DEBUG
+    CanvasView.saw("⌘\(command.input ?? "?") (asked)")
+    #endif
+    onKey?(Session.KeyPress(key: command.input ?? "", modified: true))
   }
 
   @objc private func nudged(_ command: UIKeyCommand) {

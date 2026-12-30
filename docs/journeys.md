@@ -1440,7 +1440,7 @@ is picked in the ring is the ring's, though the card was pressed on its way.
 
 ## J35 Keyboard shortcuts
 
-Test: `apps/web/e2e/j35-keyboard-shortcuts.spec.ts`
+Test: `apps/web/e2e/j35-keyboard-shortcuts.spec.ts`; iPad (N, ⌘D, ⌥↑ by the core's `key`; not ⌘G, nor the Delete key): `apps/apple/DrillgramUITests/ShortcutsJourney.swift`
 
 1. Open the app, add the software systems "Online Shop" and "Billing" and connect them.
 2. Press "Keyboard shortcuts" in the panel at the bottom right, then Escape.

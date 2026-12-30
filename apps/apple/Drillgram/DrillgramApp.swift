@@ -439,6 +439,8 @@ struct WorkspaceScreen: View {
   @State private var typedName = ""
   /// "New view…" (J51): its form is up.
   @State private var addingView = false
+  /// ⌘G pressed (J35): the inspector opens the form of "Group" each time it grows.
+  @State private var groupKeyed = 0
   /// The format of the import whose form is up (J162).
   @State private var importing: ImportRule.Format?
   /// The import menu's formats, as the core gives them (`import_rule`, J162).
@@ -948,10 +950,33 @@ struct WorkspaceScreen: View {
         framing = FrameEdit(group: frame, frames: view.frames(outside: group).map { ($0.id, $0.name) })
       },
       pin: { note in change("detach_note", ["note_id": note], words: true) },
+      key: { pressed($0) },
       pins: commentPins, commentPin: { threadShown = ThreadShown(id: $0) },
       badges: badges.map { CanvasView.DecisionBadge(box: $0.box, says: $0.says, about: $0.about) }, badge: { decisionsAsk = DecisionsAsk(about: $0) },
       placingComment: commenting ? { at, card in commenting = false; commentDraft = CommentDraft(at: at, card: card) } : nil,
       keysBack: keysBack, link: canvasLink) { open($0) }
+  }
+
+  /// A key on the canvas (J35), done as the core's `key` says, as the web's keys.ts: a copy of the
+  /// card selected, its group's form or why it has none, "More libraries" of "+", a comment placed
+  /// next, the level above. What changes something is the core's to offer: locked or in the past,
+  /// none.
+  private func pressed(_ press: Session.KeyPress) {
+    guard let session else { return }
+    let past = viewingPast
+    Task {
+      guard let deed = try? await session.keyDeed(press, past: past, comments: true) else { return }
+      switch deed {
+      case "duplicate": if case .card(let id) = selected { duplicate(id) }
+      case "group": inspectorAway = false; groupKeyed += 1
+      case "whyNoGroup":
+        if let first = chosenCards.first, let why = try? await session.acts(on: first, selected: chosenCards).noGroup { failed = why }
+      case "addShape": if shapeMenu != nil, editing { shapesShown = true }
+      case "comment": commenting = true
+      case "goUp": if crumbs.count > 1 { show(crumbs[crumbs.count - 2].viewId) }
+      default: break
+      }
+    }
   }
 
   /// Drawing a line from `from`: what to do, a card found instead, or cancel.
@@ -1514,7 +1539,7 @@ struct WorkspaceScreen: View {
               bringIcons: { change("import_icons", $0.dictionary(adding: [:]), words: true) },
               removeIconSet: { change("remove_icon_set", ["prefix": $0], words: true) },
               fail: { failed = $0 },
-              grouping: { await groupAsk() }, grouped: { group($0) },
+              grouping: { await groupAsk() }, grouped: { group($0) }, groupKeyed: groupKeyed,
               stuck: shown.map { now in now.workspace.views.first { $0.id == now.view }?.attached ?? [:] } ?? [:],
               takeOff: { change("detach_note", ["note_id": $0], words: true) },
               stickOn: { change("attach_note", ["note_id": $0, "box_id": $1], words: true) },
@@ -3570,6 +3595,8 @@ struct Canvas: UIViewRepresentable {
   var cardsInFrame: ((String) -> [String])? = nil
   var frameForm: ((String) -> Void)? = nil
   var pin: ((String) -> Void)? = nil
+  /// A key of a hardware keyboard on the canvas (J35).
+  var key: ((Session.KeyPress) -> Void)? = nil
   /// The comments' pins (J17); a pin pressed; where the next tap places a comment, while one is.
   var pins: [CanvasView.CommentPin] = []
   var commentPin: ((String) -> Void)? = nil
@@ -3599,6 +3626,7 @@ struct Canvas: UIViewRepresentable {
     view.cardsInFrame = cardsInFrame
     view.onFrameForm = frameForm
     view.onPin = pin
+    view.onKey = key
     context.coordinator.fits = fits
     context.coordinator.reveal = reveal?.count ?? 0
     context.coordinator.keysBack = keysBack
@@ -3636,6 +3664,7 @@ struct Canvas: UIViewRepresentable {
     view.cardsInFrame = cardsInFrame
     view.onFrameForm = frameForm
     view.onPin = pin
+    view.onKey = key
     view.onOpen = open
     view.pins = pins
     view.badges = badges
@@ -3702,6 +3731,8 @@ struct Inspector: View {
   /// "Group": what the core says of the cards selected, for the form; and what it came to.
   let grouping: () async -> GroupAsk?
   let grouped: (GroupChoice) -> Void
+  /// Grown by ⌘G (J35): the form of "Group" opens as its button does.
+  var groupKeyed = 0
   /// The card a sticky note is stuck on, by note (J69), and "Take off".
   let stuck: [String: String]
   let takeOff: (String) -> Void
@@ -3791,6 +3822,7 @@ struct Inspector: View {
       }
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
+      .onChange(of: groupKeyed) { Task { groupForm = await grouping() } }
       .sheet(item: $groupForm) { ask in
         GroupForm(ask: ask) { choice in
           groupForm = nil

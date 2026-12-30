@@ -16,7 +16,7 @@ import {
   tidySysmlConnection,
   tidyUmlConnection,
 } from '@drillgram/model'
-import type { ModelObject, ObjectDetails, SysmlElement, Workspace } from '@drillgram/model'
+import type { ModelObject, ObjectDetails, SysmlElement, UmlElement, Workspace } from '@drillgram/model'
 import AddObjectForm from '../AddObjectForm.vue'
 import { sysmlBoxes, umlBoxes } from '../canvas/__tests__/everyPart'
 import { boxDetailsOf, boxFormOf, boxSaid } from '../canvas/boxForm'
@@ -52,6 +52,24 @@ describe('the form of a box, opened and saved with nothing typed', () => {
 
   it.each(sysmlBoxes.map((sysml): [string, SysmlElement] => [sysml.metaclass, sysml]))('keeps all a SysML %s says', async (_, sysml) => {
     const ws = boxOf('box', { sysml })
+    expect(await saved(ws)).toEqual(ws.model.objects[0])
+  })
+
+  it.each(umlBoxes.map((uml): [string, UmlElement] => [uml.metaclass, uml]))('keeps all a UML %s says', async (_, uml) => {
+    const ws = boxOf('box', { uml })
+    expect(await saved(ws)).toEqual(ws.model.objects[0])
+  })
+
+  it('drops what only the kind it was could say when another UML kind is picked, as it did', async () => {
+    const ws = boxOf('box', { uml: umlBoxes.find(({ metaclass }) => metaclass === 'Port')! })
+    expect(ws.model.objects[0]!.uml).toMatchObject({ visibility: 'private', type: 'Engine' })
+    const { uml } = await saved(ws, (details) => (details.uml.metaclass = 'Property'))
+    expect(uml).toMatchObject({ metaclass: 'Property', type: 'Engine', multiplicity: '1..*' })
+    for (const part of ['visibility', 'isAbstract', 'attributes', 'operations', 'literals']) expect(uml).not.toHaveProperty(part)
+  })
+
+  it('keeps the slot of an object whose feature has a = in its name', async () => {
+    const ws = boxOf('box', { uml: { metaclass: 'InstanceSpecification', slots: [{ feature: 'a=b', value: '1' }, { feature: 'c' }] } })
     expect(await saved(ws)).toEqual(ws.model.objects[0])
   })
 

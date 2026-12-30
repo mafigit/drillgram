@@ -92,6 +92,34 @@ test('J114 A diagram exported as XMI comes back the same into an empty workspace
   expect(consoleErrors).toEqual([])
 })
 
+/** A package only its owner sees, a class in it and one beside it. */
+const PRIVATE_PACKAGE = `<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20161101">
+  <uml:Model xmi:type="uml:Model" xmi:id="shop" name="Shop">
+    <packagedElement xmi:type="uml:Package" xmi:id="sales" name="Sales" visibility="private">
+      <packagedElement xmi:type="uml:Class" xmi:id="order" name="Order"/>
+    </packagedElement>
+    <packagedElement xmi:type="uml:Class" xmi:id="customer" name="Customer"/>
+  </uml:Model>
+</xmi:XMI>
+`
+
+test('J114 A package\'s form saved with nothing typed takes nothing from it: its visibility, which the form shows nowhere, is in the file again', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await (await editor.importXmi(PRIVATE_PACKAGE)).getByRole('button', { name: 'Close' }).click()
+  await expect(editor.element('Sales')).toBeVisible()
+  const before = await exported(editor)
+  expect(before).toMatch(/<packagedElement xmi:type="uml:Package"[^>]* name="Sales" visibility="private"/)
+
+  await editor.openEditForm('Sales')
+  const form = page.getByRole('form', { name: 'Edit box' })
+  await expect(form).toBeVisible()
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form).toBeHidden()
+  expect(await exported(editor)).toBe(before)
+  expect(consoleErrors).toEqual([])
+})
+
 test("J114 Another tool's connectors between ports of parts come onto those parts' borders, and a box as large as the file has it (#43)", async ({ editor, consoleErrors }) => {
   await editor.open()
   // MagicDraw's file (made up, xmiFlavours.ts): a car of an engine and two wheels, wired port to port through its parts.

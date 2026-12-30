@@ -3872,6 +3872,8 @@ Test: `apps/web/e2e/j109-uml-component-diagram.spec.ts`
 9. In another test: add the component "Checkout" with the port "orders" on the Overview, add the
    empty view "Payments" and put "Checkout" there with "Add existing object". Reload, delete
    "orders" there and go back to the Overview.
+10. In another test: on the component "Checkout" press "Add port", under "Style" make it no UML and
+    a sticky note, press "Add", type the title "orders" and add it.
 
 Expected: the library "UML component" has Component, Interface and Part (a `Property`); the UML
 library stays the class and use case diagrams'. A component is drawn as a classifier with
@@ -3908,6 +3910,8 @@ when it grows around a moved part, and a port dragged into the frame goes back o
 The frame has "More actions" too, top right, with what the card offers there: "Add port" puts one
 more port of the component on the frame ("audit" with its lollipop), as `add_port` with the
 component's ID does; a locked diagram, and a sequence, communication or timing diagram, have none.
+A port needs a name whatever its form is made: without one the form stays open, marks the title,
+which gets the cursor, and says "Give it a name." under it; with one it is a port on the border.
 In XMI the assembly between the ports of two components is a `uml:Connector` (owned by
 "Checkout", the box of its source, as no box holds both) whose `uml:ConnectorEnd`s have the ports
 as their `role`, no `uml:Dependency`; the delegation is a connector of "Checkout" from its own

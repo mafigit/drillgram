@@ -322,6 +322,15 @@ describe('what the form of a box asks', () => {
     expect(missingOf(asked('box', { shape: 'stickyNote', uml: 'Constraint' }), '')).toBeUndefined()
   })
 
+  it('wants the name of a port added to a box, and has a field for it whatever else the form is made (J109)', () => {
+    for (const made of [{ uml: 'Port' }, { uml: 'Constraint' }, { shape: 'stickyNote' }] as const) {
+      const port = asked('box', made, { adds: 'port' })
+      expect(ids(port)[0]).toBe('name')
+      expect(missingOf(port, ' ')).toEqual({ name: 'Give it a name.' })
+      expect(missingOf(port, 'orders')).toBeUndefined()
+    }
+  })
+
   it('wants the OCL of a constraint added to a box or a line, and has a field for it whatever else the form is made (J113, #42)', () => {
     const constraint = asked('box', { shape: 'stickyNote', uml: 'Constraint' }, { adds: 'constraint' })
     expect(missingOf(constraint, 'Of age')).toEqual({ 'uml.specification': 'Give it its OCL.' })

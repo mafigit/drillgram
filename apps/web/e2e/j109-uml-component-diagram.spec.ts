@@ -242,3 +242,28 @@ test('J109 A component placed on another view brings its ports along, where they
   await expect(editor.element('orders')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
+
+test('J109 The form of a port that is made a sticky note still asks for its name, stays open, and adds the port once it has one', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('UML component diagram')
+  await editor.addShape('UML component', 'Component', 'Checkout')
+
+  // Made no UML and a sticky note, which goes by its text elsewhere: a port has none.
+  await editor.cardAction('Checkout', 'Add port')
+  const form = page.getByRole('form', { name: /^New/ })
+  await editor.openBoxStyle(form)
+  await form.getByRole('combobox', { name: 'UML' }).selectOption('')
+  await form.getByRole('combobox', { name: 'Shape' }).selectOption('stickyNote')
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(form.getByText('Give it a name.')).toBeVisible()
+  const title = form.getByRole('textbox', { name: 'Title' })
+  await expect(title).toHaveAttribute('aria-invalid', 'true')
+  await expect(title).toBeFocused()
+
+  await title.fill('orders')
+  await expect(form.getByText('Give it a name.')).toHaveCount(0)
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(form).toHaveCount(0)
+  await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.element('Checkout')))).toBe(true)
+  expect(consoleErrors).toEqual([])
+})

@@ -528,9 +528,16 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
         const owner = pick(random, boxes)
         const asked = isPort ? { new: PORT, portOn: owner } : { new: CONSTRAINT, constraintOn: on }
         const where = `${chain.file}, start ${start}, ${JSON.stringify(asked)}`
-        const theirs = new WebBoxForm(workspace, view, isPort ? { kind: 'box', uml: 'Port' } : { kind: 'box', shape: 'stickyNote', uml: 'Constraint' }, isPort ? undefined : 'constraint')
+        const theirs = new WebBoxForm(workspace, view, isPort ? { kind: 'box', uml: 'Port' } : { kind: 'box', shape: 'stickyNote', uml: 'Constraint' }, isPort ? 'port' : 'constraint')
         let ours = shownBy(core.sessions.boxForm(handle, asked))
         same(ours, theirs.answer(), where)
+        // Some are made a note or a constraint first, which go by their text elsewhere.
+        const made = random() < 0.4 ? pick(random, [[['uml.metaclass', ''], ['shape', 'stickyNote']], [['uml.metaclass', 'Constraint']]]) : []
+        for (const [id, value] of made as [string, string][]) {
+          theirs.put(id, value)
+          ours = shownBy(core.sessions.boxForm(handle, { ...asked, form: { ...ours.form, [id]: value }, changed: id }))
+          same(ours, theirs.answer(), `${where}, made ${value}`)
+        }
         for (let touch = 2 + Math.floor(random() * 5); touch > 0; touch--) {
           const said = ours.fields.find(({ id }) => id === (random() < 0.5 ? 'name' : 'uml.specification'))
           const field = said && random() < 0.7 ? said : pick(random, ours.fields)
@@ -543,14 +550,10 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
         const saved = core.sessions.boxSaved(handle, { ...asked, form: ours.form }, client.measure)
         const event = isPort ? theirs.port(view, owner) : theirs.constraint(view, on)
         const missing = theirs.missing()
-        // A port the form made a note or a constraint goes unnamed past the web's form, and is then not added.
-        if (missing === undefined && isPort && theirs.name.trim() === '') {
-          same(saved, { missing: { name: 'Give it a name.' } }, where)
-          counts.missing++
-        } else if (missing !== undefined || event === undefined) {
+        if (missing !== undefined || event === undefined) {
           same(saved, { missing }, where)
           counts.missing++
-          if (!isPort && theirs.details.uml.metaclass !== 'Constraint') counts.elsewhere++
+          if (theirs.details.uml.metaclass !== (isPort ? 'Port' : 'Constraint')) counts.elsewhere++
         } else if ('refused' in saved) {
           reference.store.dispatch(event)
           expect(reference.state().workspace, `${where}, ${saved.refused}`).toEqual(workspace)

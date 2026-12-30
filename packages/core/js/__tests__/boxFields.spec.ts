@@ -256,6 +256,9 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
       // Another class: the slots the old one gave and nobody filled go again, what says something and what no class gave stays.
       const other = shownBy(core.sessions.boxForm(handle, { box: 'b0', form: { ...typed.form, 'uml.slots': ['id = 7', 'total = ', 'note = ', 'total'], 'uml.classifier': 'Entity' }, changed: 'uml.classifier' }))
       expect(other.form['uml.slots']).toEqual(['id = 7', 'note = ', 'total'])
+      // An attribute the class has as its general class has it is one slot.
+      const twice = shownBy(core.sessions.boxForm(handle, { box: 'b0', form: { ...object.form, 'uml.slots': [], 'uml.classifier': 'Order' }, changed: 'uml.classifier' }))
+      expect(twice.form['uml.slots']).toEqual(['total = ', 'id = '])
       const old = shownBy(core.sessions.boxForm(handle, { box: 'b4', form: { ...asks('b4').form, 'uml.classifier': 'Entity' }, changed: 'uml.classifier' }))
       expect(old.form['uml.slots']).toEqual(['id = 7', 'note'])
       expect(saved).toMatchObject({ event: { details: { uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'id', value: '7' }, { feature: 'total', value: '42' }] } } } })

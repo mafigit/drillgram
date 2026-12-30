@@ -162,6 +162,8 @@ describe('what the form of a box asks', () => {
     expect(slots('OrderLine', ['total = 42', '', 'id = ', 'note = ', 'total'])).toEqual(['total = 42', 'id = ', 'note = ', 'total', 'amount = '])
     const said = ['total = ']
     expect(slots('OrderLine', said, 'Class')).toBe(said)
+    // An attribute it has as its general class has it is one slot.
+    expect(slotsToFill({ ...boxFormOf({ kind: 'box', uml: 'InstanceSpecification' }).uml, classifier: 'Item' }, [{ name: 'Item', attributes: ['id', 'price', 'id'] }])).toEqual(['id = ', 'price = '])
   })
 
   it('gives what is picked in UML its outline and rows to type into, and leaves the outline of a box that is there', () => {

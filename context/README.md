@@ -1789,7 +1789,12 @@ Project started 2026-11-03.
   on no other card's name (the lines of `[data-card-name]`), nor on the card or its tools, over
   the least area of the rest, a px² there weighing as a px further from the card (`placeDocked`
   in `canvas/barPlace.ts`, at most 4000 places tried; #82, 2026-12-09: it lay over the names of
-  the cards under the Shop API). On a phone (a screen and a canvas narrower than 640 px; not a canvas
+  the cards under the Shop API). It is looked after frame by frame only while something moves
+  (`canvas/barFollow.ts`, J98): half a second after the last change no frame is asked for any more, until
+  something is another in or over the canvas (a `MutationObserver` on what holds the canvas) or one of
+  the few things that show in no element wakes it (`wakeBar` in `DiagramEditor.vue`). What it comes to be
+  placed by later and shows in no element there must wake it too. The light of `useSpotlight` asks for
+  frames only while there is one. On a phone (a screen and a canvas narrower than 640 px; not a canvas
   as narrow beside a lesson on a tablet, whose steps press "Add shape" with a card still selected,
   J120) it takes the toolbar's row instead (`selectionBarInRow`, #83,
   2026-12-09): the toolbar's own box, so it covers nothing the toolbar left in sight (wider, up

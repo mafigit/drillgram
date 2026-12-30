@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, toValue } from 'vue'
+import { computed, ref, shallowRef, toValue, watch } from 'vue'
 import type { MaybeRefOrGetter } from 'vue'
 import { useRafFn, useWindowSize } from '@vueuse/core'
 import { placeCard } from '../spotlight/place'
@@ -6,7 +6,8 @@ import type { Box, Side } from '../spotlight/place'
 
 // A light on a part of the page, and a card that speaks beside it (never on it): the tour's (J63)
 // and a lesson's "Show me" (J118). What it points at moves (the canvas is panned, a menu opens,
-// the window changes): it is looked up again for every frame, which is one measurement.
+// the window changes): it is looked up again for every frame, which is one measurement, for as long as
+// there is a light.
 
 /** Air between what the light is on and its frame. */
 const AIR = 6
@@ -83,8 +84,7 @@ export function useSpotlight(options: SpotlightOptions) {
   const waiting = ref(false)
   const screen = useWindowSize()
 
-  useRafFn(() => {
-    if (toValue(options.active) === false) return
+  const { resume, pause } = useRafFn(() => {
     const target = toValue(options.target)
     const orElse = toValue(options.orElse)
     const lit = target && (boxAround(target, options.anyShown) ?? (orElse && boxAround(orElse, options.anyShown)))
@@ -93,7 +93,8 @@ export function useSpotlight(options: SpotlightOptions) {
     if (pending !== waiting.value) waiting.value = pending
     const { offsetWidth: width = 0, offsetHeight: height = 0 } = card.value ?? {}
     if (width !== cardSize.value.width || height !== cardSize.value.height) cardSize.value = { width, height }
-  })
+  }, { immediate: false })
+  watch(() => toValue(options.active) !== false, (on) => (on ? resume() : pause()), { immediate: true })
 
   /** The box the light is on, when it is on one. */
   const lit = computed(() => (toValue(options.target) ? spot.value : undefined))

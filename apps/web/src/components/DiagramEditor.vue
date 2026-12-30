@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import type { Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { until, useElementSize, useEventListener, useMediaQuery, useRafFn, useResizeObserver, watchDebounced } from '@vueuse/core'
+import { until, useElementSize, useEventListener, useMediaQuery, useResizeObserver, watchDebounced } from '@vueuse/core'
 import {
   CopyPlusIcon,
   ImagePlusIcon,
@@ -230,7 +230,8 @@ import { FLOATS, placeFloating } from './canvas/floating'
 import type { Floating } from './canvas/floating'
 import { cardFormRoom, floatingPanels } from './canvas/formPlace'
 import { namedFrame } from './canvas/frameNames'
-import { follower } from './canvas/barFollow'
+import { follower, sleeper } from './canvas/barFollow'
+import type { Found } from './canvas/barFollow'
 import { barTakesRow, placeBar, placeInRow, toolbarLeft } from './canvas/barPlace'
 import { minimapOf } from './canvas/camera'
 import { labelBoxesOf } from './canvas/labelBoxes'
@@ -3004,25 +3005,53 @@ useEventListener(window, ['pointerup', 'pointercancel', 'blur'], () => (handOnCa
 const middleOfCard = (r: DOMRect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })
 /** How often other things came to stand on the canvas. */
 let stands = 0
-const { pause: stopFollowing, resume: followCard, isActive: followsCard } = useRafFn(placeSelectionBar, { immediate: false })
+// The bar is looked after frame by frame while something moves, and then no more until something in the canvas or over
+// it is another, or one of these: a page that rests asks for no frame (J98).
+const barSleeps = sleeper()
+const barWakes = new MutationObserver(wakeBar)
+let barFrame: number | undefined
+function lookAfterBar(at: number) {
+  barFrame = undefined
+  if (!barSleeps.after(placeSelectionBar(), at)) barFrame = requestAnimationFrame(lookAfterBar)
+  else if (canvasRoot.value?.parentElement) barWakes.observe(canvasRoot.value.parentElement, { subtree: true, childList: true, attributes: true, characterData: true })
+}
+function leaveBar() {
+  barWakes.disconnect()
+  if (barFrame !== undefined) cancelAnimationFrame(barFrame)
+  barFrame = undefined
+}
+onBeforeUnmount(leaveBar)
+function wakeBar() {
+  if (!soleCard.value) return leaveBar()
+  barWakes.disconnect()
+  barSleeps.wake()
+  barFrame ??= requestAnimationFrame(lookAfterBar)
+}
+watch([linesToCome, linesToBeDrawn, handOnCanvas, finePointer, narrow], wakeBar)
+useResizeObserver([() => canvasRoot.value?.parentElement, selectionBar], wakeBar)
+// Its card's own tools come out with the keyboard, by the style alone.
+useEventListener(canvasRoot, ['focusin', 'focusout'], wakeBar)
 // A frame's name that comes under the bar has it stand elsewhere before either is seen (J77).
 function onStands() {
   stands++
-  if (followsCard.value) placeSelectionBar()
+  if (!soleCard.value) return
+  placeSelectionBar()
+  wakeBar()
 }
-function placeSelectionBar() {
+function placeSelectionBar(): Found {
   const bar = selectionBar.value
   const id = soleCard.value?.id
   // Looked for among all cards only where the one it had is gone.
   if (!barCard?.isConnected || barCard.dataset.id !== id) barCard = id === undefined ? undefined : cardOf(id)
   const card = barCard
   const canvas = card?.closest(CANVAS_SELECTOR)
-  if (!bar || !card || !canvas || !bar.parentElement) return
+  if (!bar || !card || !canvas || !bar.parentElement) return 'still'
   if (!canvas.classList.contains('is-far')) {
-    if (selectionBarStyle.value.display !== 'none') selectionBarStyle.value = { display: 'none' }
+    const shows = selectionBarStyle.value.display !== 'none'
+    if (shows) selectionBarStyle.value = { display: 'none' }
     selectionBarInRow.value = false
     selectionBarFor = ''
-    return
+    return shows ? 'moved' : 'still'
   }
   // On a phone it takes the toolbar's row, a place of its own that names the card (#83).
   if (barTakesRow({ narrow: narrow.value, width: canvas.getBoundingClientRect().width, forming: !!addingKind.value && !floatAt.value })) {
@@ -3033,7 +3062,7 @@ function placeSelectionBar() {
     selectionBarFor = ''
     // What the card's whole name and the buttons need.
     const [room, tools] = [bar.parentElement.getBoundingClientRect(), toolbar.value?.getBoundingClientRect()]
-    if (!tools) return
+    if (!tools) return 'still'
     const name = bar.querySelector<HTMLElement>('[data-bar-line]')
     const style = getComputedStyle(bar)
     const rest = [...bar.children].filter((child): child is HTMLElement => child instanceof HTMLElement && child !== name && child.tagName !== 'UL')
@@ -3044,8 +3073,9 @@ function placeSelectionBar() {
       (name ? parseFloat(getComputedStyle(name).paddingLeft) + parseFloat(getComputedStyle(name).paddingRight) : 0) +
       parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)
     const placed = Object.fromEntries(Object.entries(placeInRow({ need, tools, room })).map(([side, px]) => [side, `${px}px`]))
-    if (Object.entries(placed).some(([key, value]) => selectionBarStyle.value[key] !== value)) selectionBarStyle.value = placed
-    return
+    if (Object.entries(placed).every(([key, value]) => selectionBarStyle.value[key] === value)) return 'still'
+    selectionBarStyle.value = placed
+    return 'moved'
   }
   if (selectionBarInRow.value) {
     selectionBarInRow.value = false
@@ -3055,7 +3085,7 @@ function placeSelectionBar() {
   // an engine still loading): the labels of the card's lines, which it keeps clear of, move when
   // they come, and the bar with them, and the tour's card beside it (J63). They are measured in the page: it
   // waits until they are drawn there, all of them (J154). Once placed, it follows the card.
-  if (selectionBarStyle.value.visibility === 'hidden' && (linesToCome.value || linesToBeDrawn.value)) return
+  if (selectionBarStyle.value.visibility === 'hidden' && (linesToCome.value || linesToBeDrawn.value)) return 'still'
   const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
   const size = { width: bar.offsetWidth, height: bar.offsetHeight }
   const placed = selectionBarStyle.value.left !== undefined && selectionBarAt !== undefined && selectionBarFor !== ''
@@ -3065,7 +3095,9 @@ function placeSelectionBar() {
     const now = middleOfCard(at)
     selectionBarStyle.value = { left: `${Math.round(from.x + now.x - was.x)}px`, top: `${Math.round(from.y + now.y - was.y)}px` }
   }
-  if (next !== 'look') return
+  if (next === 'shift') return 'moved'
+  // In a hand that rests: it is placed as that lets go.
+  if (next === 'wait') return handOnCanvas.value ? 'still' : 'looking'
   const panels = floatingPanels(canvas, room)
   // The card's own tools float over its top edge (J123). While the bar shows they wait (main.css
   // `.has-card-bar`, J169): the bar has what they have, and a selected card has one set of
@@ -3080,7 +3112,7 @@ function placeSelectionBar() {
     .filter((label) => label.width > 0 && label.height > 0)
   // `stands`: a frame that an undo brings back is new, and nothing else is (J77).
   const asked = JSON.stringify([at, size, panels, room.width, room.height, tools, ownLabels, stands])
-  if (asked === selectionBarFor) return
+  if (asked === selectionBarFor) return 'still'
   selectionBarFor = asked
   const box = (r: DOMRect) => ({ x: r.left - room.left, y: r.top - room.top, width: r.width, height: r.height })
   // What a finger presses or drags on the canvas: every other card, and every control drawn on
@@ -3132,6 +3164,7 @@ function placeSelectionBar() {
   const style = { left: `${Math.round(place.middle.x - place.width / 2)}px`, top: `${Math.round(place.middle.y - place.height / 2)}px` }
   selectionBarAt = { card: middleOfCard(at), bar: { x: parseFloat(style.left), y: parseFloat(style.top) } }
   if (style.left !== selectionBarStyle.value.left || style.top !== selectionBarStyle.value.top) selectionBarStyle.value = style
+  return 'moved'
 }
 // The bar comes where the pointer may be: over a frame's name, whose first click of a double-click
 // selected the card (J79). It takes no press for as long as a double-click may take.
@@ -3148,9 +3181,8 @@ watch(
     clearTimeout(selectionBarWaits)
     selectionBarFor = ''
     barFollows = follower()
-    if (id === undefined) stopFollowing()
-    else {
-      followCard()
+    wakeBar()
+    if (id !== undefined) {
       selectionBarWaits = setTimeout(() => (selectionBarReady.value = true), 500)
     }
   },
@@ -3160,7 +3192,9 @@ watch(
 watch(
   () => editing.value?.id,
   (id) => {
-    if (id === undefined) selectionBarFor = ''
+    if (id !== undefined) return
+    selectionBarFor = ''
+    wakeBar()
   },
 )
 

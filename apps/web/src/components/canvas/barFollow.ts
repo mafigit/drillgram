@@ -44,3 +44,25 @@ export function follower(): (now: Followed) => 'look' | 'shift' | 'wait' {
     return 'look'
   }
 }
+
+/** So long nothing moves until the bar is no longer looked after, in ms: longer than a card that glides to its place waits for its turn (cardMotion.ts). */
+export const SLEEPS_AFTER = 500
+
+/** What a frame found: something had moved, or all was as before; `looking`: it did not look at all there is. */
+export type Found = 'moved' | 'looking' | 'still'
+
+/**
+ * Whether the bar needs no frame any more until something wakes it. Only at a look that found all as it was:
+ * what comes from then on wakes it, what came since an earlier look would not be seen.
+ */
+export function sleeper(): { wake: () => void; after: (found: Found, at: number) => boolean } {
+  let since: number | undefined
+  return {
+    wake: () => (since = undefined),
+    after(found, at) {
+      if (found === 'moved') since = at
+      since ??= at
+      return found === 'still' && at - since >= SLEEPS_AFTER
+    },
+  }
+}

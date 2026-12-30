@@ -118,6 +118,45 @@ import XCTest
     XCTAssertTrue(card("Inventory").exists, "the other keeps its own name")
   }
 
+  /// " Hub" typed into Ad Network's name without Return.
+  func typeIntoAdNetworksName() {
+    edit()
+    inspect("Ad Network")
+    XCTAssertTrue(nameField.waitForValue(["Ad Network"]))
+    nameField.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+    XCTAssertTrue(nameField.waitForKeys(), "the name takes the keys")
+    nameField.typeText(" Hub")
+  }
+
+  /// Typed, then that very card deleted: nothing is sent for it, no error card; an undo brings back
+  /// the card as it was.
+  func testANameTypedThenItsCardDeletedSendsNothing() {
+    typeIntoAdNetworksName()
+    pressDelete()
+    XCTAssertTrue(card("Ad Network").waitForNonExistence(timeout: Journey.patience), "deleted")
+    XCTAssertFalse(card("Ad Network Hub").exists)
+    XCTAssertFalse(app.buttons["Close"].exists, "no error card")
+    press("Undo")
+    XCTAssertTrue(card("Ad Network").waitForExistence(timeout: Journey.patience), "back as it was")
+    XCTAssertFalse(card("Ad Network Hub").exists, "nothing was sent for it")
+  }
+
+  /// Typed, then the workspace locked: what was typed is saved.
+  func testANameTypedThenLockedIsSaved() {
+    typeIntoAdNetworksName()
+    app.buttons["Lock"].tap()
+    XCTAssertTrue(card("Ad Network Hub").waitForExistence(timeout: Journey.patience), "saved")
+  }
+
+  /// Typed, then another view opened: what was typed is saved.
+  func testANameTypedThenAnotherViewOpenedIsSaved() {
+    typeIntoAdNetworksName()
+    card("Web Shop").doubleTap()
+    XCTAssertTrue(card("Shop API").waitForExistence(timeout: Journey.patience), "inside Web Shop")
+    app.buttons["crumb: Overview"].tap()
+    XCTAssertTrue(card("Ad Network Hub").waitForExistence(timeout: Journey.patience), "saved")
+  }
+
   func testTheWorkspaceOpensForReadingAndEditUnlocksIt() {
     XCTAssertTrue(app.buttons["Edit"].exists, "the example opens for reading")
     // Disabled while reading, as the web's lock has it; on the phone not in the bar at all.

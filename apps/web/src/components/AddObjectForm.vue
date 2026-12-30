@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, shallowRef, useId, watch } from 'vue'
-import { kindDetails, extendsMetaclass } from '@drillgram/model'
-import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
+import { kindDetails } from '@drillgram/model'
+import type { BoxShape, ElementKind } from '@drillgram/model'
 import { ChevronDownIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,20 +12,19 @@ import MarkdownField from './MarkdownField.vue'
 import SysmlFields from './SysmlFields.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
-import { constraintProblem } from './canvas/umlForm'
 import { CANVAS_STEREOTYPES } from './canvas/types'
 import type { OclParser, UmlForm } from './canvas/umlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
 import { loadOcl } from '@/lib/lazyModel'
 import { codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON } from './canvas/kinds'
-import { boxFormMenu, codePicked, nameProblem, rowsToType, slotsToFill, sysmlMade, umlMade } from '@/session/boxFormMenu'
+import { boxFormMenu, codePicked, nameProblem, rowsToType, slotsToFill, sysmlMade, tagOf, tagTyped, tagValue, tagsAsked, umlMade } from '@/session/boxFormMenu'
 import type { BoxFormAsked, FormField } from '@/session/boxFormMenu'
 
 // What a new object says: its name and what it does; a C4 container or component also its
 // technology, a C4 person or software system whether it is ours. Shown in the toolbar, or
 // floating where the quick menu was opened. Which fields it asks, in what words and with what to pick from
-// is `boxFormMenu`'s; what a constraint asks, and the stereotypes of a profile with their tags, stands here.
+// is `boxFormMenu`'s.
 const props = defineProps<{
   kind: ElementKind
   /** Changing an object that is there, not making a new one. */
@@ -149,29 +148,17 @@ watch(
 // is, that extend its metaclass, offered to apply with a press; the tags of each stereotype it
 // has, a field each, its value as typed.
 const stereotypes = inject(CANVAS_STEREOTYPES, computed(() => []))
-const appliedNames = computed(() => uml.value.stereotypes.split(',').map((name) => name.trim()).filter(Boolean))
-const fitting = (stereotype: UmlStereotype) => uml.value.metaclass !== '' && extendsMetaclass(stereotype, uml.value.metaclass)
-const offered = computed(() =>
-  stereotypes.value
-    .filter(({ stereotype, available }) => available && fitting(stereotype) && !appliedNames.value.includes(stereotype.name))
-    .map(({ stereotype }) => stereotype.name)
-    .filter((name, at, all) => all.indexOf(name) === at),
-)
-const tagged = computed(() =>
-  appliedNames.value.flatMap((name) => {
-    const named = stereotypes.value.map(({ stereotype }) => stereotype).filter((stereotype) => stereotype.name === name)
-    const stereotype = named.find(fitting) ?? named[0]
-    return stereotype && stereotype.tags.length > 0 ? [stereotype] : []
-  }),
-)
-function applyStereotype(name: string) {
-  uml.value.stereotypes = [...appliedNames.value, name].join(', ')
-}
-const tagValue = (stereotype: string, tag: string) => uml.value.taggedValues?.[stereotype]?.[tag] ?? ''
-function setTagValue(stereotype: string, tag: string, value: string) {
-  const values = (uml.value.taggedValues ??= {})
-  values[stereotype] = { ...values[stereotype], [tag]: value }
-}
+
+// An OCL constraint (UML 10/15) is a note whose text is its OCL: typed here, and where it does not
+// parse said under the field as it is typed (design.md: what is wrong with a field stands at it).
+// It is kept as typed all the same: a constraint that does not parse is a hint, not a refusal.
+const isConstraint = computed(() => uml.value.metaclass === 'Constraint')
+// The parser is loaded when the form is a constraint's (J72: the page opens without it), at once,
+// before anything is typed; until it answers the field says nothing of it.
+const ocl = shallowRef<OclParser>()
+watch(isConstraint, (constraint) => {
+  if (constraint && !ocl.value) void loadOcl().then((loaded) => (ocl.value = loaded))
+}, { immediate: true })
 
 const asked = computed<BoxFormAsked>(() => ({
   kind: props.kind,
@@ -184,12 +171,30 @@ const asked = computed<BoxFormAsked>(() => ({
   sysmlWas,
   classes: props.classes,
   interactions: props.interactions,
+  stereotypes: stereotypes.value,
+  ocl: ocl.value,
   inherited: props.inherited,
 }))
 const menu = computed(() => boxFormMenu(asked.value))
 const title = computed(() => menu.value.title)
 /** The fields it asks, by their ids. */
 const at = computed<Partial<Record<string, FormField>>>(() => Object.fromEntries(menu.value.fields.map((field) => [field.id, field])))
+
+/** The tags it is asked for, those of a stereotype together. */
+const tagged = computed(() => {
+  const tags = menu.value.fields.filter(tagOf)
+  const groups = new Map(tags.map(({ group }) => [group!.label, group!]))
+  return [...groups.values()].map((group) => ({ ...group, fields: tags.filter((field) => field.group!.label === group.label) }))
+})
+watch(
+  () => menu.value.fields,
+  (fields) => {
+    const values = tagsAsked(uml.value, fields)
+    if (values !== uml.value.taggedValues) uml.value.taggedValues = values
+  },
+  { immediate: true },
+)
+const typeTag = (field: FormField, value: string) => (uml.value.taggedValues = tagTyped(uml.value, ...tagOf(field)!, value))
 
 /** A compartment's rows as their field shows them. */
 const compartment = ({ label, row = '', hint = '' }: FormField) => ({ label, row, placeholder: hint })
@@ -198,18 +203,6 @@ const compartment = ({ label, row = '', hint = '' }: FormField) => ({ label, row
 const styled = computed(() => menu.value.fields.some((field) => field.under === 'Style'))
 const styleOpen = ref(menu.value.open.includes('Style'))
 const id = useId()
-
-// An OCL constraint (UML 10/15) is a note whose text is its OCL: typed here, and where it does not
-// parse said under the field as it is typed (design.md: what is wrong with a field stands at it).
-// It is kept as typed all the same: a constraint that does not parse is a hint, not a refusal.
-const isConstraint = computed(() => uml.value.metaclass === 'Constraint')
-// The parser is loaded when the form is a constraint's (J72: the page opens without it), at once,
-// before anything is typed; until it answers the field says nothing of it.
-const ocl = shallowRef<OclParser>()
-watch(isConstraint, (constraint) => {
-  if (constraint && !ocl.value) void loadOcl().then((loaded) => (ocl.value = loaded))
-}, { immediate: true })
-const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintProblem(uml.value.specification ?? '', ocl.value) : undefined))
 
 // A box needs a name: without one the form stays open and says so at the field, keeping what
 // was typed (a note and a constraint go by their text).
@@ -282,24 +275,24 @@ function add() {
           </label>
         </template>
       </div>
-      <template v-if="isConstraint">
+      <template v-if="at['uml.specification']">
         <!-- Enter makes a new line in OCL too; Ctrl or Cmd with Enter saves. -->
         <textarea
           v-model="uml.specification"
           v-focus.select
-          aria-label="Constraint"
-          placeholder="inv: self.age >= 0"
+          :aria-label="at['uml.specification'].label"
+          :placeholder="at['uml.specification'].hint"
           rows="4"
           spellcheck="false"
           autocomplete="off"
-          :aria-invalid="oclProblem ? 'true' : undefined"
-          :aria-describedby="oclProblem ? 'constraint-problem' : undefined"
+          :aria-invalid="at['uml.specification'].problem ? 'true' : undefined"
+          :aria-describedby="at['uml.specification'].problem ? 'constraint-problem' : undefined"
           class="border-input bg-background rounded-md border px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2 aria-invalid:border-destructive"
           @keydown.enter.ctrl.prevent="add()"
           @keydown.enter.meta.prevent="add()"
           @keydown.esc="emit('cancel')"
         />
-        <p v-if="oclProblem" id="constraint-problem" data-testid="constraint-problem" class="text-destructive text-xs">{{ oclProblem }}</p>
+        <p v-if="at['uml.specification'].problem" id="constraint-problem" data-testid="constraint-problem" class="text-destructive text-xs">{{ at['uml.specification'].problem }}</p>
       </template>
       <p v-if="menu.linked" class="text-muted-foreground text-xs">{{ menu.linked.says }}</p>
       <!-- Any UML element can have stereotypes; only a classifier has compartments. -->
@@ -312,31 +305,31 @@ function add() {
           class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
         />
         <!-- The stereotypes of the profiles applied here that extend its metaclass (UML 15/15). -->
-        <div v-if="offered.length > 0" class="flex flex-wrap gap-1">
+        <div v-if="at['uml.stereotypes'].offers" class="flex flex-wrap gap-1">
           <button
-            v-for="name in offered"
-            :key="name"
+            v-for="offer in at['uml.stereotypes'].offers"
+            :key="offer.label"
             type="button"
-            :aria-label="`Apply «${name}»`"
-            :title="`Give it the stereotype «${name}»`"
+            :aria-label="offer.says"
+            :title="offer.title"
             class="bg-muted hover:bg-accent rounded-md px-2 py-0.5 text-xs"
-            @click="applyStereotype(name)"
+            @click="uml.stereotypes = offer.value"
           >
-            «{{ name }}»
+            {{ offer.label }}
           </button>
         </div>
-        <fieldset v-for="stereotype in tagged" :key="stereotype.id" :aria-label="`Tagged values of «${stereotype.name}»`" class="flex flex-col gap-1 rounded-md border px-2 py-1.5">
-          <legend class="text-muted-foreground px-1 text-xs">«{{ stereotype.name }}»</legend>
-          <label v-for="tag in stereotype.tags" :key="tag.name" class="flex items-center gap-2 text-xs">
-            <span class="text-muted-foreground w-20 shrink-0 truncate" :title="tag.name">{{ tag.name }}</span>
+        <fieldset v-for="stereotype in tagged" :key="stereotype.label" :aria-label="stereotype.says" class="flex flex-col gap-1 rounded-md border px-2 py-1.5">
+          <legend class="text-muted-foreground px-1 text-xs">{{ stereotype.label }}</legend>
+          <label v-for="tag in stereotype.fields" :key="tag.id" class="flex items-center gap-2 text-xs">
+            <span class="text-muted-foreground w-20 shrink-0 truncate" :title="tag.label">{{ tag.label }}</span>
             <input
-              :value="tagValue(stereotype.name, tag.name)"
-              :aria-label="tag.name"
-              :placeholder="tag.defaultValue ?? tag.type ?? ''"
-              :title="[tag.type, tag.defaultValue !== undefined && `default ${tag.defaultValue}`].filter(Boolean).join(', ')"
+              :value="tagValue(uml, ...tagOf(tag)!) ?? ''"
+              :aria-label="tag.label"
+              :placeholder="tag.hint ?? ''"
+              :title="tag.title ?? ''"
               autocomplete="off"
               class="border-input bg-background h-7 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
-              @input="setTagValue(stereotype.name, tag.name, ($event.target as HTMLInputElement).value)"
+              @input="typeTag(tag, ($event.target as HTMLInputElement).value)"
             />
           </label>
         </fieldset>

@@ -1,9 +1,10 @@
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { CardMenuItem } from './cardMenu'
-import type { LineColour, LineStyle, FillColour, SysmlConnectionMetaclass, UmlStereotype } from '@drillgram/model'
+import type { LineColour, LineStyle, FillColour, SysmlConnectionMetaclass } from '@drillgram/model'
 import type { EndsForm, RelationshipKind } from './umlForm'
 import type { SysmlLineForm } from './sysmlLineForm'
 import type { CardData } from '../../scene/cards'
+import type { StereotypeOffered } from '../../session/boxFormMenu'
 
 import { INSIDE_SHOWN } from '../../scene/kinds'
 export { INSIDE_SHOWN }
@@ -154,4 +155,4 @@ export function hintsLabel(messages: readonly string[]): string {
  * edited: each with whether its profile is applied where that box is (offered to apply), or not
  * (its tags still shown for a box that has it).
  */
-export const CANVAS_STEREOTYPES: InjectionKey<ComputedRef<readonly { stereotype: UmlStereotype; available: boolean }[]>> = Symbol('canvas stereotypes')
+export const CANVAS_STEREOTYPES: InjectionKey<ComputedRef<readonly StereotypeOffered[]>> = Symbol('canvas stereotypes')

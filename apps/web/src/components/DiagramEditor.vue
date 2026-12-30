@@ -104,8 +104,6 @@ import {
   messageNumbers,
   placedMessages,
   interactionMessages,
-  profilesOf,
-  stereotypesAvailable,
   sysmlDiagramOfView,
   inheritedChangeProblem,
 } from '@drillgram/model'
@@ -115,7 +113,7 @@ import { endsFormOf, relationshipKindOf, umlOfForm } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind } from './canvas/umlForm'
 import { sysmlOfForm } from './canvas/sysmlForm'
 import { sysmlLineFormOf } from './canvas/sysmlLineForm'
-import { classesOffered, inheritedOf } from '../session/boxFormMenu'
+import { classesOffered, inheritedOf, stereotypesOffered } from '../session/boxFormMenu'
 import { lineKindPicked, lineSaved, lineSaysNow, lineSysmlKindPicked } from '../session/lineFormMenu'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { MAX_ZOOM } from './canvas/camera'
@@ -1220,11 +1218,7 @@ provide(CANVAS_DECISIONS, decisionsCounted)
 // added on this view: those of a profile applied there are offered, the tags of all are shown.
 provide(
   CANVAS_STEREOTYPES,
-  computed(() => {
-    const ws = workspace.value
-    const available = new Set(stereotypesAvailable(ws, editing.value ? editing.value.id : { inside: view.value.scope }).map((one) => one.id))
-    return profilesOf(ws).flatMap((profile) => profile.stereotypes).map((stereotype) => ({ stereotype, available: available.has(stereotype.id) }))
-  }),
+  computed(() => stereotypesOffered(workspace.value, editing.value ? editing.value.id : { inside: view.value.scope })),
 )
 /** A box of a decision was pressed: the view where it stands opens, with it selected. */
 function goToDecisionBox(objectId: string) {

@@ -1,16 +1,16 @@
-import { BOX_SHAPES, PSEUDOSTATE_KINDS, SYSML_DIRECTIONS, classifierAttributes, elementHas, inheritedFrom, isClassifier, isStateVertex, kindDetails, parseSlot, sysmlElementHas, sysmlShape, umlShape } from '@drillgram/model'
-import type { ElementKind, Workspace } from '@drillgram/model'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, SYSML_DIRECTIONS, classifierAttributes, elementHas, extendsMetaclass, inheritedFrom, isClassifier, isStateVertex, kindDetails, parseSlot, profilesOf, stereotypesAvailable, sysmlElementHas, sysmlShape, umlShape } from '@drillgram/model'
+import type { ElementKind, UmlStereotype, Workspace } from '@drillgram/model'
 import type { BoxFormDetails } from '../components/canvas/boxForm'
 import { CODE_LANGUAGES, OTHER_LANGUAGE } from '../components/canvas/codeLanguages'
 import type { ColumnRow } from '../components/canvas/columns'
 import { KIND_LABEL, UML_METACLASS_GROUPS } from '../components/canvas/kinds'
 import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from '../components/canvas/shapes'
 import { SYSML_LABEL, sysmlFormGroups } from '../components/canvas/sysmlForm'
-import { PSEUDOSTATE_LABEL } from '../components/canvas/umlForm'
+import { PSEUDOSTATE_LABEL, constraintProblem } from '../components/canvas/umlForm'
+import type { OclParser } from '../components/canvas/umlForm'
 
 // What the form of a box asks (J127): its title, its fields in their order, each with its words and what
-// it offers, and what a pick in one changes in the others. AddObjectForm.vue shows it; what an OCL constraint
-// asks, and the stereotypes of a profile with their tags, it still knows itself. The core says the same
+// it offers, and what a pick in one changes in the others. AddObjectForm.vue shows it. The core says the same
 // (`session_editor`, packages/core/src/session/forms/), for the native apps.
 
 export interface FormChoice {
@@ -36,6 +36,12 @@ export interface FormField {
   choices?: readonly FormChoice[]
   /** What is offered while a text is typed; any other is taken too. */
   suggests?: readonly string[]
+  /** What a press puts into it beside typing: all it says then, and the button in words and for who does not see it. */
+  offers?: readonly { value: string; label: string; title: string; says: string }[]
+  /** The fields after one another that say the same stand together under its `label`; `says` is what they are together. */
+  group?: { label: string; says: string }
+  /** What is wrong with what it says now, to stand under it; it is saved all the same. */
+  problem?: string
   /** The part of the form it waits in, folded until it is opened. */
   under?: string
   /** Another value makes another form, its fields are asked for again; `save`: and is saved at once. */
@@ -59,6 +65,10 @@ export interface BoxFormAsked {
   /** The classes of the workspace an object can be of (J110), and the interactions a node can stand for (J116). */
   classes?: readonly ClassOffered[]
   interactions?: readonly { id: string; name: string }[]
+  /** The stereotypes of the workspace's profiles (J111), each with whether its profile is applied where the box is. */
+  stereotypes?: readonly StereotypeOffered[]
+  /** OCL's parser, once it is there (J72): it says where a constraint does not parse (J113). */
+  ocl?: OclParser
   /** What it is a part's from its definition (J152): the part that has it, and the definition that says it. */
   inherited?: { usage: string; definition?: { id: string; name: string } }
 }
@@ -67,6 +77,12 @@ export interface BoxFormAsked {
 export interface ClassOffered {
   name: string
   attributes: readonly string[]
+}
+
+/** A stereotype of a profile (UML 15/15): offered where the profile is applied, its tags asked for on any box that has it. */
+export interface StereotypeOffered {
+  stereotype: UmlStereotype
+  available: boolean
 }
 
 export interface BoxFormMenu {
@@ -112,11 +128,49 @@ const isTable = (kind: ElementKind, { shape }: BoxFormDetails) => kindDetails(ki
 /** A use case diagram shows no compartments; a metaclass a stereotype extends (UML 15/15) is its name alone. */
 const hasCompartments = ({ metaclass }: BoxFormDetails['uml']) => isClassifier(metaclass) && metaclass !== 'Actor' && metaclass !== 'UseCase' && metaclass !== 'Metaclass'
 
-/** What a kind of UML says beside its name (J89): any its stereotypes, a classifier its compartments, a row each as UML writes a feature. */
-function saysInUml({ details: { uml }, classes = [], interactions = [] }: BoxFormAsked): FormField[] {
-  if (uml.metaclass === '') return []
+/** The value of a tag (J111), by its stereotype and its name: any text can be in both. */
+const tagField = (stereotype: string, tag: string) => `uml.taggedValues${JSON.stringify([stereotype, tag])}`
+
+/** The stereotype and the tag a field is for; none for any other field. */
+export function tagOf({ id }: Pick<FormField, 'id'>): [stereotype: string, tag: string] | undefined {
+  return id.startsWith('uml.taggedValues[') ? (JSON.parse(id.slice('uml.taggedValues'.length)) as [string, string]) : undefined
+}
+
+/**
+ * The stereotypes of a box, by name with commas between them: those of a profile applied where it is that extend its
+ * metaclass (UML 15/15) are offered to a press, and the tags of each it has are asked for, a field each.
+ */
+function stereotypesIn({ details: { uml }, stereotypes = [] }: BoxFormAsked): FormField[] {
+  const has = uml.stereotypes.split(',').map((name) => name.trim()).filter(Boolean)
+  const fits = (stereotype: UmlStereotype) => uml.metaclass !== '' && extendsMetaclass(stereotype, uml.metaclass)
+  const offered = new Set(stereotypes.flatMap(({ stereotype, available }) => (available && fits(stereotype) && !has.includes(stereotype.name) ? [stereotype.name] : [])))
+  const tags = [...new Set(has)].flatMap((name) => {
+    const named = stereotypes.map(({ stereotype }) => stereotype).filter((stereotype) => stereotype.name === name)
+    return ((named.find(fits) ?? named[0])?.tags ?? []).map((tag): FormField => {
+      const [hint, title] = [tag.defaultValue ?? tag.type, [tag.type, tag.defaultValue !== undefined && `default ${tag.defaultValue}`].filter(Boolean).join(', ')]
+      return { id: tagField(name, tag.name), as: 'text', label: tag.name, ...(hint && { hint }), ...(title && { title }), group: { label: `«${name}»`, says: `Tagged values of «${name}»` } }
+    })
+  })
   return [
-    { id: 'uml.stereotypes', as: 'text', label: 'Stereotypes', hint: 'Stereotypes, e.g. entity, remote' },
+    {
+      id: 'uml.stereotypes', as: 'text', label: 'Stereotypes', hint: 'Stereotypes, e.g. entity, remote',
+      ...(offered.size > 0 && { offers: [...offered].map((name) => ({ value: [...has, name].join(', '), label: `«${name}»`, title: `Give it the stereotype «${name}»`, says: `Apply «${name}»` })) }),
+      // Another stereotype has other tags.
+      ...(stereotypes.length > 0 && { asks: 'form' as const }),
+    },
+    ...new Map(tags.map((tag) => [tag.id, tag])).values(),
+  ]
+}
+
+/** What a kind of UML says beside its name (J89): any its stereotypes, a classifier its compartments, a row each as UML writes a feature. */
+function saysInUml(asked: BoxFormAsked): FormField[] {
+  const { details: { uml }, classes = [], interactions = [], ocl } = asked
+  if (uml.metaclass === '') return []
+  const problem = isConstraint(asked.details) && ocl ? constraintProblem(uml.specification ?? '', ocl) : undefined
+  return [
+    // A constraint is its OCL (J113); where that does not parse is a hint, not a refusal.
+    ...(isConstraint(asked.details) ? [{ id: 'uml.specification', as: 'lines', label: 'Constraint', hint: 'inv: self.age >= 0', ...(problem !== undefined && { problem }), asks: 'form' } as const] : []),
+    ...stereotypesIn(asked),
     // A profile's (J111).
     ...(elementHas(uml.metaclass, 'applied') ? [{ id: 'uml.applied', as: 'check', label: 'Applied to the workspace' } as const] : []),
     ...(uml.metaclass === 'Enumeration' ? [{ id: 'uml.literals', as: 'rows', label: 'Literals', row: 'Literal', hint: 'RED' } as const] : []),
@@ -331,6 +385,32 @@ export function slotsToFill({ metaclass, classifier, slots }: BoxFormDetails['um
   const missing = [...new Set(own)].filter((attribute) => !filled.has(attribute))
   if (said.length === slots.length && missing.length === 0) return slots
   return [...said.filter((line) => line.trim() !== ''), ...missing.map((attribute) => `${attribute} = `)]
+}
+
+/**
+ * The values of its tags with one for each of these fields, empty where it had none: as they come to be asked for. The
+ * same where none is missing.
+ */
+export function tagsAsked({ taggedValues }: BoxFormDetails['uml'], fields: readonly FormField[]): BoxFormDetails['uml']['taggedValues'] {
+  let values = taggedValues
+  for (const field of fields) {
+    const of = tagOf(field)
+    if (of && tagValue({ taggedValues: values }, ...of) === undefined) values = tagTyped({ taggedValues: values }, ...of, '')
+  }
+  return values
+}
+
+const ownIn = <T>(of: Record<string, T> | undefined, name: string): T | undefined => (of && Object.hasOwn(of, name) ? of[name] : undefined)
+export const tagValue = ({ taggedValues }: Pick<BoxFormDetails['uml'], 'taggedValues'>, stereotype: string, tag: string): string | undefined => ownIn(ownIn(taggedValues, stereotype), tag)
+export const tagTyped = ({ taggedValues }: Pick<BoxFormDetails['uml'], 'taggedValues'>, stereotype: string, tag: string, value: string): Record<string, Record<string, string>> => ({
+  ...taggedValues,
+  [stereotype]: { ...ownIn(taggedValues, stereotype), [tag]: value },
+})
+
+/** The stereotypes of the workspace's profiles for the form of a box, by its id, or of a new one on a view `inside` a box. */
+export function stereotypesOffered(ws: Workspace, where: string | { inside?: string }): StereotypeOffered[] {
+  const available = new Set(stereotypesAvailable(ws, where).map(({ id }) => id))
+  return profilesOf(ws).flatMap((profile) => profile.stereotypes).map((stereotype) => ({ stereotype, available: available.has(stereotype.id) }))
 }
 
 /** The classes of a workspace an object can be of (J110): each classifier but an actor and a use case, with its attributes and those it inherits. */

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { BOX_SHAPES, ELEMENT_KINDS, SYSML_ELEMENT_PARTS, emptyWorkspace } from '@drillgram/model'
 import type { ElementKind, ModelObject, SysmlMetaclass } from '@drillgram/model'
+import { loadOcl } from '../../lib/lazyModel'
 import { boxFormOf } from '../../components/canvas/boxForm'
 import { codeOf } from '../../components/canvas/codeLanguages'
 import type { Shape } from '../../components/canvas/kinds'
-import { boxFormMenu, classesOffered, codePicked, inheritedOf, nameProblem, rowsPasted, rowsToType, slotsToFill, sysmlMade, umlMade } from '../boxFormMenu'
+import { boxFormMenu, classesOffered, codePicked, inheritedOf, nameProblem, rowsPasted, rowsToType, slotsToFill, stereotypesOffered, sysmlMade, tagOf, tagTyped, tagValue, tagsAsked, umlMade } from '../boxFormMenu'
 import type { BoxFormAsked } from '../boxFormMenu'
 
 // What the form of a box asks (J2, J46, J56, J69, J82, J84, J99, J127): its title, its fields in their order,
@@ -164,6 +165,60 @@ describe('what the form of a box asks', () => {
     expect(slots('OrderLine', said, 'Class')).toBe(said)
     // An attribute it has as its general class has it is one slot.
     expect(slotsToFill({ ...boxFormOf({ kind: 'box', uml: 'InstanceSpecification' }).uml, classifier: 'Item' }, [{ name: 'Item', attributes: ['id', 'price', 'id'] }])).toEqual(['id = ', 'price = '])
+  })
+
+  it('offers the stereotypes of the profiles applied where a box is that extend its kind, and asks for the tags of those it has (J111)', () => {
+    const ws = emptyWorkspace()
+    const box = (id: string, name: string, uml: ModelObject['uml'], parent?: string): ModelObject => ({ id, kind: 'box', name, uml, ...(parent && { parent }) })
+    ws.model.objects = [
+      box('p', 'Shop', { metaclass: 'Profile', applied: true }), box('q', 'Other', { metaclass: 'Profile' }), box('m', 'Class', { metaclass: 'Metaclass' }, 'p'),
+      box('e', 'Entity', { metaclass: 'Stereotype', attributes: [{ name: 'table', type: 'String' }, { name: 'rows', type: 'Integer', defaultValue: '0' }, { name: 'a "b", c' }] }, 'p'),
+      box('r', 'Remote', { metaclass: 'Stereotype' }, 'q'), box('o', 'Order', { metaclass: 'Class' }),
+    ]
+    ws.model.connections = ['e', 'r'].map((from) => ({ id: `x${from}`, from, to: 'm', uml: { metaclass: 'Extension' } }) as never)
+    const stereotypes = stereotypesOffered(ws, 'o')
+    expect(stereotypes.map(({ stereotype, available }) => [stereotype.name, available])).toEqual([['Entity', true], ['Remote', false]])
+    const uml = (said: string, metaclass: Shape['uml'] = 'Class') => {
+      const of = asked('box', { uml: metaclass }, { umlShown: true, stereotypes })
+      of.details.uml.stereotypes = said
+      return boxFormMenu(of).fields.filter(({ id }) => id === 'uml.stereotypes' || tagOf({ id }))
+    }
+    const words = { id: 'uml.stereotypes', as: 'text', label: 'Stereotypes', hint: 'Stereotypes, e.g. entity, remote' }
+    expect(uml(' free ,')).toEqual([{ ...words, offers: [{ value: 'free, Entity', label: '«Entity»', title: 'Give it the stereotype «Entity»', says: 'Apply «Entity»' }], asks: 'form' }])
+    const group = { label: '«Entity»', says: 'Tagged values of «Entity»' }
+    expect(uml('Entity, Entity, Remote')).toEqual([
+      { ...words, asks: 'form' },
+      { id: 'uml.taggedValues["Entity","table"]', as: 'text', label: 'table', hint: 'String', title: 'String', group },
+      { id: 'uml.taggedValues["Entity","rows"]', as: 'text', label: 'rows', hint: '0', title: 'Integer, default 0', group },
+      { id: 'uml.taggedValues["Entity","a \\"b\\", c"]', as: 'text', label: 'a "b", c', group },
+    ])
+    // Its tags are asked for on whatever has it; it is offered to what it extends alone.
+    expect(uml('', 'Package')).toEqual([{ ...words, asks: 'form' }])
+    expect(uml('Entity', 'Package')).toHaveLength(4)
+    expect(tagOf(uml('Entity')[3]!)).toEqual(['Entity', 'a "b", c'])
+    expect(boxFormMenu(asked('box', { uml: 'Class' }, { umlShown: true })).fields.find(({ id }) => id === 'uml.stereotypes')).toEqual(words)
+
+    // Each tag asked for has a value to type into, after those there are; what is typed goes to its own.
+    const said = { ...asked('box', { uml: 'Class' }).details.uml, taggedValues: { Entity: { rows: '7' }, constructor: { a: '1' } } }
+    const values = tagsAsked(said, uml('Entity'))
+    expect(JSON.stringify(values)).toBe('{"Entity":{"rows":"7","table":"","a \\"b\\", c":""},"constructor":{"a":"1"}}')
+    expect(tagsAsked({ ...said, taggedValues: values }, uml('Entity'))).toBe(values)
+    expect(tagTyped({ taggedValues: values }, 'Entity', 'table', 'orders')).toEqual({ ...values, Entity: { rows: '7', table: 'orders', 'a "b", c': '' } })
+    expect([tagValue(said, 'Entity', 'rows'), tagValue(said, 'toString', 'name'), tagValue({}, 'Entity', 'rows')]).toEqual(['7', undefined, undefined])
+  })
+
+  it('asks a constraint for its OCL and says where that does not parse, once OCL is there (J113)', async () => {
+    const constraint = (specification: string, ocl?: BoxFormAsked['ocl']) => {
+      const of = asked('box', { uml: 'Constraint' }, { umlShown: true, ocl })
+      of.details.uml.specification = specification
+      return boxFormMenu(of).fields.filter(({ id }) => id !== 'uml.metaclass')
+    }
+    const words = { id: 'uml.specification', as: 'lines', label: 'Constraint', hint: 'inv: self.age >= 0', asks: 'form' }
+    expect(constraint('inv: self.age >=').map(({ id }) => id)).toEqual(['name', 'uml.specification', 'uml.stereotypes'])
+    expect(constraint('inv: self.age >=')[1]).toEqual(words)
+    const ocl = await loadOcl()
+    expect(constraint('inv: self.age >=', ocl)[1]).toEqual({ ...words, problem: expect.stringMatching(/^Does not parse at line 1, column 17: /) })
+    expect([constraint(' ', ocl)[1], constraint('inv: self.age >= 0', ocl)[1]]).toEqual([words, words])
   })
 
   it('gives what is picked in UML its outline and rows to type into, and leaves the outline of a box that is there', () => {

@@ -65,14 +65,20 @@ import XCTest
 
   /// The app ended with the inspector open, as iPadOS ends one in the background, and launched
   /// again: the canvas over the whole width, no column of the inspector beside it (it came back
-  /// empty, without a selection, and a tap on a card selected nothing), and a tap selects.
+  /// empty, without a selection, and a tap on a card selected nothing), and a tap selects. Without
+  /// the mend (`InspectorColumn`) the column came back in 11 of 20 runs on iOS 26.5.
   func testTheInspectorLeftOpenIsGoneAtTheNextLaunch() {
     edit()
     inspect("Customer")
     keep("inspector open before the end")
-    // To the background first, where the system keeps the scene, then ended there.
-    XCUIDevice.shared.press(.home)
-    XCTAssertTrue(app.wait(for: .runningBackground, timeout: Journey.patience) || app.wait(for: .runningBackgroundSuspended, timeout: 1))
+    // Home and back in front twice, then ended: each trip to the background lets the system keep
+    // the scene.
+    for _ in 0..<2 {
+      XCUIDevice.shared.press(.home)
+      XCTAssertTrue(app.wait(for: .runningBackground, timeout: Journey.patience) || app.wait(for: .runningBackgroundSuspended, timeout: 1))
+      app.activate()
+      XCTAssertTrue(app.wait(for: .runningForeground, timeout: Journey.patience))
+    }
     app.terminate()
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))

@@ -626,17 +626,17 @@ fn signs_and_notes_keep_their_size_and_what_the_core_does_not_lay_out_says_so() 
     );
     // Code in a code element's text.
     assert!(room(&card("Shop", "code", Some("calls `pay()` once"))).is_ok());
-    // A picture, a table: the core says what it does not lay out.
-    for (what, kind, text) in [
-        ("a picture", "box", "See ![the plan](/plan.png)"),
-        ("a table", "box", "a | b\n--|--"),
-    ] {
-        let said = room(&card("Shop", kind, Some(text)));
-        assert!(
-            said.is_err_and(|why| why.contains(what)),
-            "{text}: {said:?}"
-        );
-    }
+    // A table: a card grows by its rows.
+    let table = |rows: usize| format!("a | b\n--|--{}", "\n1 | 2".repeat(rows));
+    let tall = |rows| room(&card("Shop", "box", Some(&table(rows)))).map(|size| size.height);
+    assert_eq!(tall(0), Ok(120.0));
+    assert!(tall(12) > tall(6) && tall(6) > tall(0), "{:?}", tall(6));
+    // A picture: the core says that it does not lay it out.
+    let said = room(&card("Shop", "box", Some("See ![the plan](/plan.png)")));
+    assert!(
+        said.as_ref().is_err_and(|why| why.contains("a picture")),
+        "{said:?}"
+    );
 }
 
 /// Ideographs, Hangul, emoji, Thai, a soft hyphen and a space of a width of its own: the card has a

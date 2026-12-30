@@ -32,6 +32,13 @@ the third (J104) the use case diagram.
   its stereotypes, not its metaclass. The keyword a line says («include», «deploy», «apply»)
   is `CONNECTION_KEYWORD`'s, the outline a box gets by its metaclass (a 3D box, a folder)
   `METACLASS_SHAPE`'s: one table each.
+- **A form keeps what it has no field for.** A form opened and saved with nothing typed changes
+  nothing: a package's or a use case's visibility, the features an import gave what is no classifier,
+  stay while the metaclass does (`umlOfForm`), and a row as it was keeps the feature it was made
+  from. Another metaclass picked in the form drops them, as "Change kind…" drops what the new kind
+  has not (J122). The outline is set by a pick of a metaclass, never by opening the form. Held by
+  `components/__tests__/boxFormKeeps.spec.ts` for every metaclass, and on the corpus by the core's
+  `formsKeep.spec.ts`.
 - **Which tab offers what is the library's to say.** The model's lists say what a box can be, not
   where it is offered: each UML library lists its metaclasses in its order
   (`UML_LIBRARY_METACLASSES` in `canvas/kinds.ts`; the state machine's and the activity's have

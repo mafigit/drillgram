@@ -140,7 +140,8 @@ export function constraintProblem(text: string, ocl: OclParser): string | undefi
 /**
  * What a form says a box is in UML: `null` for nothing. A row that is as it was keeps the feature
  * it was made from (`before`), so saving the form changes only what was changed in it; one that
- * reads as no feature is kept as its name, what was typed.
+ * reads as no feature is kept as its name, what was typed. What the form has no field for stays while
+ * the metaclass does: an import or an agent gave a package its visibility.
  */
 export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null {
   if (form.metaclass === '') return null
@@ -165,19 +166,28 @@ export function umlOfForm(form: UmlForm, before?: UmlElement): UmlElement | null
     // The interaction an interaction overview's node names (J116), on such a node only.
     ...(elementHas(form.metaclass, 'interaction') && form.interaction?.trim() && { interaction: form.interaction.trim() }),
   }
+  // What only a classifier's form has fields for, where something else says it.
+  const unshown = before?.metaclass === form.metaclass ? {
+    ...(before.visibility && { visibility: before.visibility }),
+    ...(before.isAbstract && { isAbstract: true as const }),
+    ...(before.attributes && { attributes: before.attributes }),
+    ...(before.operations && { operations: before.operations }),
+    ...(before.literals && { literals: before.literals }),
+  } : {}
   // A constraint (UML 10/15) keeps its OCL as typed, its lines too, and the connection it constrains (#42).
   if (form.metaclass === 'Constraint') {
     const specification = form.specification?.trim()
-    return { metaclass: form.metaclass, stereotypes, ...(specification && { specification }), ...(before?.connection !== undefined && { connection: before.connection }) }
+    return { metaclass: form.metaclass, ...unshown, stereotypes, ...(specification && { specification }), ...(before?.connection !== undefined && { connection: before.connection }), ...profile }
   }
   // An object (J110) keeps the class it is an instance of and its slots, each as typed.
   if (isInstance(form.metaclass)) {
-    const slots = rows(form.slots).flatMap((line) => parseSlot(line) ?? [])
-    return { metaclass: form.metaclass, stereotypes, ...(form.classifier.trim() && { classifier: form.classifier.trim() }), ...(slots.length > 0 && { slots }), ...profile }
+    const was = kept(before?.slots, printSlot)
+    const slots = rows(form.slots).flatMap((line) => was.get(line) ?? parseSlot(line) ?? [])
+    return { metaclass: form.metaclass, ...unshown, stereotypes, ...(form.classifier.trim() && { classifier: form.classifier.trim() }), ...(slots.length > 0 && { slots }), ...profile }
   }
   // What is no classifier (a vertex of a state machine, J105; a node of an activity, J106) has no
   // compartments, and is not abstract.
-  if (!isClassifier(form.metaclass)) return { metaclass: form.metaclass, ...(kind && { kind }), stereotypes, ...structure, ...profile }
+  if (!isClassifier(form.metaclass)) return { metaclass: form.metaclass, ...unshown, ...(kind && { kind }), stereotypes, ...structure, ...profile }
   return {
     metaclass: form.metaclass,
     ...(form.isAbstract && { isAbstract: true as const }),

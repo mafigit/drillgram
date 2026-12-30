@@ -6809,7 +6809,7 @@ sight first.
 
 ## J194 Drawing a line
 
-Test: `apps/web/e2e/j194-drawing-a-line.spec.ts`
+Test: `apps/web/e2e/j194-drawing-a-line.spec.ts`; iPad and iPhone (steps 1 and 2 without the reload, the self-line and the press): `apps/apple/DrillgramUITests/LineJourney.swift`
 
 What the form of a new line asks for is J2's, a line
 that is refused J49's, a line from a state to itself J105's.

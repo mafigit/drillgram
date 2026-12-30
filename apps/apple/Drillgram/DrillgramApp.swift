@@ -2564,7 +2564,30 @@ struct WorkspaceScreen: View {
         return (session, now, nil)
       }
     }
+    // A line drawn from a card's handle (J194): what it shows held and what letting it go makes
+    // are the core's (`connect`, `connected`).
+    editing.lineHeld = { card, to, left in try? await session.lineHeld(card, to: to, left: left) }
+    editing.lineDropped = { card, to, left in lineDrawn(card, to: to, left: left) }
     return editing
+  }
+
+  /// A line let go (J194): on a card that takes it, one change said in the history's words, the
+  /// line selected and its label next, as "Connect to…" does; on a flow the step along it (J13);
+  /// a refusal on the error card in the core's words; elsewhere nothing, and nothing is said.
+  private func lineDrawn(_ card: String, to: CGPoint, left: Bool) {
+    guard let session, editing else { return }
+    ask(failing: { said($0) }, keep: true) {
+      let made = try await session.lineDropped(card, to: to, left: left)
+      if let words = made.refused { failed = words }
+      if let step = made.step { addingStep = StepAsk(offers: try await session.stepOffers(), along: step.connection, reverse: step.back) }
+      let now = try await session.shown()
+      if let line = made.line {
+        if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
+        selecting = .line(line)
+        if finderOpen { labelNext = line } else { naming = line }
+      }
+      return (session, now, nil)
+    }
   }
 
   /// Cards let go: the change the core made of it, said in the history's words; where it made

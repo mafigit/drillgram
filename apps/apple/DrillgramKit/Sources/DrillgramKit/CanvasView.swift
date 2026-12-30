@@ -233,6 +233,10 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     /// where it stands; and let go (`dropItem`): one change, or the core's refusal.
     public var itemHeld: ((_ item: Session.Item, _ from: CGPoint, _ to: CGPoint) async -> Session.ItemHeld?)?
     public var itemDropped: ((_ item: Session.Item, _ from: CGPoint, _ to: CGPoint) -> Void)?
+    /// A line in the hand from `card`'s handle (J194, `connect`): from where to where it is drawn and
+    /// the card that would take it; `left`, it has left its card. Let go (`connected`): one change.
+    public var lineHeld: ((_ card: String, _ to: CGPoint, _ left: Bool) async -> Session.LineHeld?)?
+    public var lineDropped: ((_ card: String, _ to: CGPoint, _ left: Bool) -> Void)?
     public init(held: @escaping (String, [String], CGPoint, CGPoint) async -> Session.Held?, drop: @escaping (String, [String], CGPoint, CGPoint) -> Void,
                 step: @escaping (String, [String], CGSize) -> Void, pull: @escaping (String, CGRect) -> Void) {
       (self.held, self.drop, self.step, self.pull) = (held, drop, step, pull)
@@ -251,7 +255,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public var severalHeld = false
   /// What a drag does while it lasts: the card under the hand and the cards it moves, or the
   /// corner of a card it pulls.
-  private enum Drag { case move(String, [String]), pull(String, Moving.Corner), item(Session.Item) }
+  private enum Drag { case move(String, [String]), pull(String, Moving.Corner), item(Session.Item), line(String) }
   private var dragging: Drag?
   private weak var movingRecognizer: UIPanGestureRecognizer?
   /// Where the finger of a drag went down, in the canvas's units.
@@ -279,6 +283,20 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// The live picture's pieces by id, for the one it is of.
   private var piecesById: (of: ObjectIdentifier, near: Bool, pieces: [String: Session.Piece])?
   private var askNext: (lead: String, cards: [String], from: CGPoint, to: CGPoint)?
+  /// The handle a line is drawn from on the one card selected, where the core says it is (J194).
+  private var lineHandle: (card: String, frame: CGRect, at: CGPoint)?
+  private var lineHandleLayer: CAShapeLayer?
+  /// The line in the hand: drawn at once to the finger, then as the core says; the ring round the
+  /// card that would take it; whether it has left its card; one ask at a time, the newest next.
+  private var lineLayer: CAShapeLayer?
+  private var lineRing: CAShapeLayer?
+  private var lineLeft = false
+  private var lineFrom: CGPoint?
+  private var lineAsking = false
+  private var lineNext: (String, CGPoint)?
+  /// Near the canvas's edge the view goes along while a line is held (J194).
+  private var edgeLink: CADisplayLink?
+  private var edgePush = CGVector.zero
 
   /// A panel over the canvas, in its points (a flow's steps): a fit keeps the cards clear of it,
   /// as the web fits a flow beside its list of steps.
@@ -578,7 +596,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       #if DEBUG
       CanvasView.saw(said(key))
       #endif
-      if key.modifierFlags.contains(.shift), editing != nil, case .card = selected, let by = Moving.arrowStep(key.charactersIgnoringModifiers) {
+      if key.keyCode == .keyboardEscape, callOffLine() {
+        takenPresses.insert(ObjectIdentifier(press))
+      } else if key.modifierFlags.contains(.shift), editing != nil, case .card = selected, let by = Moving.arrowStep(key.charactersIgnoringModifiers) {
         #if DEBUG
         CanvasView.saw("⇧\(key.charactersIgnoringModifiers) (moves, at the canvas)")
         #endif
@@ -1467,6 +1487,15 @@ extension CanvasView {
     // Where the finger went down: the pan begins some points after.
     let at = inScene(downAt ?? pan.location(in: content))
     let chosen = selectedCards
+    // The line's handle on the one card selected, where the core put it: a line, not a move.
+    // It reaches as a corner's handle does, never more than a quarter of the card.
+    if chosen.count == 1, let handle = lineHandle, handle.card == chosen[0], editing?.lineHeld != nil,
+       hypot(at.x - handle.at.x, at.y - handle.at.y) <= min(reach, min(handle.frame.width, handle.frame.height) / 4) {
+      dragging = .line(handle.card)
+      lineHandleLayer?.isHidden = true
+      (lineLeft, lineFrom) = (false, handle.at)
+      return true
+    }
     // A handle reaches 22 points round its corner, never more than a quarter of the card: on a
     // card small on the screen a drag in it moves it.
     if chosen.count == 1, let one = card(chosen[0]), let corner = Moving.corner(at: at, of: one.frame, reach: min(reach, min(one.frame.width, one.frame.height) / 4)) {
@@ -1549,7 +1578,84 @@ extension CanvasView {
       handles?.isHidden = true
     case .item(let item):
       if let down = downAt { askItem(item, from: inScene(down), to: inScene(CGPoint(x: down.x + by.width, y: down.y + by.height))) }
+    case .line(let card):
+      guard let down = downAt else { return }
+      let hand = CGPoint(x: down.x + by.width, y: down.y + by.height)
+      // At once: from the handle to the finger; then as the core answers.
+      drawLine(from: lineFrom ?? inScene(down), to: inScene(hand), over: nil)
+      askLine(card, to: inScene(hand))
+      pushAtEdge(content.convert(hand, to: self))
     }
+  }
+
+  /// The line from `from` to `to`, and the ring round the card that would take it, in the scene's units.
+  private func drawLine(from: CGPoint, to: CGPoint, over: String?) {
+    let local = CGAffineTransform(translationX: -scene.bounds.minX, y: -scene.bounds.minY)
+    let line = lineLayer ?? layer(dashed: false)
+    lineLayer = line
+    line.fillColor = nil
+    let path = CGMutablePath()
+    path.move(to: from.applying(local))
+    path.addLine(to: to.applying(local))
+    line.path = path
+    let ring = lineRing ?? layer(dashed: false)
+    lineRing = ring
+    ring.fillColor = nil
+    ring.path = over.flatMap(card).map { CGPath(roundedRect: $0.frame.insetBy(dx: -6, dy: -6).applying(local), cornerWidth: 12, cornerHeight: 12, transform: nil) }
+  }
+
+  /// What the core says of the line with the hand at `to`, one ask at a time, the newest next.
+  private func askLine(_ card: String, to: CGPoint) {
+    guard let held = editing?.lineHeld else { return }
+    if lineAsking { lineNext = (card, to); return }
+    lineAsking = true
+    let left = lineLeft
+    Task { @MainActor in
+      let answer = await held(card, to, left)
+      lineAsking = false
+      if case .line(let now)? = dragging, now == card, let answer {
+        lineLeft = answer.left
+        lineFrom = answer.from.cg
+        drawLine(from: answer.from.cg, to: answer.to.cg, over: answer.makes == nil ? nil : answer.over)
+      }
+      if let next = lineNext { lineNext = nil; askLine(next.0, to: next.1) }
+    }
+  }
+
+  /// Within 40 points of the canvas's edge the view goes along, faster nearer it, until the line
+  /// is let go or the hand leaves the edge.
+  private func pushAtEdge(_ hand: CGPoint) {
+    let edge: CGFloat = 40
+    func push(_ at: CGFloat, _ size: CGFloat) -> CGFloat {
+      at < edge ? -(edge - at) / 4 : at > size - edge ? (at - (size - edge)) / 4 : 0
+    }
+    edgePush = CGVector(dx: push(hand.x, bounds.width), dy: push(hand.y, bounds.height))
+    if edgePush == .zero { edgeLink?.invalidate(); edgeLink = nil; return }
+    guard edgeLink == nil else { return }
+    let link = CADisplayLink(target: self, selector: #selector(pushed))
+    link.add(to: .main, forMode: .common)
+    edgeLink = link
+  }
+
+  @objc private func pushed() {
+    guard case .line? = dragging, let pan = movingRecognizer else { edgeLink?.invalidate(); edgeLink = nil; return }
+    var offset = scroll.contentOffset
+    offset.x += edgePush.dx
+    offset.y += edgePush.dy
+    scroll.contentOffset = offset
+    // The finger stands still on the screen while the canvas goes under it.
+    if let down = downAt {
+      let now = pan.location(in: content)
+      if case .line(let card)? = dragging { show(.line(card), by: CGSize(width: now.x - down.x, height: now.y - down.y)) }
+    }
+  }
+
+  /// Escape with a line in the hand calls it off (J194).
+  public func callOffLine() -> Bool {
+    guard case .line? = dragging, let pan = movingRecognizer else { return false }
+    pan.isEnabled = false
+    pan.isEnabled = true
+    return true
   }
 
   /// Where the core shows the item in the hand, one ask at a time, the newest next: its pieces as
@@ -1720,12 +1826,18 @@ extension CanvasView {
     case .item(let item):
       guard let down = downAt else { return }
       editing.itemDropped?(item, inScene(down), inScene(CGPoint(x: down.x + by.width, y: down.y + by.height)))
+    case .line(let card):
+      guard let down = downAt else { return }
+      editing.lineDropped?(card, inScene(CGPoint(x: down.x + by.width, y: down.y + by.height)), lineLeft)
     }
   }
 
   func clearDrag() {
-    for shape in [dragOutline, dragLines, landing, dragGuides, dragFrames] { shape?.removeFromSuperlayer() }
+    for shape in [dragOutline, dragLines, landing, dragGuides, dragFrames, lineLayer, lineRing] { shape?.removeFromSuperlayer() }
     (dragOutline, dragLines, landing, dragGuides, dragFrames) = (nil, nil, nil, nil, nil)
+    (lineLayer, lineRing, lineNext, lineFrom) = (nil, nil, nil, nil)
+    edgeLink?.invalidate()
+    edgeLink = nil
     heldView?.removeFromSuperview()
     heldView = nil
     paintNext = nil
@@ -1745,6 +1857,8 @@ extension CanvasView {
   func showHandles() {
     handles?.removeFromSuperlayer()
     handles = nil
+    lineHandleLayer?.removeFromSuperlayer()
+    lineHandleLayer = nil
     guard editing != nil, selectedCards.count == 1, let one = card(selectedCards[0]) else { return }
     let shape = CAShapeLayer()
     shape.frame = CGRect(origin: .zero, size: scene.bounds.size)
@@ -1760,6 +1874,36 @@ extension CanvasView {
     shape.lineWidth = 1.5 / max(scroll.zoomScale, 0.01)
     content.layer.addSublayer(shape)
     handles = shape
+    showLineHandle(of: one.id)
+  }
+
+  /// The handle a line is drawn from (J194): where the core says it is on the card (`connect`'s
+  /// `from`), asked off the main thread; a dot, as the web's.
+  private func showLineHandle(of card: String) {
+    guard let held = editing?.lineHeld else { return }
+    let frame = self.card(card)?.frame ?? .null
+    // Asked again only where the card moved or changed size.
+    if let kept = lineHandle, kept.card == card, kept.frame == frame { drawLineHandle(kept.at); return }
+    lineHandle = nil
+    Task { @MainActor in
+      guard let answer = await held(card, .zero, false), selectedCards == [card], editing != nil, dragging == nil else { return }
+      lineHandle = (card, frame, answer.from.cg)
+      drawLineHandle(answer.from.cg)
+    }
+  }
+
+  private func drawLineHandle(_ at: CGPoint) {
+    lineHandleLayer?.removeFromSuperlayer()
+    let shape = CAShapeLayer()
+    shape.frame = CGRect(origin: .zero, size: scene.bounds.size)
+    let r = 7 / max(scroll.zoomScale, 0.01)
+    let local = CGPoint(x: at.x - scene.bounds.minX, y: at.y - scene.bounds.minY)
+    shape.path = CGPath(ellipseIn: CGRect(x: local.x - r, y: local.y - r, width: 2 * r, height: 2 * r), transform: nil)
+    shape.fillColor = Theme.accent
+    shape.strokeColor = theme.paper
+    shape.lineWidth = 1.5 / max(scroll.zoomScale, 0.01)
+    content.layer.addSublayer(shape)
+    lineHandleLayer = shape
   }
 
   /// Rings round the cards selected beside the one.

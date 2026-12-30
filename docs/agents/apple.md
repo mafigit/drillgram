@@ -563,8 +563,10 @@ one simulator, shut down after use.
   nor the core has a change that turns a line round). A field is sent when it is left or Return
   is pressed and differs from what the workspace says, and says the workspace again after every
   answer. A tap on the canvas takes no keys from a field: the inspector's form is made anew for each
-  selection, and a field that goes sends what was typed for its own card (it kept the first card's
-  text in the second's field, and would have sent it there). A box gathered from other workspaces (J99) has them read only, with the web's note of
+  selection (it kept the first card's text in the second's field, and would have sent it there),
+  and what a field has typed and not sent the app holds (`FieldEdit`): sent for its own card as the
+  selection moves, the workspace is locked or another view opens; dropped as that card is deleted or
+  a step undone, so nothing goes to a box that is gone. A box gathered from other workspaces (J99) has them read only, with the web's note of
   where to change them. A line the view lifts from inside its cards is changed on its own view.
 - Adding (the web's "Add shape", J41's palette and J37's "Connect to…"): "+" in the bar offers
   the core's libraries that have a tab, in its words and order (`session_editor`'s `shapes`,

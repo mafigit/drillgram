@@ -427,6 +427,8 @@ struct WorkspaceScreen: View {
   /// This window, for the workspaces open in the app's windows (none is deleted while open in one).
   @State private var window = UUID()
   @Environment(\.scenePhase) private var scenePhase
+  /// What a field of the inspector has typed and not sent (`FieldEdit`).
+  @State private var fieldEdit = FieldEdit()
   private var inThisAppOnly: Bool { inApp || (unsaved && !inFile) }
   /// What waits for the question whether to save the changes first.
   @State private var replacing: Replacing?
@@ -524,7 +526,7 @@ struct WorkspaceScreen: View {
 
   // The body in parts each typed by itself: as one expression its toolbar alone took Xcode 26's
   // type checker past its limit on GitHub's Macs.
-  var body: some View { files(asking(screen)) }
+  var body: some View { files(asking(screen)).environment(\.fieldEdit, fieldEdit) }
 
   private var screen: some View {
     NavigationStack {
@@ -559,6 +561,8 @@ struct WorkspaceScreen: View {
     }
     .onOpenURL { openFile($0) }
     .onChange(of: selected) { _, now in
+      // Typed in a field of the card before and not sent: sent for it now.
+      fieldEdit.flush()
       // While "Select several" holds, the phone's sheet put away stays away: it would lie over
       // the cards still to be tapped.
       if !several { inspectorAway = false }
@@ -2127,6 +2131,7 @@ struct WorkspaceScreen: View {
   /// Another view of the workspace, opened by the session, nothing selected in it.
   private func show(_ id: String) {
     guard let session else { return }
+    fieldEdit.flush()
     ask(failing: { "The view did not open: \(said($0))" }) { (session, try await session.open(view: id), nil) }
   }
 
@@ -2354,7 +2359,8 @@ struct WorkspaceScreen: View {
   /// The lock (J66), on or off; what is selected stays.
   private func lock(_ on: Bool) {
     guard let session else { return }
-    if on { several = false }
+    // While it may still be changed: what a field has typed is saved first.
+    if on { fieldEdit.flush(); several = false }
     ask(failing: { "The lock did not change: \(said($0))" }, keep: true) { (session, try await session.lock(on), nil) }
   }
 
@@ -2377,6 +2383,7 @@ struct WorkspaceScreen: View {
   private func move(back: Bool) {
     // While the past is viewed too (J149): undo and redo step along the log as ever.
     guard let session, unlocked else { return }
+    fieldEdit.drop()
     ask(failing: { said($0) }, keep: true) {
       let moved = try await back ? session.undo() : session.redo()
       say(moved.words)
@@ -2521,6 +2528,8 @@ struct WorkspaceScreen: View {
   /// outside the box the view is of offered to be left off this view, the rest deleted after.
   private func delete() {
     guard editing, let session else { return }
+    // What was typed for the card that goes goes with it.
+    fieldEdit.drop()
     switch selected {
     case .line(let id):
       Task {
@@ -4151,6 +4160,7 @@ struct Field: View {
   @State private var selection: TextSelection?
   @State private var selectAll = false
   @State private var sent: String?
+  @Environment(\.fieldEdit) private var fieldEdit
   @FocusState private var focusedLine: Bool
   /// A field of lines has the keys: its text view says so (#122).
   @State private var focusedLines = false
@@ -4169,9 +4179,16 @@ struct Field: View {
       }
     }
     .onAppear { text = value; report("made") }
-    // Left by another selection, it goes: what was typed is sent for its own card.
-    .onDisappear { report("gone"); commit() }
-    .onChange(of: text) { _, now in report("text '\(now)'") }
+    .onDisappear { report("gone") }
+    .onChange(of: text) { _, now in
+      report("text '\(now)'")
+      // Typed and not sent: the app sends it as the selection moves, the workspace is locked or
+      // another view opens, and drops it as the card is deleted.
+      if focused, now != value, now != sent {
+        let send = self.send
+        fieldEdit?.pending = { send(now) }
+      }
+    }
     .onChange(of: value) {
       report("value '\(value)' at answer \(answers), focused \(focused)")
       if !focused { text = value; report("text set from answer \(answers)") }
@@ -4232,7 +4249,9 @@ struct Field: View {
   }
 
   private func commit() {
-    guard text != value, text != sent else { return }
+    // Sent already by the app (`FieldEdit.flush`), or dropped with its card: not again.
+    guard text != value, text != sent, fieldEdit?.pending != nil else { return }
+    fieldEdit?.pending = nil
     sent = text
     send(text)
   }
@@ -6814,5 +6833,25 @@ struct ActionLabelStyle: LabelStyle {
     var body: some View {
       if size.isAccessibilitySize { configuration.title } else { Label(configuration) }
     }
+  }
+}
+
+/// What a field of the inspector has typed and not sent (#105): a tap on the canvas takes no keys
+/// from it, so the app sends it for its own card as the selection moves, the workspace is locked or
+/// another view opens, and drops it as that card is deleted or a step undone.
+@MainActor final class FieldEdit {
+  var pending: (() -> Void)?
+  func flush() { let edit = pending; pending = nil; edit?() }
+  func drop() { pending = nil }
+}
+
+private struct FieldEditKey: EnvironmentKey {
+  nonisolated(unsafe) static let defaultValue: FieldEdit? = nil
+}
+
+extension EnvironmentValues {
+  var fieldEdit: FieldEdit? {
+    get { self[FieldEditKey.self] }
+    set { self[FieldEditKey.self] = newValue }
   }
 }

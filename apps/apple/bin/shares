@@ -16,7 +16,7 @@ SECONDS = {
     'IconJourney': 71, 'HistoryJourney': 64, 'FlowChangeJourney': 57, 'GatherJourney': 50, 'FlowJourney': 44,
     'ShareJourney': 44, 'ViewJourney': 43, 'DragJourney': 41, 'DecisionsJourney': 40, 'DrillJourney': 39,
     'ExamplesJourney': 38, 'KeyJourney': 38, 'HintsJourney': 37, 'SaveJourney': 36, 'NotationJourney': 30,
-    'LineJourney': 52, 'ShortcutsJourney': 60, 'TableJourney': 40, 'MinimapJourney': 24, 'SearchJourney': 23, 'ModelGraphJourney': 20,
+    'LineJourney': 52, 'ShortcutsJourney': 60, 'TableJourney': 40, 'QuickMenuJourney': 45, 'MinimapJourney': 24, 'SearchJourney': 23, 'ModelGraphJourney': 20,
     'MoveIntoJourney': 18, 'FileJourney': 15, 'ItemJourney': 14, 'BarJourney': 13, 'ThemeJourney': 13,
     'FocusJourney': 8, 'PixelsTests': 1,
 }

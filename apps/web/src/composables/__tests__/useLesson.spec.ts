@@ -9,7 +9,7 @@ import { PartNotLoaded } from '../../lib/partArriving'
 import { bookmarkOf, keepBookmark, newBookmark } from '../../tutorials/bookmark'
 import { courseNamed } from '../../tutorials/catalogue'
 import { dismissError, useErrors } from '../useErrors'
-import { startCourse, starting, useLesson } from '../useLesson'
+import { openCourse, starting, useLesson } from '../useLesson'
 import type { Lesson } from '../useLesson'
 import type { WorkspaceStore } from '../useWorkspaceStore'
 
@@ -62,7 +62,7 @@ afterEach(() => {
 
 describe('a course that is started', () => {
   it('is starting from the press on, and opens in its workspace when all of it is there', async () => {
-    void startCourse(course, router)
+    void openCourse(course, router)
     expect(starting.value).toBe('fixture')
     await comes()
     expect(site.made).toEqual([NAME])
@@ -71,7 +71,7 @@ describe('a course that is started', () => {
   })
 
   it('says on a card that a part of it did not come, makes nothing, and "Try again" starts it', async () => {
-    void startCourse(course, router)
+    void openCourse(course, router)
     await fails()
     expect(cards()).toEqual([`"${NAME}" could not start. A part of Drillgram did not load. Check the connection, then try again.`])
     expect(starting.value).toBeUndefined()
@@ -87,7 +87,7 @@ describe('a course that is started', () => {
     ['comes', () => comes()],
     ['does not come', () => fails()],
   ])('makes nothing, takes nobody along and says nothing when they went elsewhere before it %s', async (_, ends) => {
-    void startCourse(course, router)
+    void openCourse(course, router)
     route.value = { name: 'workspace', params: { workspace: 'mine' } }
     await ends()
     expect(site.made).toEqual([])

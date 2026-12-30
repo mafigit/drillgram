@@ -34,8 +34,8 @@ export interface FormField {
   choices?: readonly FormChoice[]
   /** The part of the form it waits in, folded until it is opened. */
   under?: string
-  /** Another value makes another form: its fields are asked for again. */
-  asks?: 'form'
+  /** Another value makes another form, its fields are asked for again; `save`: and is saved at once. */
+  asks?: 'form' | 'save'
 }
 
 export interface BoxFormAsked {

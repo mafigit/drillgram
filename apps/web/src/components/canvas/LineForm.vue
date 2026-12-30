@@ -11,12 +11,14 @@ import { floatingPanels, placeLineForm } from './formPlace'
 import type { Box } from './geometry'
 import { LINE_DASHES } from './lineStyles'
 import { rectOf, useCanvasSurface, viewOf } from './surface'
-import { SYSML_RELATIONSHIP_KINDS, SYSML_RELATIONSHIP_LABEL } from './sysmlForm'
 import { SYSML_LINE_FIELD, newFlowRow, sysmlLineCarries, sysmlLineFieldsOf } from './sysmlLineForm'
 import { CARD_SELECTOR } from './things'
 import { CANVAS_ACTIONS } from './types'
 import type { ObjectNode } from './types'
-import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, hasEnds, isFlowKind } from './umlForm'
+import { isFlowKind } from './umlForm'
+import FormOptions from '../FormOptions.vue'
+import { lineFormMenu } from '@/session/lineFormMenu'
+import type { FormField } from '@/session/boxFormMenu'
 
 // The form of a line, for as long as its label is being typed (J2, J37): its label and technology,
 // and under "Style" its colour, its line, and what it is in UML and SysML. It is given the line's
@@ -66,11 +68,28 @@ const umlShown = computed(() => actions.umlView.value || umlLatched.value || uml
 const sysmlLatched = ref(false)
 const sysmlEnd = computed(() => ends.value.some(({ data }) => data?.sysml !== undefined))
 const sysmlShown = computed(() => actions.sysmlView.value || sysmlLatched.value || sysmlEnd.value)
-/** A SysML line and nothing else (J176): named, as SysML names a connection, with no technology; one that has a technology keeps its field. */
-const sysmlLine = computed(() => sysmlShown.value && actions.labelKind.value === '' && !actions.newTechnology.value)
+// What it asks, and in what words (`lineFormMenu`); what a transition, a flow, an extend, a link and a kind of
+// SysML ask beside that stands here.
+const menu = computed(() =>
+  lineFormMenu({
+    kind: actions.labelKind.value,
+    sysmlKind: actions.labelSysmlKind.value,
+    technology: actions.newTechnology.value,
+    umlShown: umlShown.value,
+    sysmlShown: sysmlShown.value,
+    modelled: actions.umlView.value || actions.sysmlView.value,
+    styled: actions.labelColour.value !== undefined || actions.labelLine.value !== undefined,
+  }),
+)
+const at = computed<Partial<Record<string, FormField>>>(() => Object.fromEntries(menu.value.fields.map((field) => [field.id, field])))
+/** The two ends of an association in the form, and where it holds what each says. */
+const ENDS = [
+  ['source', { multiplicity: 'sourceMultiplicity', role: 'sourceRole', navigable: 'sourceNavigable' }],
+  ['target', { multiplicity: 'targetMultiplicity', role: 'targetRole', navigable: 'targetNavigable' }],
+] as const
+const said = ({ label, hint, title }: FormField) => ({ 'aria-label': label, title, ...(hint !== undefined && { placeholder: hint }) })
 // It is there for as long as one line is being labelled, and starts as that line is.
-const styled = actions.labelColour.value !== undefined || actions.labelLine.value !== undefined || actions.labelKind.value !== ''
-styleOpen.value = styled || actions.labelSysmlKind.value !== '' || actions.umlView.value || actions.sysmlView.value || styleRemembered()
+styleOpen.value = menu.value.open.includes('Style') || styleRemembered()
 umlLatched.value = actions.labelKind.value !== ''
 sysmlLatched.value = actions.labelSysmlKind.value !== ''
 function toggleStyle() {
@@ -160,20 +179,14 @@ const formStyle = computed(() => {
     </template>
     <!-- A SysML line is named, as SysML names a connection; it has no technology (J176): C4's
          "What for?" and "How?" asked what SysML does not say. -->
-    <template v-else-if="sysmlLine">
-    <label class="flex w-56 grow flex-col gap-0.5">
-      <span class="field-label px-1">Name</span>
-      <Input v-model="actions.newLabel.value" v-focus.select aria-label="Relationship label" placeholder="e.g. fuelLine" class="h-8" />
-    </label>
-    </template>
     <template v-else>
-    <label class="flex w-56 grow flex-col gap-0.5">
-      <span class="field-label px-1">Label</span>
-      <Input v-model="actions.newLabel.value" v-focus.select aria-label="Relationship label" placeholder="What for? e.g. Sends orders to" class="h-8" />
+    <label v-if="at['label']" class="flex w-56 grow flex-col gap-0.5">
+      <span class="field-label px-1">{{ at['label'].label }}</span>
+      <Input v-model="actions.newLabel.value" v-focus.select aria-label="Relationship label" :placeholder="at['label'].hint" class="h-8" />
     </label>
-    <label class="flex w-32 grow flex-col gap-0.5">
-      <span class="field-label px-1">Technology</span>
-      <Input v-model="actions.newTechnology.value" aria-label="Relationship technology" placeholder="How? e.g. HTTPS" class="h-8" />
+    <label v-if="at['technology']" class="flex w-32 grow flex-col gap-0.5">
+      <span class="field-label px-1">{{ at['technology'].label }}</span>
+      <Input v-model="actions.newTechnology.value" aria-label="Relationship technology" :placeholder="at['technology'].hint" class="h-8" />
     </label>
     </template>
     </div>
@@ -223,15 +236,14 @@ const formStyle = computed(() => {
     </div>
     <!-- What it is in UML (J89): picked, it is drawn so at once; an association has a
          multiplicity and a role at each end, saved with the label. Only where UML is in use (J117). -->
-    <div v-if="umlShown" class="flex flex-wrap items-center gap-1 px-1">
+    <div v-if="at['uml.kind']" class="flex flex-wrap items-center gap-1 px-1">
       <select
         :value="actions.labelKind.value"
-        aria-label="UML relationship"
+        :aria-label="at['uml.kind'].label"
         class="form-select h-7 w-auto py-0 text-xs"
         @change="actions.setKind(($event.target as HTMLSelectElement).value as never)"
       >
-        <option value="">UML kind: none</option>
-        <option v-for="kind in RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ RELATIONSHIP_LABEL[kind] }}</option>
+        <FormOptions :choices="at['uml.kind'].choices" />
       </select>
       <!-- An OCL constraint on the line (#42): a note beside it, tied to it by a dashed line. Next to
            the kind, at the start of its row: at the end of a wide form it would leave a tablet's screen. -->
@@ -247,18 +259,13 @@ const formStyle = computed(() => {
         <BracesIcon aria-hidden="true" />
       </Button>
       <!-- An association, and a communication path and a link (J110), which have ends as it has. -->
-      <template v-if="hasEnds(actions.labelKind.value)">
-        <Input v-model="actions.newEnds.value.sourceMultiplicity" aria-label="Source multiplicity" placeholder="1" title="Multiplicity at the source" class="h-7 w-14 px-1.5 text-xs" />
-        <Input v-model="actions.newEnds.value.sourceRole" aria-label="Source role" placeholder="role" title="Role at the source" class="h-7 w-16 px-1.5 text-xs" />
+      <template v-for="[end, of] in ENDS" :key="end">
+        <span v-if="end === 'target' && at[`uml.${end}.role`]" class="text-muted-foreground text-xs" aria-hidden="true">→</span>
+        <Input v-if="at[`uml.${end}.multiplicity`]" v-model="actions.newEnds.value[of.multiplicity]" v-bind="said(at[`uml.${end}.multiplicity`]!)" class="h-7 w-14 px-1.5 text-xs" />
+        <Input v-if="at[`uml.${end}.role`]" v-model="actions.newEnds.value[of.role]" v-bind="said(at[`uml.${end}.role`]!)" class="h-7 w-16 px-1.5 text-xs" />
         <!-- Navigable (an open arrow), not (a cross) or unsaid, per end (issue #41): saved with the label. -->
-        <select v-model="actions.newEnds.value.sourceNavigable" aria-label="Source navigability" title="Can the target reach the source?" class="form-select h-7 w-auto py-0 text-xs">
-          <option v-for="choice in NAVIGABILITY" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
-        </select>
-        <span class="text-muted-foreground text-xs" aria-hidden="true">→</span>
-        <Input v-model="actions.newEnds.value.targetMultiplicity" aria-label="Target multiplicity" placeholder="*" title="Multiplicity at the target" class="h-7 w-14 px-1.5 text-xs" />
-        <Input v-model="actions.newEnds.value.targetRole" aria-label="Target role" placeholder="role" title="Role at the target" class="h-7 w-16 px-1.5 text-xs" />
-        <select v-model="actions.newEnds.value.targetNavigable" aria-label="Target navigability" title="Can the source reach the target?" class="form-select h-7 w-auto py-0 text-xs">
-          <option v-for="choice in NAVIGABILITY" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+        <select v-if="at[`uml.${end}.navigable`]" v-model="actions.newEnds.value[of.navigable]" v-bind="said(at[`uml.${end}.navigable`]!)" class="form-select h-7 w-auto py-0 text-xs">
+          <FormOptions :choices="at[`uml.${end}.navigable`]!.choices" />
         </select>
       </template>
       <!-- The association a link is an instance of (J110), by its name: saved with the label, shown on the line. -->
@@ -291,17 +298,16 @@ const formStyle = computed(() => {
     </div>
     <!-- What it is in SysML v2 (J140): picked, it is drawn so at once. Only where SysML is in use. -->
     <!-- Each field says its name over it (J176). -->
-    <div v-if="sysmlShown" class="flex flex-wrap items-end gap-1 px-1">
+    <div v-if="at['sysml.kind']" class="flex flex-wrap items-end gap-1 px-1">
       <label class="flex flex-col gap-0.5">
-        <span class="field-label px-1">SysML kind</span>
+        <span class="field-label px-1">{{ at['sysml.kind'].label }}</span>
         <select
           :value="actions.labelSysmlKind.value"
           aria-label="SysML relationship"
           class="form-select h-7 w-auto min-w-36 py-0 text-xs"
           @change="actions.setSysmlKind(($event.target as HTMLSelectElement).value as never)"
         >
-          <option value="">None</option>
-          <option v-for="kind in SYSML_RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ SYSML_RELATIONSHIP_LABEL[kind] }}</option>
+          <FormOptions :choices="at['sysml.kind'].choices" />
         </select>
       </label>
       <!-- A line of the interconnection view (SysML 4/10, J143): its item, type and the chains of its ends, as SysML writes them; saved with the label. -->

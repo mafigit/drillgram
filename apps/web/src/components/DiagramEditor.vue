@@ -92,12 +92,7 @@ import {
   classifierAttributes,
   isClassifier,
   isViewNotation,
-  parseTransitionLabel,
   stateDiagramOfView,
-  sameUml,
-  sameSysml,
-  isSysmlBehaviourLine,
-  tidySysmlConnection,
   sysmlRequirements,
   driftView,
   linkedFrom,
@@ -119,11 +114,12 @@ import {
   inheritedFrom,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
-import { endsFormOf, relationshipKindOf, umlOfForm, umlOfKind } from './canvas/umlForm'
+import type { BorderSide, BoxShape, Connection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
+import { endsFormOf, relationshipKindOf, umlOfForm } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind } from './canvas/umlForm'
 import { sysmlOfForm } from './canvas/sysmlForm'
-import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from './canvas/sysmlLineForm'
+import { sysmlLineFormOf } from './canvas/sysmlLineForm'
+import { lineKindPicked, lineSaved, lineSaysNow, lineSysmlKindPicked } from '../session/lineFormMenu'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { MAX_ZOOM } from './canvas/camera'
 import CanvasPanel from './canvas/CanvasPanel.vue'
@@ -1760,14 +1756,11 @@ function onCanvasDoubleClick(event: MouseEvent) {
 }
 
 /** Open a line's form with what it says now. */
-function editLine(connection: { id: string; label?: string; technology?: string; uml?: UmlConnection; sysml?: SysmlConnection }) {
-  newLabel.value = connection.label ?? ''
-  newTechnology.value = connection.technology ?? ''
-  newEnds.value = endsFormOf(connection.uml)
-  // A SysML succession or transition (SysML 6/10): its parts in the fields of a transition.
-  if (!connection.uml && isSysmlBehaviourLine(connection.sysml?.metaclass)) {
-    newEnds.value = { ...newEnds.value, trigger: connection.sysml!.trigger ?? '', guard: connection.sysml!.guard ?? '', effect: connection.sysml!.effect ?? '' }
-  }
+function editLine(connection: Connection) {
+  const { label, technology, ends } = lineSaysNow(connection)
+  newLabel.value = label
+  newTechnology.value = technology
+  newEnds.value = ends
   labelling.value = connection.id
 }
 
@@ -1860,76 +1853,29 @@ const editRoom = computed(() => {
   return { style: { left: `${room.left}px`, top: `${room.top}px`, height: `${room.height}px` }, offset: `0 1 ${room.offset}px` }
 })
 
+/** The connection whose form is open. */
+const labelled = computed(() => workspace.value.model.connections.find((c) => c.id === labelling.value))
+
 function commitLabel() {
-  if (labelling.value !== null) {
-    const before = labelledUml.value
-    // A SysML succession or transition says its parts (SysML 6/10): they are its label too.
-    const system = workspace.value.model.connections.find((c) => c.id === labelling.value)?.sysml
-    if (!before && system && isSysmlBehaviourLine(system.metaclass)) {
-      const { trigger, guard, effect } = newEnds.value
-      const after = tidySysmlConnection({ metaclass: system.metaclass, trigger, guard, effect })
-      if (after && !sameSysml(after, system)) dispatch({ type: 'connectionTyped', connection: labelling.value, sysml: after })
-      labelling.value = null
-      return
-    }
-    // A transition's line says its parts (J105): they are its label.
-    if (before?.metaclass !== 'Transition') {
-      dispatch({
-        type: 'connectionLabelled',
-        connection: labelling.value,
-        label: newLabel.value,
-        technology: newTechnology.value,
-      })
-    }
-    // The ends of a UML relationship, and the parts of a transition, when they were changed in the form (J89, J105).
-    const after = before && umlOfKind(relationshipKindOf(before), newEnds.value, before)
-    if (before && after && !sameUml(endsFormOf(after), endsFormOf(before))) {
-      dispatch({ type: 'connectionTyped', connection: labelling.value, uml: after })
-    }
-    commitSysmlLine(labelling.value)
+  if (labelled.value) {
+    const said = { label: newLabel.value, technology: newTechnology.value, ends: newEnds.value, sysml: newSysmlLine.value }
+    for (const event of lineSaved(labelled.value, said)) dispatch(event)
   }
   labelling.value = null
 }
 
-/** A SysML line's item, type and chains (J143), when they were changed in its form. */
-function commitSysmlLine(id: string) {
-  const sysml = workspace.value.model.connections.find((c) => c.id === id)?.sysml
-  if (!sysml || sysmlLineFieldsOf(sysml.metaclass).length === 0) return
-  const after = sysmlOfLineForm(newSysmlLine.value, sysml)
-  if (!sameSysml(after, sysml)) dispatch({ type: 'connectionTyped', connection: id, sysml: after })
-}
-
-/** What the connection whose form is open is in UML. */
-const labelledUml = computed<UmlConnection | undefined>(() => workspace.value.model.connections.find((c) => c.id === labelling.value)?.uml)
-
 /** Make the connection whose form is open another kind of SysML relationship (J140), at once; `''`: none. What it is in UML stays. */
 function setSysmlKind(kind: SysmlConnectionMetaclass | '') {
-  if (labelling.value === null) return
-  // A line made a succession or a transition (SysML 6/10) keeps what it said, read as its parts.
-  if (isSysmlBehaviourLine(kind)) {
-    const ends = newEnds.value
-    if (!ends.trigger && !ends.guard && !ends.effect) {
-      const said = parseTransitionLabel(newLabel.value)
-      newEnds.value = kind === 'Transition' ? { ...ends, trigger: said.trigger ?? '', guard: said.guard ?? '', effect: said.effect ?? '' } : { ...ends, guard: said.guard ?? '' }
-    }
-    const { trigger, guard, effect } = newEnds.value
-    dispatch({ type: 'connectionTyped', connection: labelling.value, sysml: tidySysmlConnection({ metaclass: kind, trigger, guard, effect })! })
-    return
-  }
-  dispatch({ type: 'connectionTyped', connection: labelling.value, sysml: kind === '' ? null : { metaclass: kind } })
+  if (labelled.value) makeKind(lineSysmlKindPicked(labelled.value, { label: newLabel.value, ends: newEnds.value }, kind))
 }
 
 /** Make the connection whose form is open another kind of UML relationship, at once, with the ends typed so far; `''`: none. */
 function setRelationshipKind(kind: RelationshipKind | '') {
-  if (labelling.value === null) return
-  // A line made a transition (J105) keeps what it said, read as its parts.
-  const ends = newEnds.value
-  if (kind === 'Transition' && !ends.trigger && !ends.guard && !ends.effect) {
-    const said = parseTransitionLabel(newLabel.value)
-    newEnds.value = { ...ends, trigger: said.trigger ?? '', guard: said.guard ?? '', effect: said.effect ?? '' }
-  }
-  const uml = umlOfKind(kind, newEnds.value, labelledUml.value)
-  dispatch({ type: 'connectionTyped', connection: labelling.value, ...(uml && { uml }) })
+  if (labelled.value) makeKind(lineKindPicked(labelled.value, { label: newLabel.value, ends: newEnds.value }, kind))
+}
+function makeKind({ ends, events }: ReturnType<typeof lineKindPicked>) {
+  newEnds.value = ends
+  for (const event of events) dispatch(event)
 }
 
 // The notation of the view (J89): a hint that picks the library "Add shape" opens on and the
@@ -2047,21 +1993,21 @@ const canvasActions: CanvasActions = {
   newTechnology,
   commitLabel,
   cancelLabel: () => (labelling.value = null),
-  labelColour: computed(() => workspace.value.model.connections.find((c) => c.id === labelling.value)?.colour),
+  labelColour: computed(() => labelled.value?.colour),
   // At once, as a change of its own: the form stays open for the label.
   setColour: (colour) => {
     if (labelling.value !== null) dispatch({ type: 'connectionColoured', connection: labelling.value, ...(colour && { colour }) })
   },
-  labelLine: computed(() => workspace.value.model.connections.find((c) => c.id === labelling.value)?.line),
+  labelLine: computed(() => labelled.value?.line),
   setLine: (line) => {
     if (labelling.value !== null) dispatch({ type: 'connectionLined', connection: labelling.value, ...(line && { line }) })
   },
   showHints: () => openHints(true),
   showDecisions: (objectId) => openDecisions(objectId),
   recordDecision,
-  labelKind: computed(() => relationshipKindOf(labelledUml.value)),
+  labelKind: computed(() => relationshipKindOf(labelled.value?.uml)),
   setKind: setRelationshipKind,
-  labelSysmlKind: computed(() => workspace.value.model.connections.find((c) => c.id === labelling.value)?.sysml?.metaclass ?? ''),
+  labelSysmlKind: computed(() => labelled.value?.sysml?.metaclass ?? ''),
   setSysmlKind,
   newEnds,
   newSysmlLine,

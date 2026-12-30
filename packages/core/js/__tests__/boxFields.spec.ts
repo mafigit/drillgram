@@ -57,7 +57,7 @@ const WORDS = ['', ' ', 'Orders', ' orders ', 'Go', 'Go struct', 'C++ class', 'C
 /** Rows of a class as people type them: attributes, operations and literals, some read as neither. */
 const FEATURES = ['', ' ', '-id: UUID', ' + total : Money [0..1] = 0 {readOnly} ', '/age: Integer', '#$count', 'RED', '+place(items: Item [*]): Order', 'cancel()', '~find(in id: UUID, out found: Boolean) {query}', 'place(', ': Order', '«key» id', 'name with spaces', '+Größe: 名前']
 /** An object's slots (J110), and rows that read as none. */
-const SLOTS = ['', ' ', 'total = 42', ' id=7 ', 'lines', 'a = b = c', '= 4', ' = ', 'total = ', "name = 'Ada  L'", 'Größe = 名']
+const SLOTS = ['', ' ', 'total = 42', ' id=7 ', 'lines', 'total', 'id', 'a = b = c', '= 4', ' = ', 'total = ', "name = 'Ada  L'", 'Größe = 名']
 /** How many and what a port, a part or an object is of. */
 const TYPED = ['', ' ', 'Engine', ' Order ', 'Order', 'Item', '1..*', ' 0 .. 1 ', '*', '2', 'many', 'Größe']
 /** What rows of SysML are made of, whole ones and broken: features, constraints, rows of a requirement. */
@@ -234,7 +234,7 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
   })
 
   it('asks an object for its class and its slots, a port for what it is of, and a node for the interaction it stands for (J109, J110, J116)', () => {
-    const { handle, client } = begun(inUml({ metaclass: 'InstanceSpecification', slots: [{ feature: 'id', value: '7' }] }, { metaclass: 'Port', type: 'Engine' }, { metaclass: 'InteractionUse' }, { metaclass: 'Pseudostate', kind: 'fork' }))
+    const { handle, client } = begun(inUml({ metaclass: 'InstanceSpecification', slots: [{ feature: 'id', value: '7' }] }, { metaclass: 'Port', type: 'Engine' }, { metaclass: 'InteractionUse' }, { metaclass: 'Pseudostate', kind: 'fork' }, { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'total' }, { feature: 'id', value: '7' }, { feature: 'note' }] }))
     try {
       const asks = (box: string) => {
         const { form, fields } = shownBy(core.sessions.boxForm(handle, { box }))
@@ -253,6 +253,11 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
       const fewer = shownBy(core.sessions.boxForm(handle, { box: 'b0', form: { ...typed.form, 'uml.slots': ['id = 7'] }, changed: 'sysml.metaclass' }))
       expect(fewer.form['uml.slots']).toEqual(['id = 7'])
       const saved = core.sessions.boxSaved(handle, { box: 'b0', form: { ...typed.form, 'uml.slots': ['id = 7', 'total = 42'] } }, client.measure)
+      // Another class: the slots the old one gave and nobody filled go again, what says something and what no class gave stays.
+      const other = shownBy(core.sessions.boxForm(handle, { box: 'b0', form: { ...typed.form, 'uml.slots': ['id = 7', 'total = ', 'note = ', 'total'], 'uml.classifier': 'Entity' }, changed: 'uml.classifier' }))
+      expect(other.form['uml.slots']).toEqual(['id = 7', 'note = ', 'total'])
+      const old = shownBy(core.sessions.boxForm(handle, { box: 'b4', form: { ...asks('b4').form, 'uml.classifier': 'Entity' }, changed: 'uml.classifier' }))
+      expect(old.form['uml.slots']).toEqual(['id = 7', 'note'])
       expect(saved).toMatchObject({ event: { details: { uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'id', value: '7' }, { feature: 'total', value: '42' }] } } } })
       expect(asks('b1')).toMatchObject({ form: { 'uml.type': 'Engine', 'uml.multiplicity': '' }, fields: [{ id: 'uml.type', label: 'Type' }, { id: 'uml.multiplicity', label: 'Multiplicity' }] })
       expect(asks('b2')).toMatchObject({ form: { 'uml.interaction': '' }, fields: [{ id: 'uml.interaction', as: 'choice', choices: [{ value: '', label: 'A new one, made when it is opened' }, { value: 'i1', label: 'Place an order' }] }] })

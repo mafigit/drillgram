@@ -154,6 +154,16 @@ describe('what the form of a box asks', () => {
     expect([slots('Order', said), slots('Nothing', said), slots('Order', said, 'Class')].every((rows) => rows === said)).toBe(true)
   })
 
+  it('takes the slots another class gave and nobody filled away again, as "Order" is typed on the way to "OrderLine" (J110)', () => {
+    const classes = [{ name: 'Order', attributes: ['total', 'id'] }, { name: 'OrderLine', attributes: ['id', 'amount'] }]
+    const slots = (classifier: string, said: string[], metaclass: Shape['uml'] = 'InstanceSpecification') => slotsToFill({ ...boxFormOf({ kind: 'box', uml: metaclass }).uml, classifier, slots: said }, classes)
+    expect(['Order', 'OrderL', 'OrderLine', 'OrderLin', ''].reduce<string[][]>((all, classifier) => [...all, slots(classifier, all.at(-1) ?? [])], [])).toEqual([['total = ', 'id = '], [], ['id = ', 'amount = '], [], []])
+    // What says something stays, and what no class gave: a feature typed alone too.
+    expect(slots('OrderLine', ['total = 42', '', 'id = ', 'note = ', 'total'])).toEqual(['total = 42', 'id = ', 'note = ', 'total', 'amount = '])
+    const said = ['total = ']
+    expect(slots('OrderLine', said, 'Class')).toBe(said)
+  })
+
   it('gives what is picked in UML its outline and rows to type into, and leaves the outline of a box that is there', () => {
     const made = (uml: Shape['uml'], kind: ElementKind = 'box', picked = true) => {
       const { shape, uml: of } = umlMade(kind, boxFormOf({ kind, uml, shape: 'cloud' }), picked)

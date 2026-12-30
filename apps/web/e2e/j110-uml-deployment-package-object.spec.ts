@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import type { Download } from '@playwright/test'
+import type { Download, Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 const text = async (download: Download) => readFile(await download.path(), 'utf8')
@@ -121,6 +121,42 @@ test('J110 A node with an artifact that manifests a component, a package that im
   expect(deployment).toContain('\nshopjar ..> Orders : <<manifest>>\n')
   expect(deployment).toContain('\nshopjar ..> Appserver : <<deploy>>\n')
   expect(deployment).toContain('\nAppserver -- DBserver : JDBC\n')
+  expect(consoleErrors).toEqual([])
+})
+
+test('J110 The slots an object gets are those of the class typed, not of one whose name it begins with, nor of the one it was of', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('UML class diagram')
+  await editor.addClass('Order', { attributes: ['+id: Integer', '+total: Integer'] })
+  await editor.addClass('OrderLine', { attributes: ['+id: Integer', '+amount: Integer'] })
+  const slots = (form: Locator) => form.getByRole('group', { name: 'Slots' }).getByRole('textbox', { name: 'Slot', exact: true })
+
+  // Typed letter by letter: "Order" is one of the classes on the way.
+  await page.getByRole('button', { name: 'Add shape' }).click()
+  await editor.pickLibrary('UML')
+  await page.getByRole('button', { name: 'Add Object', exact: true }).click()
+  const added = page.getByRole('form', { name: 'New box' })
+  await added.getByRole('textbox', { name: 'Title' }).fill('line1')
+  const classOf = added.getByRole('combobox', { name: 'Instance of' })
+  await classOf.pressSequentially('Order')
+  await expect(slots(added)).toHaveCount(2)
+  expect(await slots(added).evaluateAll((all) => all.map((field) => (field as HTMLInputElement).value))).toEqual(['id = ', 'total = '])
+  await classOf.pressSequentially('Line')
+  await expect(slots(added).nth(1)).toHaveValue('amount = ')
+  await expect(slots(added)).toHaveCount(2)
+  await expect(slots(added).first()).toHaveValue('id = ')
+  await slots(added).first().fill('id = 7')
+  await added.getByRole('button', { name: 'Add', exact: true }).click()
+  const listed = editor.element('line1').getByRole('list', { name: 'Slots' }).getByRole('listitem')
+  await expect(listed).toHaveText(['id = 7', 'amount'])
+
+  // Made one of the other class: what says something stays, the empty slot of the old class goes.
+  await editor.openEditForm('line1')
+  const edited = page.getByRole('form', { name: 'Edit box' })
+  await edited.getByRole('combobox', { name: 'Instance of' }).fill('Order')
+  await expect(slots(edited).nth(1)).toHaveValue('total = ')
+  await edited.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(listed).toHaveText(['id = 7', 'total'])
   expect(consoleErrors).toEqual([])
 })
 

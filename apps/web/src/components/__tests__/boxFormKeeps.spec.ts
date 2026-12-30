@@ -20,6 +20,7 @@ import {
 } from '@drillgram/model'
 import type { ModelObject, ObjectDetails, SysmlElement, UmlElement, Workspace } from '@drillgram/model'
 import { loadOcl } from '../../lib/lazyModel'
+import type { BoxFormAsked } from '../../session/boxFormMenu'
 import { sessionEditor } from '../../session/editor'
 import { memoryStore } from '../../session/memoryStore'
 import { openSession } from '../../session/session'
@@ -46,10 +47,10 @@ function boxOf(kind: ModelObject['kind'], details: ObjectDetails): Workspace {
 }
 
 /** The box after its form was opened, `typed` into and saved, as the editor does it (DiagramEditor.vue). */
-async function saved(ws: Workspace, typed: (details: ReturnType<typeof boxDetailsOf>) => void = () => {}): Promise<ModelObject> {
+async function saved(ws: Workspace, typed: (details: ReturnType<typeof boxDetailsOf>) => void = () => {}, classes?: BoxFormAsked['classes']): Promise<ModelObject> {
   const before = ws.model.objects[0]!
   const details = reactive(boxDetailsOf(before))
-  const form = mount(AddObjectForm, { props: { kind: before.kind, edit: true, name: before.name, details, umlInUse: true, sysmlInUse: true } })
+  const form = mount(AddObjectForm, { props: { kind: before.kind, edit: true, name: before.name, details, classes, umlInUse: true, sysmlInUse: true } })
   await nextTick()
   typed(details)
   await nextTick()
@@ -85,6 +86,15 @@ describe('the form of a box, opened and saved with nothing typed', () => {
   it('keeps the slot of an object whose feature has a = in its name', async () => {
     const ws = boxOf('box', { uml: { metaclass: 'InstanceSpecification', slots: [{ feature: 'a=b', value: '1' }, { feature: 'c' }] } })
     expect(await saved(ws)).toEqual(ws.model.objects[0])
+  })
+
+  it('leaves no empty slot of the class an object was of when it is made one of another, and keeps what says something (J110)', async () => {
+    const ws = boxOf('box', { uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'id', value: '7' }, { feature: 'total' }, { feature: 'paid', value: 'true' }, { feature: 'note' }] } })
+    const classes = [{ name: 'Order', attributes: ['id', 'total', 'paid'] }, { name: 'Item', attributes: ['id', 'price'] }]
+    const { uml } = await saved(ws, (details) => (details.uml.classifier = 'Item'), classes)
+    expect(uml).toEqual({ metaclass: 'InstanceSpecification', classifier: 'Item', slots: [{ feature: 'id', value: '7' }, { feature: 'paid', value: 'true' }, { feature: 'note' }, { feature: 'price' }] })
+    // Opened and saved with nothing typed, it is as it was.
+    expect(await saved(ws, undefined, classes)).toEqual(ws.model.objects[0])
   })
 
   // The connection of three ends or more (docs/agents/sysml.md, "N-ary connections") comes from an import

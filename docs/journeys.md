@@ -3932,6 +3932,9 @@ Test: `apps/web/e2e/j110-uml-deployment-package-object.spec.ts`
    under "Instance of" and fill its slots "total" with 42 and "paid" with true.
 7. Reload. Export PlantUML there, on "Packages" and on the Overview's first view.
 8. Add a node with two long stereotypes.
+9. In a class diagram with the classes "Order" and "OrderLine", which both have an `id`, add an
+   object and type "OrderLine" under "Instance of", letter by letter; fill in its `id` and add it.
+   Open it again, make it an "Order" and save.
 
 Expected: the library "UML deployment" has Node, Execution Environment and Artifact. A UML node
 is C4's deployment node (J83) with `uml` data, not a concept of its own: its card says
@@ -3946,7 +3949,9 @@ package is a folder; a package import is dashed with an open arrow and says «im
 one «access», a merge «merge», J7); a package opens onto a package diagram of what it holds. An
 object is titled "order1 : Order", underlined, and lists its slots under a line, `total = 42`,
 `paid = true`: typed the class's name, its form gives a slot for each of the class's attributes,
-inherited ones too. The key says "Node: a 3D box", "Execution environment", "Artifact:
+inherited ones too. Once the class is another, the slots the old one gave and nobody filled go
+again, also those of a class whose name is typed on the way ("Order" of "OrderLine"); a slot with
+a value stays, and so does one no class gave. The key says "Node: a 3D box", "Execution environment", "Artifact:
 «artifact»", "Manifestation: «manifest»", "Deployment: «deploy»", "Communication path",
 "Package: a folder", "Package import: «import»" and "Object: name : Class, its slots". All is
 kept over a reload. PlantUML writes an object diagram (`object "order1 : Order" as order1 {`,

@@ -1,8 +1,8 @@
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 
-// What the browsers of a shared session said to each other (J19), for a test that failed. Once on GitHub
-// one heard nothing back, and a trace does not show a data channel. Nothing here listens on a channel
+// What the browsers of a shared session said to each other (J19), for a test that failed, and for one that passed
+// though a direct way was silent. Once on GitHub one heard nothing back, and a trace does not show a data channel. Nothing here listens on a channel
 // or knows of one before the app uses it: a fault of a millisecond is to stay as it is.
 
 /** Runs in the page before the test's clock (`page.clock`), which would hide what time it is. */
@@ -62,7 +62,31 @@ const noting = () => {
   }
 }
 
-export const noteWhatIsSaid = (context: BrowserContext) => context.addInitScript(noting)
+/** How the app begins what it says in the console of a direct way that opened and brought nothing (src/collab/sharing.ts). */
+const SILENT_WAY = 'The direct connection to the one who shares opened, '
+
+/** The browsers of a test, by who sits at them, and the notes being taken as a way was silent. */
+interface Noted {
+  browsers: Map<string, BrowserContext>
+  silent: Promise<void>[]
+  onPurpose?: true
+}
+const noted = new WeakMap<TestInfo, Noted>()
+function notedIn(test: TestInfo): Noted {
+  if (!noted.has(test)) noted.set(test, { browsers: new Map(), silent: [] })
+  return noted.get(test)!
+}
+/** This test makes a direct way silent itself: nothing is to be found out about it. */
+export const silentOnPurpose = (test: TestInfo): void => void (notedIn(test).onPurpose = true)
+
+export async function noteWhatIsSaid(context: BrowserContext, who: string, test: TestInfo): Promise<void> {
+  const of = notedIn(test)
+  of.browsers.set(who, context)
+  context.on('console', (message) => {
+    if (message.type() === 'warning' && message.text().startsWith(SILENT_WAY) && !of.onPurpose) of.silent.push(keepSilentWay(of, `${who}: ${message.text()}`, test))
+  })
+  await context.addInitScript(noting)
+}
 
 /** The last notes of a page, a line each. A page that does not answer says so, and holds nobody up. */
 export const whatWasSaid = (page: Page, last = 200): Promise<string> =>
@@ -88,10 +112,27 @@ export const whatWasSaid = (page: Page, last = 200): Promise<string> =>
     new Promise<string>((resolve) => setTimeout(resolve, 3_000, 'The page does not answer.')),
   ]).catch(String)
 
+const saidIn = async (context: BrowserContext) => (await Promise.all(context.pages().map((page) => whatWasSaid(page)))).join('\n\n')
+async function attach(name: string, notes: string, test: TestInfo): Promise<void> {
+  const path = test.outputPath(`${name}.txt`)
+  await writeFile(path, `${notes}\n`)
+  test.attachments.push({ name, path, contentType: 'text/plain' })
+}
+
+/**
+ * A direct way was silent: the notes of every browser as they stand now, at once, and a word in the report. The test
+ * goes on and may pass, as the app does. They stand in the run's log too: what a green check wrote goes with its container.
+ */
+async function keepSilentWay({ browsers, silent }: Noted, what: string, test: TestInfo): Promise<void> {
+  const name = `silent-way-${silent.length + 1}`
+  test.annotations.push({ type: 'silent way', description: what })
+  const all = await Promise.all([...browsers].map(async ([who, context]) => [who, await saidIn(context)] as const))
+  for (const [who, notes] of all) await attach(`${name}-${who}`, notes, test)
+  console.log([`A direct way was silent (docs/agents/testing.md), in "${test.title}". ${what}`, ...all.map(([who, notes]) => `-- ${who}\n${notes}`)].join('\n'))
+}
+
 /** Of a test that failed, puts those of a browser's pages beside its trace, which CI keeps. */
 export async function keepWhatWasSaid(context: BrowserContext, who: string, test: TestInfo): Promise<void> {
-  if (test.status === test.expectedStatus) return
-  const path = test.outputPath(`said-${who}.txt`)
-  await writeFile(path, `${(await Promise.all(context.pages().map((page) => whatWasSaid(page)))).join('\n\n')}\n`)
-  test.attachments.push({ name: `said-${who}`, path, contentType: 'text/plain' })
+  await Promise.all(notedIn(test).silent)
+  if (test.status !== test.expectedStatus) await attach(`said-${who}`, await saidIn(context), test)
 }

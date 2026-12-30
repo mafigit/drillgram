@@ -4,6 +4,7 @@ import type { Account } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
 import { Home } from './pages/home.ts'
 import { NOT_LOADED, onPurpose, partWaits } from './support/partWaits.ts'
+import { silentOnPurpose } from './support/said.ts'
 
 // J19 Work together on one diagram: docs/journeys.md#j19-work-together-on-one-diagram
 // Two browsers that find each other through the site and then talk directly. Without a server
@@ -255,6 +256,7 @@ test('J19 A guest who is not answered on the direct way comes in through the sit
   test.skip(server, BY_ACCOUNT)
   // The first thing Ada's browser says to Ben's never arrives, though their connection is open. It was seen
   // twice that one heard nothing back, and why is not known (docs/agents/testing.md): here it is made.
+  silentOnPurpose(test.info())
   await page.addInitScript(() => {
     const send = RTCDataChannel.prototype.send
     let lost = false

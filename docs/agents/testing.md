@@ -268,7 +268,11 @@ took its place.
   way or in a browser, and why. It did not come again in 20 runs of all of `browser-only` under that load, nor
   in 1,996 of J19 alone. The app goes on through the meeting point after 3 s (`WELCOME_WITHIN` in
   `src/collab/sharing.ts`), so such a journey passes: the console of the guest's page then says "The direct
-  connection to the one who shares opened, and no answer came over it within 3 seconds." A guest joins with
+  connection to the one who shares opened, and no answer came over it within 3 seconds." Where a journey of J19 or
+  J191 hears that, it stays green and says so, so that the cause can still be found: an annotation "silent way" in
+  the report, and what every browser had sent and heard until then in `silent-way-1-first.txt` (and
+  `-other-1`), which also stand in the run's log, as the files of a green check go with its container. Search the
+  log for "A direct way was silent". A journey that makes such a way itself says so first (`silentOnPurpose`). A guest joins with
   `editor.join`, which waits for that way too: the 5 s of a plain `expect` are for a page that is there.
 - The viewer (J80) is its own build: Playwright serves it with `e2e/serve-viewer` (port 4175,
   `e2e/support/viewer.ts`) beside the server, and a journey hands it a file through

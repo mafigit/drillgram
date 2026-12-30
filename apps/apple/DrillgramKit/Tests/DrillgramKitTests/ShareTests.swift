@@ -31,13 +31,23 @@ import Testing
     return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").map(String.init)
   }
 
-  @Test func everyJourneyIsInOneShareOfFour() throws {
+  /// GitHub gives five Macs at a time: five shares, as the workflow's matrix lists them.
+  static let count = 5
+
+  @Test func everyJourneyIsInOneShareOfFive() throws {
     let all = try classes()
     #expect(all.count >= 20)
-    let shares = try (1...4).map { try share($0, of: 4) }
-    #expect(shares.allSatisfy { !$0.isEmpty }, "four shares, none empty")
+    let shares = try (1...Self.count).map { try share($0, of: Self.count) }
+    #expect(shares.allSatisfy { !$0.isEmpty }, "five shares, none empty")
     #expect(Set(shares.flatMap { $0 }) == all, "none left out, none made up")
     #expect(shares.flatMap { $0 }.count == all.count, "none in two")
+  }
+
+  /// The workflow plays the shares this test holds, each once.
+  @Test func theWorkflowPlaysEveryShare() throws {
+    let workflow = try String(contentsOf: repository.appendingPathComponent(".github/workflows/apple.yml"), encoding: .utf8)
+    let listed = (1...Self.count).map { "\($0)/\(Self.count)" }.joined(separator: ", ")
+    #expect(workflow.contains("share: [\(listed)]"), "the matrix: [\(listed)]")
   }
 
   /// The seconds the shares are made by (`bin/shares --timed`): of every class, and of no class gone.

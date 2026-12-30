@@ -1,0 +1,42 @@
+{
+  "name": "Drillgram",
+  "subtitle": "Diagrams of software, drawn on one model",
+  "iconURL": "https://raw.githubusercontent.com/mafigit/drillgram/main/apps/web/public/pwa-512x512.png",
+  "website": "https://github.com/mafigit/drillgram",
+  "apps": [
+    {
+      "name": "Drillgram",
+      "bundleIdentifier": "org.inagile.drillgram",
+      "developerName": "Drillgram",
+      "localizedDescription": "Opens and edits workspaces kept in Files, without a server or an account. Unsigned: the installer signs it with your own Apple account.",
+      "iconURL": "https://raw.githubusercontent.com/mafigit/drillgram/main/apps/web/public/pwa-512x512.png",
+      "versions": [
+        {
+          "version": "0.1.63",
+          "buildVersion": "63",
+          "date": "2026-12-30T15:55:58.222Z",
+          "localizedDescription": "Built from https://github.com/mafigit/drillgram/commit/f2d3fea5513548b0c8229293e44ee6797b9a6ff8",
+          "downloadURL": "https://github.com/mafigit/drillgram/releases/download/app/Drillgram-0.1.63.ipa",
+          "size": 12253708,
+          "sha256": "43ff8ce6308af094cb325357b04da04c78ac463cf929fe2f462fbacd34537801",
+          "minOSVersion": "18.0"
+        },
+        {
+          "version": "0.1.60",
+          "buildVersion": "60",
+          "date": "2026-12-30T14:31:56.485Z",
+          "localizedDescription": "Built from https://github.com/mafigit/drillgram/commit/57952bfd94d54287de0d2c748031435de8474b2e",
+          "downloadURL": "https://github.com/mafigit/drillgram/releases/download/app/Drillgram-0.1.60.ipa",
+          "size": 12227639,
+          "sha256": "ba3c5649142561d2ad7a8c6241890e1fbf4163de534391925d09bfb2731f23ea",
+          "minOSVersion": "18.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

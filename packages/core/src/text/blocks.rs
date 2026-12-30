@@ -17,11 +17,12 @@
 //! In a picture a task's box and wide code are drawn plainly, without the machine's own look or a
 //! bar, and a picture (`![…](…)`) is only its words: how large it is nobody knows before it is
 //! loaded. How tall a card is made is said only where every browser agrees (`unported` elsewhere):
-//! not with pictures, a table, an empty list item or one whose first block is not text (where its
+//! not with pictures, an empty list item or one whose first block is not text (where its
 //! marker stands then), a block of code wider than a card whose height matters (a scrollbar may
 //! take room under it). Lines break where Chromium breaks them (`breaks.rs`), but for the scripts a
 //! browser breaks by a dictionary (Thai, Lao, Khmer, Burmese): there a card may be a step of 20 px
-//! higher or lower than the page's.
+//! higher or lower than the page's. The columns of a table share its width as Chromium shares it; WebKit
+//! and Firefox do it a little otherwise, and there too a card may be some steps off (`cardTables.spec.ts`).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -339,7 +340,6 @@ impl Layout<'_> {
                 self.list(list, at, width, &its)
             }
             Block::Table(rows, aligns) => {
-                self.refused("a table")?;
                 self.table(rows, aligns, at, width, &style.sized(TABLE_SIZE))
             }
         }
@@ -754,6 +754,7 @@ impl Layout<'_> {
         let line = LINE * style.font.size;
         let letters = baseline(style.font.size, line);
         let full = width.max(wide.iter().sum::<f64>() + 1.0);
+        self.reaches(at.x + full);
         let rule = |y: f64| Item::rect(at.x, y, full, 1.0).fill(BORDER);
         let mut rules = Vec::new();
         let mut height = 0.0;
@@ -767,6 +768,13 @@ impl Layout<'_> {
             let lines = flowed.iter().map(Vec::len).max().unwrap_or(0) as f64;
             let tall = lines * line + 2.0 * TABLE_PAD_Y + 1.0;
             let y = at.y + height;
+            // A table stands on the ground of its first row, not on its letters: what is in its
+            // cells is in their middle.
+            first = first.or(Some(1.0 + TABLE_PAD_Y + lines * line));
+            height += tall;
+            if self.heights.is_some() {
+                continue;
+            }
             if i == 0 {
                 self.items
                     .push(Item::rect(at.x, y, full, tall).fill(GROUND));
@@ -782,10 +790,6 @@ impl Layout<'_> {
                 }
                 left += wide;
             }
-            // A table stands on the ground of its first row, not on its letters: what is in its
-            // cells is in their middle.
-            first = first.or(Some(1.0 + TABLE_PAD_Y + lines * line));
-            height += tall;
         }
         rules.push(rule(at.y + height));
         let mut x = at.x;
@@ -793,7 +797,9 @@ impl Layout<'_> {
             x += wide;
             rules.push(Item::rect(x, at.y, 1.0, height + 1.0).fill(BORDER));
         }
-        self.items.extend(rules);
+        if self.heights.is_none() {
+            self.items.extend(rules);
+        }
         Ok(Laid {
             height: height + 1.0,
             first,

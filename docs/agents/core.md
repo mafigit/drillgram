@@ -841,11 +841,18 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   do, not where text.ts does: at collapsible blanks and between any two signs Chromium breaks
   between (`breaks.rs`, a table measured there, the same as apps/web `scene/lineBreaks.ts`); a word
   too long anywhere where the probe says so. The text of each font in a line is made up to 1/64 px,
-  the browsers' unit, and a line may be one unit over its room. Not yet, `{unported: why}`: a table, a
+  the browsers' unit, and a line may be one unit over its room. Not yet, `{unported: why}`: a
   picture, an item of a list that starts with neither text nor a list. A text
   slanted in a font no face of the core draws is measured upright, as in the picture; the browsers
   draw Greek so (in a quote too) in a slanted face of the font they fall back to, and 4 cards of 5,173 are a step of 20 px
   lower there. Code in a code element's text is as high as in Chromium (14.4375 px a line; WebKit's are 14.5).
+- **A Markdown table on a card** (`js/__tests__/cardTables.spec.ts`, 2026-12-30): its columns share the width
+  as Chromium shares it, by the least and the most each needs; a row with nothing in its cells is its padding
+  alone. In Chromium 2 of 500 cards with ordinary tables and none of 1,200 with harsh ones have
+  another room, by a step of 20 px; in Firefox 3 and 74. WebKit has another on 72 and 189, one or two steps of
+  the ordinary ones: the core is held to Chromium. Until then such a card had no room at all (`{unported}`), and
+  a box with a table in its description was not saved. A cell is measured sign by sign for the least it needs:
+  one of 8,000 characters takes 0.3 s, one of 30,000 takes 4 s.
 - **Other scripts on a card** (`js/__tests__/cardSigns.spec.ts`, 2026-12-29): a card in emoji or with wide
   spaces has the room Chromium gives it, but for the slash below. One in Chinese, Japanese, Korean or with soft
   hyphens has another on one card in a hundred, by a step of 20 px (Japanese up to two), and one in Thai (one card in four, by up to

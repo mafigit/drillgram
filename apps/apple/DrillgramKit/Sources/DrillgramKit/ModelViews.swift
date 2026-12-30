@@ -36,8 +36,6 @@ extension Session {
       public let key, id, name, type, says, about: String
       public let deployed: Bool
       public let children: [Line]
-      /// Its key: a box deployed in a node stands there beside where it stands as itself.
-      public var lineID: String { key }
     }
   }
 

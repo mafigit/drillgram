@@ -87,59 +87,24 @@ struct ModelViewSheet: View {
   // MARK: The matrix
 
   @ViewBuilder private var matrixShown: some View {
-    Group {
+    VStack(spacing: 0) {
       if let matrix {
-        ScrollView([.horizontal, .vertical]) {
-          VStack(alignment: .leading, spacing: 12) {
-            Text(matrix.about).font(.footnote).foregroundStyle(.secondary)
-            Toggle(matrix.hides, isOn: $hideEmpty).fixedSize()
-            if let none = matrix.none {
-              Text(none).foregroundStyle(.secondary)
-            } else {
-              grid(matrix)
-            }
-          }
-          .padding()
+        VStack(alignment: .leading, spacing: 8) {
+          Text(matrix.about).font(.footnote).foregroundStyle(.secondary)
+          Toggle(matrix.hides, isOn: $hideEmpty).fixedSize()
+          if let none = matrix.none { Text(none).foregroundStyle(.secondary) }
         }
+        .padding([.horizontal, .top])
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if matrix.none == nil { MatrixGrid(matrix: matrix) { picked = Picked(title: $0.title, lines: $0.lines) } }
+        Spacer(minLength: 0)
       } else {
-        ProgressView()
+        ProgressView().frame(maxHeight: .infinity)
       }
     }
     .navigationTitle(matrix?.title ?? "")
     .task(id: hideEmpty) {
       do { matrix = try await session.dependencyMatrix(hideEmpty: hideEmpty) } catch { failed(said(error)) }
-    }
-  }
-
-  private func grid(_ matrix: Session.Matrix) -> some View {
-    Grid(alignment: .center, horizontalSpacing: 4, verticalSpacing: 4) {
-      GridRow {
-        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-        ForEach(matrix.columns) { column in
-          Text(column.name).font(.caption.bold()).lineLimit(2).frame(width: 72)
-        }
-      }
-      ForEach(matrix.rows) { row in
-        GridRow {
-          Text(row.name).font(.caption.bold()).frame(maxWidth: 160, alignment: .leading)
-          ForEach(Array(matrix.columns.enumerated()), id: \.element.id) { at, _ in
-            cell(row.cells.first { $0.column == at }, own: row.own == at)
-          }
-        }
-      }
-    }
-  }
-
-  @ViewBuilder private func cell(_ cell: Session.Matrix.Cell?, own: Bool) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 6)
-    if let cell {
-      Button { picked = Picked(title: cell.title, lines: cell.lines) } label: {
-        Text("\(cell.count)").frame(width: 72, height: 36).background(Color.accentColor.opacity(0.18), in: shape)
-      }
-      .accessibilityLabel(cell.says)
-    } else {
-      shape.fill(own ? Color.secondary.opacity(0.25) : Color.secondary.opacity(0.06)).frame(width: 72, height: 36)
-        .accessibilityHidden(true)
     }
   }
 
@@ -193,4 +158,75 @@ struct ModelViewsAsked: Equatable {
   let session: ObjectIdentifier?
   let place: Session.Place?
   let locked: Bool?
+}
+
+/// The dependency matrix, made as it is scrolled to (rows in a `LazyVStack`, each row's cells painted
+/// at once, a button only on a cell with a count), so that 200 boxes do not hold the app: the names
+/// of the columns stay on top and those of the rows on the left while it is scrolled, as on the web.
+struct MatrixGrid: View {
+  let matrix: Session.Matrix
+  let press: (Session.Matrix.Cell) -> Void
+  @State private var left: CGFloat = 0
+  private let cell = CGSize(width: 72, height: 36), gap: CGFloat = 4, names: CGFloat = 176
+
+  var body: some View {
+    ScrollView([.horizontal, .vertical]) {
+      LazyVStack(alignment: .leading, spacing: gap, pinnedViews: [.sectionHeaders]) {
+        Section {
+          ForEach(matrix.rows) { row in rowShown(row) }
+        } header: {
+          head
+        }
+      }
+    }
+    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, now in left = max(0, now) }
+  }
+
+  private var width: CGFloat { CGFloat(matrix.columns.count) * (cell.width + gap) }
+
+  private var head: some View {
+    LazyHStack(alignment: .bottom, spacing: gap) {
+      Color.clear.frame(width: names, height: 1)
+      ForEach(matrix.columns) { column in
+        Text(column.name).font(.caption.bold()).lineLimit(2).multilineTextAlignment(.center).frame(width: cell.width)
+          .accessibilityIdentifier("column: \(column.name)")
+      }
+    }
+    .padding(.vertical, 6)
+    .background(.background)
+    .overlay(alignment: .leading) { Color.clear.frame(width: names).background(.background).offset(x: left) }
+  }
+
+  private func rowShown(_ row: Session.Matrix.Row) -> some View {
+    HStack(spacing: gap) {
+      Color.clear.frame(width: names, height: cell.height)
+      ZStack(alignment: .topLeading) {
+        SwiftUI.Canvas { context, _ in
+          for at in matrix.columns.indices {
+            let place = CGRect(x: CGFloat(at) * (cell.width + gap), y: 0, width: cell.width, height: cell.height)
+            let filled = row.own == at ? Color.secondary.opacity(0.25) : Color.secondary.opacity(0.06)
+            context.fill(Path(roundedRect: place, cornerRadius: 6), with: .color(filled))
+          }
+        }
+        .frame(width: width, height: cell.height)
+        .accessibilityHidden(true)
+        ForEach(row.cells, id: \.column) { one in
+          Button { press(one) } label: {
+            Text("\(one.count)").frame(width: cell.width, height: cell.height)
+              .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
+          }
+          .accessibilityLabel(one.says)
+          .offset(x: CGFloat(one.column) * (cell.width + gap))
+        }
+      }
+    }
+    .overlay(alignment: .leading) {
+      Text(row.name).font(.caption.bold()).lineLimit(2)
+        .padding(.leading)
+        .frame(width: names, height: cell.height, alignment: .leading)
+        .background(.background)
+        .offset(x: left)
+        .accessibilityIdentifier("row: \(row.name)")
+    }
+  }
 }

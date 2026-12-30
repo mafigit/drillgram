@@ -150,7 +150,9 @@ one simulator, shut down after use.
   "New sequence diagram" stay where the app has them. Each read-only, also while locked, every word
   the core's: the tree (`modelTree`, its filter asked again as it is typed), the matrix of the box
   the open view is of (`dependencyMatrix`, "Hide empty rows and columns"; a cell lists its
-  connections), the requirements (`requirements`, an owner before what is nested in it). A box
+  connections; made as it is scrolled to, the names of rows and columns kept in sight as on the
+  web: 200 boxes held the iPad mini 27.2 26 s as a plain `Grid`, now 0.2 s, the sheet's own
+  coming up over that canvas 0.18 s, `MatrixGrid`), the requirements (`requirements`, an owner before what is nested in it). A box
   pressed in the tree, the grid or the graph opens where `boxShownAt` says, its card selected
   (`ModelViewSheet`, `ModelViewsJourney`).
 - "Model graph" under View (J98): the whole model as a graph, read-only, also while locked. What it

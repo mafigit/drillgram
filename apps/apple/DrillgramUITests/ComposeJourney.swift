@@ -8,24 +8,50 @@ import XCTest
 
   override func setUp() async throws {
     continueAfterFailure = false
+  }
+
+  func launch() {
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
   }
 
-  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
-
-  func testAServiceNotInTheModelIsAdded() {
+  /// Editing, Web Shop's panel of the comparison open.
+  func openThePanel() {
     app.buttons["Edit"].tap()
     XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
     card("Web Shop").tap()
     let offered = app.buttons["Compare with Docker Compose"]
     XCTAssertTrue(offered.waitForExistence(timeout: Journey.patience), "a software system with containers offers it")
     offered.tap()
+    XCTAssertTrue(app.textViews["Docker Compose"].waitForExistence(timeout: Journey.patience), "its panel")
+  }
+
+  /// A Compose file opened from Files into the field (given by its path, as the picker would).
+  func testAComposeFileIsOpenedIntoTheField() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).yaml")
+    try Data("services:\n  mailer:\n    image: acme/mailer:2\n".utf8).write(to: file)
+    app.launchEnvironment["DRILLGRAM_IMPORT_FILE"] = file.path
+    launch()
+    openThePanel()
+    app.buttons["Open a file"].tap()
+    let compare = app.buttons["Compare"]
+    XCTAssertTrue(compare.waitForEnabled(), "the file in the field")
+    compare.tap()
+    XCTAssertTrue(app.buttons["Add mailer"].waitForExistence(timeout: Journey.patience), "compared")
+  }
+
+  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
+
+  func testAServiceNotInTheModelIsAdded() {
+    launch()
+    openThePanel()
     let file = app.textViews["Docker Compose"]
-    XCTAssertTrue(file.waitForExistence(timeout: Journey.patience), "its panel")
     file.tap()
     file.typeText("services:\n  mailer:\n    image: acme/mailer:2\n")
-    // Pressable once the field holds the text: it comes after the keys.
+    // Pressed once the field holds all of the file: its text comes after the keys, and Compare is
+    // pressable from the first letter on.
+    let whole = Expected(predicate: NSPredicate(format: "value CONTAINS 'acme/mailer:2'"), object: file)
+    XCTAssertEqual(Waiter().wait(for: [whole], timeout: Journey.patience), .completed, "the file typed")
     let compare = app.buttons["Compare"]
     XCTAssertTrue(compare.waitForEnabled(), "Compare, the file typed")
     compare.tap()

@@ -8,22 +8,26 @@
 // Then `lines_laid`, which asks no session, against the web laying the same (lib/lineRouter.ts `layLines`,
 // components/canvas/routeLabels.ts) with the engine's own module: every route and every label's place, laid
 // once more where the lines took the frame of the opened box further, and the lines to that frame.
+// And `export_diagram` as SVG in a session opened with `lines`, which lays them itself (J201), against the web's
+// SVG with its lines laid, to the letter.
 // `LINES_LAID_COUNTS=<file>` writes what was compared there, from which the floors are set.
 import { appendFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { emptyWorkspace, openView } from '@drillgram/model'
+import { ROOT_VIEW_ID, emptyWorkspace, openView } from '@drillgram/model'
 import type { View, ViewGroup, Workspace } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { layLines } from '../../../../apps/web/src/lib/lineRouter'
 import { framesOff, routeWithClearLabels } from '../../../../apps/web/src/components/canvas/routeLabels'
 import { frameLinesOf, frameRouteRequestOf, outsideOf } from '../../../../apps/web/src/scene/frameLines'
 import { routeRequestOfView } from '../../../../apps/web/src/scene/routes'
-import { viewPartsOf } from '../../../../apps/web/src/scene/scene'
+import { sceneOfView, viewPartsOf } from '../../../../apps/web/src/scene/scene'
+import { displayListOf } from '../../../../apps/web/src/scene/drawing'
+import { svgOf } from '../../../../apps/web/src/export/svg'
 import { LayoutEngineError, loadLayoutEngine } from '../../../layout/js/index'
 import type { LayoutEngine } from '../../../layout/js/index'
 import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
-import type { ClientMeasure, Core } from '../index'
+import type { ClientMeasure, Core, LinesLaid } from '../index'
 import { among, drawnFor, seeded } from './byName'
 import type { Random } from './byName'
 import { clientCounting, coreMeasured, referenceInput, referenceMeasure } from './coreMeasure'
@@ -67,8 +71,8 @@ function askedOnTheWeb(ws: Workspace, view: string) {
   }
 }
 
-/** The lines of a view as the web lays them (own-diagram/page.ts `withLinesLaid`), all of them at once; and how often the frame was laid for anew. */
-function laidOnTheWeb(ws: Workspace, view: string) {
+/** The lines of a view as the web lays them (own-diagram/page.ts `withLinesLaid`), all of them at once; `again`: once more where they took the frame further. */
+function laidOnTheWeb(ws: Workspace, view: string, again = true) {
   const input = referenceInput(ws, measure)
   const { labelSize } = input
   const asking = routeRequestOfView(ws, view, viewPartsOf(ws, view, input).lines, { labelSize, textWidth })
@@ -84,7 +88,7 @@ function laidOnTheWeb(ws: Workspace, view: string) {
   }
   if (asking) {
     unlessRefused(() => {
-      input.routes = layLines(asking, ({ request, keepOff }) => {
+      input.routes = layLines(again ? asking : { ...asking, grown: () => undefined }, ({ request, keepOff }) => {
         rounds++
         return routeWithClearLabels(engine, request, (i) => (keepOff ? framesOff(keepOff, i) : []))
       }).found
@@ -98,7 +102,7 @@ function laidOnTheWeb(ws: Workspace, view: string) {
       input.frameRoutes = new Map(toFrame.routed.map((line, i) => [line.key, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }]))
     })
   }
-  return { rounds, refused, laid: { routes: Object.fromEntries(input.routes), frameRoutes: Object.fromEntries(input.frameRoutes) } }
+  return { rounds, refused, laid: { routes: Object.fromEntries(input.routes), frameRoutes: Object.fromEntries(input.frameRoutes) } as LinesLaid }
 }
 
 /** The lines of a view laid by the core and by the web, where the diagram is no larger than `most` cards by lines. */
@@ -328,5 +332,107 @@ describe('the lines of a view laid (#112, #119)', () => {
   it('are none where nothing is asked, and a request that is none is said to be none', () => {
     expect(core.linesLaid({})).toEqual({ routes: {}, frameRoutes: {} })
     expect(() => core.linesLaid({ lines: {} } as never)).toThrow('the request is no lines to lay')
+  })
+})
+
+/** A view as an SVG, drawn by the web from its lines as given (export/svg.ts), with no fonts and no pictures of icons. */
+function svgOnTheWeb(ws: Workspace, view: string, laid: LinesLaid = { routes: {}, frameRoutes: {} }) {
+  const input = referenceInput(ws, measure, { frameRoutes: new Map(Object.entries(laid.frameRoutes)) }, laid.routes)
+  return svgOf(displayListOf(sceneOfView(ws, view, input), { measure, icons: new Set() }), { fonts: [], icons: new Map() })
+}
+
+type Svg = { file_name: string; format: string; text: string; note?: string }
+/** `export_diagram` as SVG on a view, in a session that lays the lines itself (`lines`) or does not. */
+function exported(ws: Workspace, view: string, lines: boolean): Svg | undefined {
+  const handle = core.sessions.open({ base: ws, lines })
+  if (typeof handle !== 'number') return undefined
+  try {
+    core.sessions.set(handle, { view })
+    const said = core.sessions.tool(handle, 'export_diagram', { format: 'svg' }, {}, client)
+    return 'answer' in said ? (said.answer as Svg) : undefined
+  } finally {
+    core.sessions.free(handle)
+  }
+}
+
+/** So many boxes in rows, a line from each to the next and to the one under it, with a label. */
+function rows(count: number): Workspace {
+  const empty = emptyWorkspace()
+  const ids = Array.from({ length: count }, (_, i) => `b${i}`)
+  const objects = ids.map((id) => ({ id, kind: 'softwareSystem', name: id }))
+  const line = (from: number, to: number) => ({ id: `${from}-${to}`, from: `b${from}`, to: `b${to}`, label: 'Reads from' })
+  const connections = ids.flatMap((_, i) => [i + 1, i + 8].filter((to) => to < count).map((to) => line(i, to)))
+  const positions = Object.fromEntries(ids.map((id, i) => [id, { x: (i % 8) * 320, y: Math.floor(i / 8) * 260 }]))
+  return openView({ ...empty, model: { objects, connections }, views: [{ ...empty.views[0]!, positions, connections: connections.map(({ id }) => id) }] } as unknown as Workspace, ROOT_VIEW_ID)
+}
+
+describe('a diagram as SVG with its lines laid, for an agent without a browser (J201)', () => {
+  it('is the web’s to the letter', () => {
+    const counts: Counts = {}
+    const compare = (name: string, ws: Workspace, view: string) => {
+      const ours = exported(ws, view, true)
+      if (!ours) return add(counts, 'unported')
+      const { laid, refused } = laidOnTheWeb(ws, view)
+      if (refused > 0) add(counts, 'refused')
+      expect(ours.note, name).toBe(refused > 0 ? 'Some lines are drawn simply, with one bend at most: boxes on this diagram touch or overlap, and no lines are laid around those.' : undefined)
+      if (ours.text !== svgOnTheWeb(ws, view, laid)) expect.fail(`${name}: another SVG`)
+      add(counts, 'svgs')
+      if (Object.keys(laid.routes).length > 0) add(counts, 'withLines')
+      // What laying them changes: without it these would be other pictures.
+      if (Object.keys(laid.routes).length > 0 && ours.text !== exported(ws, view, false)?.text) add(counts, 'other')
+      if (Object.keys(laid.frameRoutes).length > 0) add(counts, 'withFrameLines')
+      return undefined
+    }
+    for (const { name, ws, view } of views((start) => (among(`svg ${start}`, 0.05) ? 'shaken' : undefined))) compare(name, ws, view)
+    const random = seeded(412)
+    for (let run = 0; run < 30; run++) {
+      const { ws, view } = interconnected(random)
+      if (ws.views.at(-1)!.connections.length <= 12) compare(`run ${run}`, ws, view)
+    }
+    expectFloors('svg', counts, { svgs: 380, withLines: 110, other: 100, withFrameLines: 13 })
+  })
+
+  it('says where the engine lays none, as boxes overlap', () => {
+    const empty = emptyWorkspace()
+    const objects = [
+      { id: 'shop', kind: 'softwareSystem', name: 'Shop' },
+      { id: 'api', kind: 'container', name: 'API', parent: 'shop' },
+      { id: 'ann', kind: 'person', name: 'Ann' },
+      { id: 'bob', kind: 'person', name: 'Bob' },
+    ]
+    const connections = ['ann', 'bob'].map((from) => ({ id: from, from, to: 'shop', label: 'Buys from' }))
+    const seen = (bob: number) => openView({ ...empty, model: { objects, connections }, views: [...empty.views, { id: 'inside', scope: 'shop', positions: { api: { x: 0, y: 0 }, ann: { x: 0, y: -500 }, bob: { x: bob, y: -480 } }, connections: [] }] } as unknown as Workspace, 'inside')
+    expect(exported(seen(400), 'inside', true)!.note).toBeUndefined()
+    const said = exported(seen(40), 'inside', true)!
+    expect(said.note).toBe('Some lines are drawn simply, with one bend at most: boxes on this diagram touch or overlap, and no lines are laid around those.')
+    expect(said.text).toBe(svgOnTheWeb(seen(40), 'inside'))
+  })
+
+  it('is laid once where a second round for the frame would take too long, and says so', () => {
+    // 20 boxes in an opened one, 80 lines: 80 * 80 * (40 + 21) is within the limit once and not twice.
+    const empty = emptyWorkspace()
+    const ids = Array.from({ length: 20 }, (_, i) => `b${i}`)
+    const objects = [{ id: 'shop', kind: 'softwareSystem', name: 'Shop' }, ...ids.map((id) => ({ id, kind: 'container', name: id, parent: 'shop' }))]
+    const connections = Array.from({ length: 80 }, (_, i) => ({ id: `c${i}`, from: `b${i % 20}`, to: `b${(i * 7 + 3 + Math.floor(i / 20)) % 20}`, label: 'Reads from' })).filter((line) => line.from !== line.to)
+    const positions = Object.fromEntries(ids.map((id, i) => [id, { x: (i % 5) * 320, y: Math.floor(i / 5) * 260 }]))
+    const ws = openView({ ...empty, model: { objects, connections }, views: [...empty.views, { id: 'inside', scope: 'shop', positions, connections: connections.map(({ id }) => id) }] } as unknown as Workspace, 'inside')
+    const said = exported(ws, 'inside', true)!
+    expect(said.note).toBe(
+      `The lines are laid around the boxes, but some labels may lie on the line or the name of the frame: the lines made the frame larger, and this diagram is too large to lay them once more for that here (21 boxes and names of frames, ${connections.length} lines). An SVG exported in the app has them so.`,
+    )
+    expect(said.text).toBe(svgOnTheWeb(ws, 'inside', laidOnTheWeb(ws, 'inside', false).laid))
+  })
+
+  it('has simple lines where the diagram is too large to lay them, and says so', () => {
+    const large = rows(96)
+    const said = exported(large, ROOT_VIEW_ID, true)!
+    expect(said.text).toBe(svgOnTheWeb(large, ROOT_VIEW_ID))
+    expect(said.note).toBe(
+      'The lines are drawn simply, with one bend at most, so some may run behind boxes and labels may lie on them: this diagram is too large to lay its lines around the boxes here (96 boxes and names of frames, 183 lines). An SVG exported in the app has them laid.',
+    )
+    // The same without the switch, where nothing is said: the client lays them itself.
+    expect(exported(large, ROOT_VIEW_ID, false)).toEqual({ file_name: said.file_name, format: 'svg', text: said.text })
+    // The same diagram gives the same file, whatever else runs meanwhile.
+    expect(exported(large, ROOT_VIEW_ID, true)).toEqual(said)
   })
 })

@@ -1639,9 +1639,11 @@ extension CanvasView {
 
   @objc private func pushed() {
     guard case .line? = dragging, let pan = movingRecognizer else { edgeLink?.invalidate(); edgeLink = nil; return }
-    var offset = scroll.contentOffset
-    offset.x += edgePush.dx
-    offset.y += edgePush.dy
+    let inset = scroll.adjustedContentInset
+    let offset = Moving.pushed(scroll.contentOffset, by: edgePush, content: scroll.contentSize, view: scroll.bounds.size,
+                               insets: (inset.top, inset.left, inset.bottom, inset.right))
+    // At the canvas's end it stands, the hand still at the edge.
+    guard offset != scroll.contentOffset else { return }
     scroll.contentOffset = offset
     // The finger stands still on the screen while the canvas goes under it.
     if let down = downAt {

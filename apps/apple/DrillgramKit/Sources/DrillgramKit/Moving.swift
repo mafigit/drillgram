@@ -6,6 +6,17 @@ import CoreGraphics
 /// are the core's (`session_look`'s `drag` and `drop`, `pull_box`; `Dragging`); this only says
 /// what the hand did.
 public enum Moving {
+  /// Where the view goes with a line held at its edge (J194), pushed `by`: no further than the
+  /// scroll view allows (its content, its size and its insets), so that nothing jumps back when
+  /// the line is let go and it does not run on over nothing, as the web's canvas, which has no end,
+  /// does.
+  public static func pushed(_ offset: CGPoint, by: CGVector, content: CGSize, view: CGSize,
+                            insets: (top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat)) -> CGPoint {
+    let least = CGPoint(x: -insets.left, y: -insets.top)
+    let most = CGPoint(x: max(least.x, content.width + insets.right - view.width), y: max(least.y, content.height + insets.bottom - view.height))
+    return CGPoint(x: min(max(offset.x + by.dx, least.x), most.x), y: min(max(offset.y + by.dy, least.y), most.y))
+  }
+
   /// A step of the grid, in canvas pixels (`SNAP_GRID`): what Shift and an arrow key move by, and
   /// VoiceOver's "Move left" and "Wider".
   public static let step: CGFloat = 20

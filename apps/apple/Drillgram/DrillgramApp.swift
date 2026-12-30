@@ -229,7 +229,11 @@ final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
       } else if let (recognisers, scroll) = met.removeValue(forKey: key), alone {
         line += "; met: " + recognisers.compactMap(\.it).map { "\(type(of: $0)) \(TouchWatch.said($0))" }.joined(separator: ", ")
         if let scroll = scroll?.it {
-          line += String(format: "; scroll offset (%.0f, %.0f), zoom %.2f, pan %@", scroll.contentOffset.x, scroll.contentOffset.y, scroll.zoomScale, TouchWatch.said(scroll.panGestureRecognizer))
+          let inset = scroll.adjustedContentInset
+          line += String(format: "; scroll offset (%.0f, %.0f) of content (%.0f, %.0f) in (%.0f, %.0f) inset (%.0f, %.0f, %.0f, %.0f), zoom %.2f, pan %@",
+                         scroll.contentOffset.x, scroll.contentOffset.y, scroll.contentSize.width, scroll.contentSize.height,
+                         scroll.bounds.width, scroll.bounds.height, inset.top, inset.left, inset.bottom, inset.right,
+                         scroll.zoomScale, TouchWatch.said(scroll.panGestureRecognizer))
         }
       }
       TouchWatch.seen.append(line)
@@ -741,7 +745,7 @@ struct WorkspaceScreen: View {
       // The web's "Add message" and a message's edit (J107): its ends, kind, operation, text and time.
       .sheet(item: $messageAsk) { asked in
         if let sequence {
-          MessageForm(shown: sequence, names: names, message: asked.message) { given in
+          MessageForm(shown: sequence, names: names, message: asked.message, ends: asked.ends) { given in
             messageAsk = nil
             guard var given else { return }
             if let message = asked.message {
@@ -2580,6 +2584,8 @@ struct WorkspaceScreen: View {
       let made = try await session.lineDropped(card, to: to, left: left)
       if let words = made.refused { failed = words }
       if let step = made.step { addingStep = StepAsk(offers: try await session.stepOffers(), along: step.connection, reverse: step.back) }
+      // On a sequence diagram the message between the two lifelines, asked in its form.
+      if let message = made.message { messageAsk = MessageAsk(message: nil, ends: (message.from, message.to)) }
       let now = try await session.shown()
       if let line = made.line {
         if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
@@ -5535,6 +5541,8 @@ struct SequenceShown: Equatable {
 struct MessageAsk: Identifiable {
   let id = UUID()
   let message: Session.Interaction.Message?
+  /// A new message's lifelines, from a line drawn between them (J194).
+  var ends: (from: String, to: String)? = nil
 }
 
 /// The panel of a sequence diagram (the web's InteractionPanel.vue, J107): its messages in their
@@ -5812,14 +5820,15 @@ struct MessageForm: View {
   @State private var at: String
   private var trimmed: String { text.trimmingCharacters(in: .whitespaces) }
 
-  init(shown: SequenceShown, names: [String: String], message: Session.Interaction.Message?, done: @escaping ([String: Any]?) -> Void) {
+  init(shown: SequenceShown, names: [String: String], message: Session.Interaction.Message?, ends: (from: String, to: String)? = nil,
+       done: @escaping ([String: Any]?) -> Void) {
     self.shown = shown
     self.names = names
     self.message = message
     self.done = done
     let lifelines = shown.interaction.lifelines
-    _from = State(initialValue: message?.from ?? lifelines.first ?? "")
-    _to = State(initialValue: message?.to ?? (lifelines.count > 1 ? lifelines[1] : lifelines.first ?? ""))
+    _from = State(initialValue: message?.from ?? ends?.from ?? lifelines.first ?? "")
+    _to = State(initialValue: message?.to ?? ends?.to ?? (lifelines.count > 1 ? lifelines[1] : lifelines.first ?? ""))
     _kind = State(initialValue: message?.kind ?? shown.panel.kinds.first?.kind ?? "sync")
     _operation = State(initialValue: message?.operation ?? "")
     _text = State(initialValue: message?.text ?? "")

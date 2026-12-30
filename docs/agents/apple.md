@@ -578,11 +578,14 @@ one simulator, shut down after use.
   its handle (`session_look`'s `connect`, its `from`: the middle of the right side), reaching 22
   points round it but never more than a quarter of the card, as a corner's handle. A drag from it
   draws the line at once to the finger, then from where to where the core says, with a ring on the
-  card that takes it (`makes`); within 40 points of the canvas's edge the view goes along; Escape
+  card that takes it (`makes`); within 40 points of the canvas's edge the view goes along, no further
+  than the scroll view allows (`Moving.pushed`; the web's canvas has no end and runs on); Escape
   calls it off. Let go (`connected` with the clock): one change, said in the history's words, the
-  line selected and its label next as "Connect to…"; on a flow the step along it (J13); a refusal on
-  the error card; on the empty canvas nothing. On a sequence diagram the core would make a message,
-  which the app does not take from a line yet.
+  line selected and its label next as "Connect to…"; on a flow the step along it (J13); on a sequence
+  diagram the form of "Add message" with its two lifelines; a refusal on the error card; on the empty
+  canvas nothing. No journey holds the edge yet: zoomed in on an iPad mini the push stopped where the
+  scroll view's content ends (1180 of a row some 2,650 points long by the cards' frames, which five
+  swipes did not change either), so whether the frames or the content size lag is still open.
 - The fields of Markdown (a box's Description, a sticky note's Text; a decision's later) are one
   view, `MarkdownField` (#122): a `UITextView`, every edit through `UITextInput` so that undo and
   autocorrect see it, one undo step a press. Over the keyboard a bar: Undo, Redo, Link, "Aa",

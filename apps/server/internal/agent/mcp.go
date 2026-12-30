@@ -83,6 +83,17 @@ type Reply struct {
 	Value  json.RawMessage
 	Error  string
 	Failed bool
+	// Picture is a PNG beside the value, where the server made one.
+	Picture *Picture
+}
+
+// Picture is a PNG in base64, in parts, which are sent as they are: a large one is in memory once.
+type Picture struct {
+	Base64 [][]byte
+	// Words are for the model to read beside it; "" for none.
+	Words string
+	// Sent is called once it is sent, or cannot be.
+	Sent func()
 }
 
 // Forward sends a call of a tool to the tab at once and gives a way to wait for its answer.
@@ -96,6 +107,9 @@ type Response struct {
 	Header [][2]string
 	Body   []byte
 	Stream bool
+	// Parts, where there are any, are the body in place of Body; Sent is called once they are sent, or cannot be.
+	Parts [][]byte
+	Sent  func()
 }
 
 // Serve answers one request to /mcp of an agent that is offered these tools, which forward runs.
@@ -210,7 +224,7 @@ func postLegacy(header func(string) string, body []byte, tools *Tools, forward F
 	}
 
 	// The calls go out in their order; the answers come back in the order of the requests.
-	var waits []func() []byte
+	var waits []func() said
 	for _, m := range messages {
 		if m.kind == kindRequest {
 			waits = append(waits, handle(m, tools, forward))
@@ -220,19 +234,57 @@ func postLegacy(header func(string) string, body []byte, tools *Tools, forward F
 		// Notifications and answers alone: taken, and nothing to say.
 		return Response{Status: http.StatusAccepted}
 	}
-	answers := make([][]byte, len(waits))
-	for i, wait := range waits {
-		answers[i] = wait()
+	if len(waits) == 1 {
+		return waits[0]().response()
 	}
-	out := answers[0]
-	if len(answers) > 1 {
-		out = append(append([]byte{'['}, joinJSON(answers)...), ']')
+	var all said
+	before := []byte{'['}
+	for _, wait := range waits {
+		one := wait()
+		all.parts, all.sent = append(append(all.parts, before), one.parts...), append(all.sent, one.sent...)
+		before = []byte{','}
 	}
-	return Response{Status: http.StatusOK, Header: [][2]string{{"Content-Type", jsonType}}, Body: out}
+	all.parts = append(all.parts, []byte{']'})
+	return all.response()
+}
+
+// said is an answer in parts, and what is to be called once they are sent.
+type said struct {
+	parts [][]byte
+	sent  []func()
+}
+
+func (s said) response() Response {
+	response := Response{Status: http.StatusOK, Header: [][2]string{{"Content-Type", jsonType}}}
+	if s.sent == nil {
+		response.Body = bytes.Join(s.parts, nil)
+		return response
+	}
+	response.Parts = s.parts
+	response.Sent = func() {
+		for _, sent := range s.sent {
+			sent()
+		}
+	}
+	return response
+}
+
+// hole is where a picture goes in an answer. Nothing stands before it that anybody else wrote.
+const hole = `"\u0000picture"`
+
+// with gives an answer with a reply's picture in its place.
+func with(reply Reply, answer []byte) said {
+	if reply.Picture == nil {
+		return said{parts: [][]byte{answer}}
+	}
+	before, after, _ := bytes.Cut(answer, []byte(hole))
+	parts := [][]byte{append(before[:len(before):len(before)], '"')}
+	parts = append(parts, reply.Picture.Base64...)
+	return said{parts: append(parts, []byte{'"'}, after), sent: []func(){reply.Picture.Sent}}
 }
 
 // handle answers one request: the tab is asked now, and the answer is written once it is there.
-func handle(m message, tools *Tools, forward Forward) func() []byte {
+func handle(m message, tools *Tools, forward Forward) func() said {
 	switch m.method {
 	case "initialize":
 		var params struct {
@@ -266,7 +318,10 @@ func handle(m message, tools *Tools, forward Forward) func() []byte {
 		// The tab checks the arguments against the tool's schema (agentTools.ts), with the
 		// words the SDK uses, and says what is wrong as its answer.
 		wait := forward(tool, args)
-		return func() []byte { return resultOf(m.id, toolResult(tool, wait())) }
+		return func() said {
+			reply := wait()
+			return with(reply, resultOf(m.id, toolResult(tool, reply)))
+		}
 	}
 	return now(errorOf(m.id, codeMethod, "Method not found"))
 }
@@ -318,6 +373,13 @@ func toolResult(tool string, reply Reply) ordered {
 	}
 	if reply.Value == nil {
 		return toolError("Drillgram could not run that tool.")
+	}
+	if reply.Picture != nil {
+		content := []ordered{{{"type", "image"}, {"data", json.RawMessage(hole)}, {"mimeType", "image/png"}}}
+		if reply.Picture.Words != "" {
+			content = append(content, ordered{{"type", "text"}, {"text", reply.Picture.Words}})
+		}
+		return ordered{{"content", content}, {"structuredContent", reply.Value}}
 	}
 	if tool == "export_diagram" {
 		var fields orderedRaw
@@ -373,7 +435,7 @@ func errorOf(id json.RawMessage, code int, text string) []byte {
 	return mustJSON(ordered{{"jsonrpc", "2.0"}, {"id", id}, {"error", ordered{{"code", code}, {"message", text}}}})
 }
 
-func now(answer []byte) func() []byte { return func() []byte { return answer } }
+func now(answer []byte) func() said { return func() said { return said{parts: [][]byte{answer}} } }
 
 // isJSON says whether a Content-Type is application/json, parameters aside.
 func isJSON(contentType string) bool {
@@ -561,17 +623,6 @@ func (o *orderedRaw) take(name string) (json.RawMessage, bool) {
 		}
 	}
 	return nil, false
-}
-
-func joinJSON(parts [][]byte) []byte {
-	var out []byte
-	for i, part := range parts {
-		if i > 0 {
-			out = append(out, ',')
-		}
-		out = append(out, part...)
-	}
-	return out
 }
 
 func mustJSON(value any) []byte {

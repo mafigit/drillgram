@@ -47,9 +47,16 @@ func (s *server) runTool(c fiber.Ctx, user store.User, token store.AccessToken, 
 	if err == nil {
 		value, err = json.Marshal(answer)
 	}
+	made, isPicture := answer.(picture)
 	if err != nil {
+		if isPicture {
+			made.sent()
+		}
 		slog.Error("a tool of an agent failed", "tool", name, "error", err)
 		return agent.Reply{Error: "Drillgram could not run that tool.", Failed: true}
+	}
+	if isPicture {
+		return agent.Reply{Value: value, Picture: &agent.Picture{Base64: made.base64, Words: made.words, Sent: made.sent}}
 	}
 	return agent.Reply{Value: value}
 }

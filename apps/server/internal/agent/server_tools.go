@@ -57,6 +57,9 @@ func sorted() (reading, changing []string) {
 // whichDiagram is the argument each of them has besides its own.
 var whichDiagram = json.RawMessage(`{"type":"string","minLength":1,"maxLength":2000,"description":"The workspace and the view to work in: diagram as open_workspace or open_view answered it."}`)
 
+// pictureSize is how large export_diagram paints a PNG (internal/paint/size.go).
+var pictureSize = json.RawMessage(`{"type":"string","enum":["model","full"],"description":"For png alone. model, as without it: at most 2,576 pixels a side and about 3.7 million in all, which is what a model sees of a picture; a larger one is made smaller before it looks. full: as the app exports it, twice the diagram's size, at most 16 million pixels, for a file that a person opens."}`)
+
 func serverList(offered []string) []byte {
 	var own, tabs []orderedRaw
 	for list, into := range map[*[]byte]*[]orderedRaw{&serverCatalogue: &own, &catalogue: &tabs} {
@@ -72,8 +75,8 @@ func serverList(offered []string) []byte {
 	return mustJSON(own)
 }
 
-// onTheServer is a tab's tool as the server offers it: told which diagram, and without the picture that
-// only a browser paints.
+// onTheServer is a tab's tool as the server offers it: told which diagram, and how large it paints
+// a picture.
 func onTheServer(tool orderedRaw) orderedRaw {
 	schema := objectOf(tool.get("inputSchema"))
 	properties := append(orderedRaw{{"diagram", whichDiagram}}, objectOf(schema.get("properties"))...)
@@ -85,8 +88,8 @@ func onTheServer(tool orderedRaw) orderedRaw {
 	}
 	switch textOf(tool.get("name")) {
 	case "export_diagram":
-		properties.set("format", json.RawMessage(strings.Replace(string(properties.get("format")), `"png",`, "", 1)))
-		tool.set("description", mustJSON(strings.Replace(textOf(tool.get("description")), "SysML v2, SVG, or a PNG image", "SysML v2 or SVG", 1)))
+		properties.set("size", pictureSize)
+		tool.set("description", mustJSON(textOf(tool.get("description"))+" A PNG comes as an image, as large as a model sees one: read_diagram says what is too small to read in it."))
 	case "search_icons":
 		tool.set("description", mustJSON(strings.Replace(textOf(tool.get("description")), "the custom sets of the user's libraries (this browser's, the space's). Each says where it is (app, workspace, browser or space)", "the custom sets of the library of the workspace's space, where the user is a member of that. Each says where it is (app, workspace or space). A library that only the user's browser holds is not among them", 1)))
 	case "arrange_diagram":

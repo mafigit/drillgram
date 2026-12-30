@@ -39,6 +39,15 @@ func (s *server) runOnLog(c fiber.Ctx, user store.User, token store.AccessToken,
 	if err != nil {
 		return nil, err
 	}
+	if tool == "export_diagram" {
+		full, rest, err := takeSize(tool, args)
+		if err != nil {
+			return nil, err
+		}
+		if args = rest; formatOf(args) == "png" {
+			return s.pictureOf(c, user, token, where, full)
+		}
+	}
 	began := time.Now()
 	for range runs {
 		answer, err := s.runOnce(c, user, token, where, tool, args)
@@ -73,53 +82,10 @@ func (s *server) runOnce(c fiber.Ctx, user store.User, token store.AccessToken, 
 	if agent.Changes(tool) && !mayEdit {
 		return nil, onlyViews
 	}
-	own := ""
-	if tool == "move_history" {
-		own = ownChange
-	}
 	var head int64
-	answer, err := s.core.Run(c.Context(), core.Call{
-		Person: user.ID, Name: workspace.Name, View: where.view, Tool: tool, Args: args, At: time.Now(), Own: own,
-		Titles: func() json.RawMessage { return s.icons.known().titles },
-		Give:   func(ctx context.Context, want core.Want) (any, error) { return s.give(ctx, user, workspace, want) },
-		Other:  s.others(user),
-		Log: func(ctx context.Context) ([]json.RawMessage, error) {
-			entries, err := s.store.LogWithin(ctx, workspace.ID, s.cfg.AgentWork.LogBytes)
-			if err != nil {
-				return nil, err
-			}
-			if len(entries) > 0 {
-				head = entries[len(entries)-1].Seq
-			}
-			if own != "" {
-				return vouched(entries, ownBy(entries, token.ID))
-			}
-			return vouched(entries, nameOf)
-		},
-	})
-	switch {
-	case errors.Is(err, core.ErrBusy):
-		return nil, refusal("The server is busy with other calls. Try again in a moment, one call after the other.")
-	case errors.Is(err, core.ErrTooLong) && (tool == "gather_workspaces" || tool == "update_from_sources"):
-		return nil, refusal("This took too long, so it was stopped: the workspaces to gather from are large, or many." + nothingChanged + " Gather fewer of them at once. " + inTheBrowser)
-	case errors.Is(err, core.ErrTooLong):
-		return nil, refusal("This took too long, so it was stopped: the workspace is large." + nothingChanged + " " + inTheBrowser)
-	case errors.Is(err, core.ErrSources):
-		return nil, tooMuchToGather
-	case errors.Is(err, store.ErrTooLarge), errors.Is(err, core.ErrNoRoom):
-		return nil, s.tooLarge(c.Context(), workspace.ID, err)
-	case errors.Is(err, core.ErrNoModule):
-		return nil, refusal("This server was built without what reads a diagram. " + inTheBrowser)
-	case errors.Is(err, core.ErrUnread):
-		return nil, refusal("This workspace holds a change of a later version of Drillgram, which this server cannot read.")
-	case err != nil:
+	answer, err := s.core.Run(c.Context(), s.callOf(user, token, workspace, where, tool, args, &head))
+	if err := s.toldOf(c.Context(), workspace.ID, tool, answer, err); err != nil {
 		return nil, err
-	case answer.NotOwn:
-		return nil, notOwn
-	case answer.Needs:
-		return nil, refusal("The server cannot do this by itself: " + answer.Refused + ". " + inTheBrowser)
-	case answer.Value == nil:
-		return nil, refusal(answer.Refused)
 	}
 	if len(answer.Entries) > 0 {
 		switch {
@@ -137,6 +103,62 @@ func (s *server) runOnce(c fiber.Ctx, user store.User, token store.AccessToken, 
 		return at(where, answer.Value)
 	}
 	return answer.Value, nil
+}
+
+// callOf is a tool to run on what a workspace's log has then; head is the number of its newest entry, once it is read.
+func (s *server) callOf(user store.User, token store.AccessToken, workspace store.Workspace, where diagram, tool string, args json.RawMessage, head *int64) core.Call {
+	own := ""
+	if tool == "move_history" {
+		own = ownChange
+	}
+	return core.Call{
+		Person: user.ID, Name: workspace.Name, View: where.view, Tool: tool, Args: args, At: time.Now(), Own: own,
+		Titles: func() json.RawMessage { return s.icons.known().titles },
+		Give:   func(ctx context.Context, want core.Want) (any, error) { return s.give(ctx, user, workspace, want) },
+		Other:  s.others(user),
+		Log: func(ctx context.Context) ([]json.RawMessage, error) {
+			entries, err := s.store.LogWithin(ctx, workspace.ID, s.cfg.AgentWork.LogBytes)
+			if err != nil {
+				return nil, err
+			}
+			if len(entries) > 0 {
+				*head = entries[len(entries)-1].Seq
+			}
+			if own != "" {
+				return vouched(entries, ownBy(entries, token.ID))
+			}
+			return vouched(entries, nameOf)
+		},
+	}
+}
+
+// toldOf is what an agent is told where the core did not do what it was asked; nil where it did.
+func (s *server) toldOf(ctx context.Context, workspace, tool string, answer core.Answer, err error) error {
+	switch {
+	case errors.Is(err, core.ErrBusy):
+		return refusal("The server is busy with other calls. Try again in a moment, one call after the other.")
+	case errors.Is(err, core.ErrTooLong) && (tool == "gather_workspaces" || tool == "update_from_sources"):
+		return refusal("This took too long, so it was stopped: the workspaces to gather from are large, or many." + nothingChanged + " Gather fewer of them at once. " + inTheBrowser)
+	case errors.Is(err, core.ErrTooLong):
+		return refusal("This took too long, so it was stopped: the workspace is large." + nothingChanged + " " + inTheBrowser)
+	case errors.Is(err, core.ErrSources):
+		return tooMuchToGather
+	case errors.Is(err, store.ErrTooLarge), errors.Is(err, core.ErrNoRoom):
+		return s.tooLarge(ctx, workspace, err)
+	case errors.Is(err, core.ErrNoModule):
+		return refusal("This server was built without what reads a diagram. " + inTheBrowser)
+	case errors.Is(err, core.ErrUnread):
+		return refusal("This workspace holds a change of a later version of Drillgram, which this server cannot read.")
+	case err != nil:
+		return err
+	case answer.NotOwn:
+		return notOwn
+	case answer.Needs:
+		return refusal("The server cannot do this by itself: " + answer.Refused + ". " + inTheBrowser)
+	case answer.Value == nil:
+		return refusal(answer.Refused)
+	}
+	return nil
 }
 
 // give gives a tool what it wants of its client: the app's icons, and what this person has now.

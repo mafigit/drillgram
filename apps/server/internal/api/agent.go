@@ -112,6 +112,9 @@ func answerMCP(c fiber.Ctx, tools *agent.Tools, forward agent.Forward, done <-ch
 		c.Set(header[0], header[1])
 	}
 	c.Status(answer.Status)
+	if answer.Parts != nil {
+		return sendParts(c, answer.Parts, answer.Sent)
+	}
 	if !answer.Stream {
 		return c.Send(answer.Body)
 	}

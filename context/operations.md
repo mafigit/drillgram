@@ -427,12 +427,14 @@ agent, show at once wherever the workspace is open, and are undone like any othe
 It finds the app's icons and, if you are a member of the workspace's space, those of that space's library; a library that only your browser has it does not see.
 It gathers a landscape from the workspaces you can open, and updates it (J99): up to 50 at once whose histories are 32 MiB together.
 For most questions a token that only reads is enough. **Revoke** ends a token at once. A new password of
-your own does not end your tokens; one that an admin sets you does. What it cannot do by itself (a PNG, an SVG with signs the server has no
+your own does not end your tokens; one that an admin sets you does. What it cannot do by itself (an SVG with signs the server has no
 font for, such as → or 注, a course, a very large workspace or arranging a very large diagram), it says, and a shared tab can.
 A card it writes with such signs may be one step (20 px; in Burmese two) too tall or too short for its text until it is resized or its description is changed.
 Arranging in the app places the cards anew, but does not fit them to their text. An SVG it makes by itself has the diagram's icons, as the app's
 export has, and its lines run round the cards as there. It carries no fonts, and on a very large diagram (about 90 lines between 40 cards, or 120 between a few)
 the lines are drawn with one bend at most and may cross a card: the agent is told so. Export it in the app where that matters.
+A PNG it paints by itself is as large as a model can see (2,576 pixels a side at most), or with `size` "full" as large as the app's. It has the arrows and the usual signs; in the place
+of any other the server has no font for (emoji, 注) stands a frame, and the agent is told which signs those are.
 
 A proxy that signs people in must let `/mcp` through to the server with its `Authorization` header as it came.
 
@@ -442,6 +444,7 @@ so a memory limit of 1 GiB holds; one that also syncs workspaces with git needs 
 Two at a time also keep up to two processor cores busy. An SVG with very many lines takes some 4 to 5 seconds of a core on a desktop machine, and a
 call is stopped after 20 seconds. So on a machine with a single slow core, or a container held to less than half a core, such an SVG may be refused as too long, and others who
 ask meanwhile are told after 10 seconds that the server is busy. Smaller diagrams are not affected. Give the server a whole core, better two, if agents make many pictures.
+PNGs take 64 MiB together at most, however many are asked for at once, and up to half the processor cores while they are painted. Who has no turn within 30 seconds is told so.
 
 ##### Behind a proxy that signs people in (an MCP portal)
 

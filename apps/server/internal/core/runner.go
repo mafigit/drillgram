@@ -20,6 +20,8 @@ import (
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/experimental"
+
+	"github.com/mafigit/drillgram/apps/server/internal/linear"
 )
 
 // built holds the module once it is built, and else a file that says so: Go takes in a folder that has
@@ -38,6 +40,9 @@ func module() []byte {
 
 // atOnce is how many calls run at a time, for everybody together.
 const atOnce = 2
+
+// memoryBytes is the most memory an instance may take: 256 MiB. 2,000 boxes take 32.
+const memoryBytes = 256 << 20
 
 // Limits is what a call is held to, so that no person, workspace or call holds up the server.
 type Limits struct {
@@ -180,6 +185,12 @@ type Call struct {
 	Titles func() json.RawMessage
 	// Give gives what the tool wants of a client; nil for what this server has not.
 	Give func(context.Context, Want) (any, error)
+	// Text takes the text the tool answers with, as JSON writes it between its quotes, right where it stands in
+	// the core's memory: it is good until this returns. The answer has none then. nil: it is in the answer.
+	Text func(escaped []byte) error
+	// Widths, for a picture that is painted here: how wide each run is drawn that no font of the core has, in pixels.
+	// nil: such a picture is refused, as others draw it with fonts nobody here knows.
+	Widths func(context.Context, []Run) ([]float64, error)
 	// Other reads the log of another workspace that the tool wants to know of; ErrNotThere where the person
 	// may not open it, or nobody can.
 	Other func(ctx context.Context, workspace string) ([]json.RawMessage, error)
@@ -197,6 +208,15 @@ type Want struct {
 	Chosen []Source `json:"chosen"`
 }
 
+// Run is a part of a text whose width the core does not know, and the font it is drawn in.
+type Run struct {
+	Text   string
+	Mono   bool
+	Weight uint16
+	// Size is the font's, in pixels.
+	Size float64
+}
+
 // Source is a workspace that another is gathered from.
 type Source struct {
 	Workspace string `json:"workspace"`
@@ -205,6 +225,9 @@ type Source struct {
 
 // rounds is how often a tool may want something: its lists, then what it chose from them.
 const rounds = 6
+
+// measured is how often it may lack widths: those of its lines may differ once it knows those of its words.
+const measured = 6
 
 // Answer is what a tool said: a value, or in words why it did nothing.
 type Answer struct {
@@ -220,6 +243,8 @@ type Answer struct {
 	NotOwn bool
 	// wants is what it asked for instead of doing something.
 	wants []Want
+	// lacks are the runs whose widths it asked for instead, each a role of a text and what it says.
+	lacks [][2]string
 	// gathers are the workspaces it is to know of first, in instances of their own.
 	gathers []Source
 }
@@ -300,7 +325,7 @@ func once(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, c
 	}
 	if call.View != "" {
 		view, _ := json.Marshal(map[string]string{"view_id": call.View})
-		if answer, err := i.tool(session, "open_view", view, call.At, nil); err != nil || answer.Value == nil {
+		if answer, err := i.tool(session, "open_view", view, call.At, nil, nil); err != nil || answer.Value == nil {
 			return answer, err
 		}
 	}
@@ -308,7 +333,7 @@ func once(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, c
 		Position int `json:"position"`
 	}
 	if call.Own != "" {
-		where, err := i.tool(session, "read_history", json.RawMessage(`{"limit":1}`), call.At, nil)
+		where, err := i.tool(session, "read_history", json.RawMessage(`{"limit":1}`), call.At, nil, nil)
 		if err != nil || where.Value == nil {
 			return where, err
 		}
@@ -383,11 +408,11 @@ func once(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, c
 type instance struct {
 	ctx    context.Context
 	module api.Module
-	memory *memory
+	memory *linear.Memory
 }
 
 func start(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule) (instance, error) {
-	memory, err := reserve()
+	memory, err := linear.Reserve(memoryBytes, nil)
 	if err != nil {
 		return instance{}, err
 	}
@@ -404,7 +429,7 @@ func (i instance) end(broke error) error {
 	// Not the call's context, which may be over.
 	_ = i.module.Close(context.Background())
 	i.memory.Free()
-	if broke != nil && i.memory.full {
+	if broke != nil && i.memory.Full {
 		return fmt.Errorf("%w: %w", ErrNoRoom, broke)
 	}
 	return broke
@@ -415,9 +440,21 @@ func namesAnIcon(entry json.RawMessage) bool { return bytes.Contains(entry, []by
 
 // given runs the call's tool and gives it what it wants on the way. It changes nothing before it has all of that.
 func (i instance) given(session int, call Call, gave map[string]any) (Answer, error) {
+	widths := 0
 	for round := 0; ; round++ {
-		answer, err := i.tool(session, call.Tool, call.Args, call.At, gave)
-		delete(gave, "appIcons") // Some 6,000, which it keeps.
+		answer, err := i.tool(session, call.Tool, call.Args, call.At, gave, call.Text)
+		delete(gave, "appIcons") // Some 6,000, which it keeps, as it does widths.
+		delete(gave, "widths")
+		if err == nil && len(answer.lacks) > 0 {
+			if widths++; call.Widths == nil || widths > measured {
+				return Answer{Refused: "it has no font for some of the signs in this diagram, so an SVG of it would have its lines in the wrong places. Export it as PNG, which shows a frame where a sign has no font, or as Mermaid or D2, which need none", Needs: true}, nil
+			}
+			if gave["widths"], err = i.widths(call, answer.lacks); err != nil {
+				return Answer{}, err
+			}
+			round--
+			continue
+		}
 		if err != nil || len(answer.wants) == 0 {
 			return answer, err
 		}
@@ -446,15 +483,51 @@ func (i instance) given(session int, call Call, gave map[string]any) (Answer, er
 	}
 }
 
-func (i instance) tool(session int, name string, args json.RawMessage, at time.Time, given map[string]any) (Answer, error) {
-	var said struct {
-		Answer   json.RawMessage `json:"answer"`
-		Refused  *string         `json:"refused"`
-		Unported *string         `json:"unported"`
-		Needs    json.RawMessage `json:"needs"`
-		Wants    []Want          `json:"wants"`
-		Error    string          `json:"error"`
+// widths has the runs measured that the core lacks, as it takes them: role, run and pixels.
+func (i instance) widths(call Call, lacks [][2]string) ([][3]any, error) {
+	var roles []struct {
+		Role   string  `json:"role"`
+		Family string  `json:"family"`
+		Weight uint16  `json:"weight"`
+		Size   float64 `json:"size"`
 	}
+	if err := i.ask("text_roles", map[string]any{}, &roles); err != nil {
+		return nil, err
+	}
+	fonts := map[string]Run{}
+	for _, role := range roles {
+		fonts[role.Role] = Run{Mono: role.Family == "mono", Weight: role.Weight, Size: role.Size}
+	}
+	runs := make([]Run, len(lacks))
+	for n, lack := range lacks {
+		run, known := fonts[lack[0]]
+		if !known {
+			return nil, fmt.Errorf("the core asks for a width in %q, which is no role of its texts", lack[0])
+		}
+		run.Text = lack[1]
+		runs[n] = run
+	}
+	wide, err := call.Widths(i.ctx, runs)
+	if err != nil {
+		return nil, err
+	}
+	widths := make([][3]any, len(lacks))
+	for n, lack := range lacks {
+		widths[n] = [3]any{lack[0], lack[1], wide[n]}
+	}
+	return widths, nil
+}
+
+func (i instance) tool(session int, name string, args json.RawMessage, at time.Time, given map[string]any, text func([]byte) error) (Answer, error) {
+	var said struct {
+		Answer   valueOf     `json:"answer"`
+		Refused  *string     `json:"refused"`
+		Unported *string     `json:"unported"`
+		Needs    [][2]string `json:"needs"`
+		Wants    []Want      `json:"wants"`
+		Error    string      `json:"error"`
+	}
+	said.Answer.text = text
 	asked := map[string]any{"handle": session, "name": name, "arguments": args, "at": at.UTC().Format("2006-01-02T15:04:05.000Z"),
 		// A comment takes two. How somebody has their own Arrange is their browser's to know: as it is at first.
 		"ids": []string{uuid.NewString(), uuid.NewString()}, "shortPaths": false}
@@ -467,15 +540,45 @@ func (i instance) tool(session int, name string, args json.RawMessage, at time.T
 		return Answer{Refused: *said.Refused}, nil
 	case said.Unported != nil:
 		return Answer{Refused: *said.Unported, Needs: true}, nil
-	case said.Needs != nil:
-		// Only an SVG: whatever else lacks a width guesses it (packages/core/src/text/guess.rs).
-		return Answer{Refused: "it has no font for some of the signs in this diagram, so an SVG of it would have its lines in the wrong places. Export it as Mermaid or D2 instead, which need none", Needs: true}, nil
+	case len(said.Needs) > 0:
+		// Only a picture: whatever else lacks a width guesses it (packages/core/src/text/guess.rs).
+		return Answer{lacks: said.Needs}, nil
 	case len(said.Wants) > 0:
 		return Answer{wants: said.Wants}, nil
-	case said.Answer != nil:
-		return Answer{Value: said.Answer}, nil
+	case said.Answer.value != nil:
+		return Answer{Value: said.Answer.value}, nil
 	}
 	return Answer{}, fmt.Errorf("the core's answer to %s: %s", name, said.Error)
+}
+
+// valueOf is a tool's answer. A text that somebody takes is not copied out of the core's memory first.
+type valueOf struct {
+	value json.RawMessage
+	text  func([]byte) error
+}
+
+func (v *valueOf) UnmarshalJSON(said []byte) error {
+	const named = `"text":"`
+	// In a string of the answer the quotes have a \ before them: this is the field.
+	at := bytes.Index(said, []byte(named))
+	if v.text == nil || at < 0 {
+		v.value = bytes.Clone(said)
+		return nil
+	}
+	before, rest := said[:at+len(named)], said[at+len(named):]
+	end := 0
+	for {
+		next := bytes.IndexAny(rest[end:], `"\`)
+		if next < 0 {
+			return errors.New("a text without an end")
+		}
+		if end += next; rest[end] == '"' {
+			break
+		}
+		end += 2
+	}
+	v.value = slices.Concat(before, rest[end:])
+	return v.text(rest[:end])
 }
 
 // words say what it is.

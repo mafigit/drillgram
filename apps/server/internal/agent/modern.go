@@ -210,8 +210,9 @@ func serveModern(r route, h headers, tools *Tools, forward Forward) Response {
 		if refused != nil {
 			return answer(refused)
 		}
-		result := toolResult(tool, forward(tool, args)())
-		return answer(resultOf(id, append(result, [2]any{"resultType", "complete"}, [2]any{"_meta", serverInfo})))
+		reply := forward(tool, args)()
+		result := append(toolResult(tool, reply), [2]any{"resultType", "complete"}, [2]any{"_meta", serverInfo})
+		return with(reply, resultOf(id, result)).response()
 	case "subscriptions/listen":
 		return listen(m)
 	}

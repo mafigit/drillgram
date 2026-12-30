@@ -17,6 +17,8 @@ What it is told at the start, and how to run it: [operations](../../context/oper
 | `internal/gitsync` | Keeps a workspace and its file in a git repository the same, with the module of `packages/sync` in wazero ([git.md](git.md), "The server's side"). A server built without the module does not start with `DRILLGRAM_GIT_SECRET`. |
 | `internal/agent` | MCP (`Serve`), the relay of an agent's calls to the tab that shares (J7) with `tools.json`, the tools the Worker lists, and what the server offers by itself (J201): `server_tools.json` and those of `tools.json` that need no browser. No HTTP framework. |
 | `internal/core` | Runs a tool of an agent on a workspace's log, with the full core (`packages/core`) as a WebAssembly module in wazero (J201). Without the module (`packages/core/bin/build server`) the server compiles and starts, and says so to who asks for a diagram. |
+| `internal/paint` | Makes the PNG of a diagram for such an agent, with the painter (`packages/paint`) as a WebAssembly module in wazero: "A PNG of the server's" below. Without the module (`packages/paint/bin/build`) the server says so to who asks for one. |
+| `internal/linear` | The memory of an instance of a module, outside of Go's own: both of the above take theirs from it. |
 | `internal/rooms` | The rooms of shared sessions (J19): `rooms.ts` of the web app in Go, pure. |
 | `internal/testdb` | A database of its own for each test, empty or as an earlier release left it (`Before`). |
 | `internal/testgit` | A git host of its own for a test: an SSH server on 127.0.0.1 and this machine's `git` behind it. |
@@ -150,7 +152,8 @@ names). Everything else is a tab's agent (J7), as before.
   opens its session with `guess`, and the core guesses them, a share of the font's size for each kind of sign
   (`packages/core/src/text/guess.rs` has the table and where it comes from). A card may be one step (20 px; in Burmese two) too tall or too short for its text until it is resized or its
   description is changed. Arranging in the app places the cards anew, but does not fit them to their text. `guessedWidths.spec.ts` in packages/core
-  holds both to what Chromium measures. An SVG is refused where it has such signs, in words that name Mermaid and D2: nobody lays its lines out again.
+  holds both to what Chromium measures. An SVG is refused where it has such signs, in words that name PNG, Mermaid and D2: who opens it draws it with fonts nobody here knows.
+  A PNG is not: its painter says how wide it draws them ("A PNG of the server's").
 - **Gathering reads what its person may open at that moment** (J99; `others` in `agent_runs.go`): asked for each workspace right before its log is read, and
   again for all of them when the call runs again. One they may not open is answered as one that is not there; the only names said are those of their
   own list, and of the sources as the diagram itself calls them. Each log goes through the core's `landscape_of` in an instance of its own, one after the
@@ -174,7 +177,7 @@ names). Everything else is a tab's agent (J7), as before.
 - **Who made a change is the server's word** (`vouched` in `agent_runs.go`), as the app has it.
 - **A call is held to its size and time** (`config.AgentWork`, no settings): 32 MiB of log, 32 MiB of the logs it gathers from together, 16 MB of changes, 20 seconds, 256 MiB of memory; one call at a
   time for a person and two for everybody, and who waits 10 seconds for a turn is told to try again. Each has a fresh
-  instance of the module, which goes with it, and its memory at once: it is the system's and not Go's (`core/memory.go`), which copied it whole each
+  instance of the module, which goes with it, and its memory at once: it is the system's and not Go's (`internal/linear`), which copied it whole each
   time it grew and kept the copies for a while. The log goes into it an entry at a time and stands nowhere else as one text. With a log of 20 MB the
   process takes some 320 MB more while it runs (960 before, 2026-12-30), two at once 630, and near the 32 MiB both together 710. What has no room
   in the 256 MiB is refused in words (`ErrNoRoom`). A change takes what reading takes (500 boxes 0.2 s, 2,000 boxes 1.6 s); `arrange_diagram` grows much
@@ -183,6 +186,54 @@ names). Everything else is a tab's agent (J7), as before.
   at once as long with a core each and 7.8 s on one core. The module is compiled once, at the first call: about 3 seconds.
 - **What the core passes over, the server does**: a kind of change it does not know. A change it knows and cannot take
   refuses the whole log, in words.
+
+### A PNG of the server's
+
+`export_diagram` with `png` (`internal/api/agent_pictures.go`): the core writes the SVG as for `svg`, and `internal/paint` paints that with
+`packages/paint`, which is made for what the core writes and for no other SVG.
+
+- **The painting takes none of the core's two turns**, and holds none while it waits: the core's instance is gone by then. The SVG goes from the core's
+  memory straight into the painter's (`Call.Text`, `Canvas.Take`) and stands nowhere else.
+- **No whole picture is in memory.** The painter gives 64 rows at a time, the server packs them as they come (`png.go`), and what is kept is the
+  finished file in base64, in pieces, which go out as they are (`Response.Parts`, `sendParts`). Bands of 32 to 256 rows take the same time.
+- **All pictures together have 64 MiB** (`config.AgentWork.Pictures`, no setting), counted from the SVG to the last byte sent (`room.go`); one that
+  needs more than that is refused in words. An instance cannot grow past what is counted for it. People take turns: two pictures of one person and four in all are ahead of
+  their painting at most, and half the processors paint, so that others are answered meanwhile. Who has no turn within 30 seconds is told so.
+- **Who hangs up is waited for no longer** (`whileThere`, which looks every quarter of a second; fasthttp tells nobody). The module asks the host at every
+  4,096th allocation and every band whether to go on. The runtime's own way (`WithCloseOnContextDone`) made the painting four times as slow.
+- **The same picture is made once** for all who ask for it at the same time, whoever they are, and the last 8 MiB of them are kept (`shelf.go`): by the
+  workspace, the newest entry of its log, the view and the size. Whether somebody may see it is asked before, each time.
+- **How large** (`size.go`): without `size`, as large as a model sees a picture (at most 2,576 pixels a side and 4,784 patches of 28 by 28; a larger one is made smaller before it
+  looks, and an older model makes it smaller still), and never larger than the app's. `full` is the app's own size (`pngScale`). A diagram drawn at less than
+  60 % comes with words that say its small texts cannot be read, and what to do.
+- **What it looks like**: 34 diagrams of all kinds beside the app's PNG had 0.1 to 1 % of their pixels clearly another colour, all at the edges of letters
+  (2026-12-30). Chromium puts a line of text on a whole pixel and rounds its height; the painter puts it where the SVG says, up to 2 pixels
+  further. The letters are the page's own (`packages/paint/fonts`), in one font for each family and weight, so that no text falls apart where two scripts meet.
+- **Signs the page's fonts have not** (→, ≤, ✓, 注, 🚀), which a browser takes of its machine's: a picture is made all the same. The painter has the arrows and signs
+  of Geist itself, and Greek and some more signs of Noto (`signs.ttf`); every other sign is a frame as wide as a sign of its kind, and the answer names it
+  (`signs_without_a_font`, and in words). No emoji and no ideographs: every picture has all the fonts in its memory. The core asks for the widths of
+  such runs (`needs`), as it asks a browser, and gets those the painter draws them with (`Call.Widths`, `paint.Widths`), so the lines fit what is painted. ✅ and ❌ are drawn as ✔ and ✖.
+- **Its icons** are SVGs without pictures or files of their own; one that asks for any gets none.
+
+What it takes (2026-12-30; the built image in 1 GiB, a desktop machine of 16 cores, everybody with a workspace of their own, seconds as median / slowest, and
+the whole server's memory at most, of which it holds 150 to 350 MB before):
+
+| Cards | At once | SVG | PNG | PNG, `full` |
+|---|---|---|---|---|
+| 14 | 1 | 0.03, 277 MB | 0.07, 171 MB | 0.08, 207 MB |
+| 14 | 10 | 0.06 / 0.10, 297 MB | 0.11 / 0.16, 194 MB | 0.12 / 0.16, 237 MB |
+| 14 | 50 | 0.22 / 0.42, 289 MB | 0.31 / 0.54, 231 MB | 0.33 / 0.57, 246 MB |
+| 1,000 | 1 | 1.1, 199 MB | 1.6, 199 MB | 2.0, 210 MB |
+| 1,000 | 10 | 3.3 / 5.4, 290 MB | 3.8 / 6.0, 223 MB | 4.1 / 6.3, 235 MB |
+| 1,000 | 50 | 20 made, the last after 11 | 15 / 29, 242 MB | 15 / 29, 248 MB |
+| 2,000 | 1 | 3.6, 243 MB | 4.6, 345 MB | 5.0, 228 MB |
+| 2,000 | 10 | 6 made, the last after 11 | 12 / 19, 321 MB | 12 / 19, 268 MB |
+| 2,000 | 50 | 6 made, the last after 11 | 18 made, the last after 39 | 20 made, the last after 38 |
+
+What is not made is refused in words. The core's SVG takes most of the time, two at a time; the painting adds up to 1.4 seconds. Other requests took 1 to 2 ms
+meanwhile and 16 at most (on one core 1.2 seconds, beside SVGs 1.4), but an agent's `read_diagram` waits for the core too, and may be refused as busy after 10 seconds. Two calls
+on histories of 28 MB beside twenty people's pictures without a pause took 0.89 GB, and 0.88 GB without the pictures. Signs the core has no font for add some 0.4 seconds to 1,000 cards.
+
 
 ## Sign-in, the four ways
 

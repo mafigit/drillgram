@@ -295,7 +295,7 @@ and nothing of the session.
 
 An agent with an access token (**Account**, **Access tokens**) reads the diagrams of its person with no tab open. The
 server does that work itself: it needs about 0.15 GB of memory more from the first such call on, and up to some 350 MB for each of
-the two calls that run at a time, where a workspace has a very long history. If you set a memory limit in `resources`, leave 1Gi for it, on top of what git needs.
+the two calls that run at a time, where a workspace has a very long history. The PNGs it paints for agents take 64 MiB together at most. If you set a memory limit in `resources`, leave 1Gi for it, on top of what git needs.
 
 The chart runs one replica, on purpose: the tabs that share with an agent and the rooms of
 shared sessions live in the memory of the Drillgram process. A second replica would not know

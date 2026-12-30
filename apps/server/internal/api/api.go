@@ -19,6 +19,7 @@ import (
 	"github.com/mafigit/drillgram/apps/server/internal/config"
 	"github.com/mafigit/drillgram/apps/server/internal/core"
 	"github.com/mafigit/drillgram/apps/server/internal/gitsync"
+	"github.com/mafigit/drillgram/apps/server/internal/paint"
 	"github.com/mafigit/drillgram/apps/server/internal/store"
 )
 
@@ -35,6 +36,8 @@ type server struct {
 	agents *agent.Relay
 	// core runs the tools of an agent that has an access token and no tab (J201).
 	core *core.Runner
+	// painter makes the PNGs of their diagrams.
+	painter *paint.Painter
 	// icons are the app's own, for those tools.
 	icons   *techIcons
 	meeting *meetingPoint
@@ -59,6 +62,7 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 		store:   db,
 		logins:  newTries(cfg.LoginTriesPerMinute),
 		core:    core.New(core.Limits{Wait: cfg.AgentWork.Wait, Timeout: cfg.AgentWork.Timeout}),
+		painter: paint.New(paint.Limits{Bytes: cfg.AgentWork.Pictures, Kept: cfg.AgentWork.PicturesKept, Wait: cfg.AgentWork.PictureWait, Timeout: cfg.AgentWork.Timeout}),
 		icons:   newTechIcons(cfg.WebDir),
 		agents:  agent.NewRelay(cfg.AgentLife, cfg.AgentTimeout),
 		meeting: newMeetingPoint(cfg.StunURL),

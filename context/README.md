@@ -1531,7 +1531,7 @@ Project started 2026-11-03.
 - An agent without an open tab, on a server (J201; the owner's call, December 2026): a person makes an access token under "Account",
   with an end, and gives it to an MCP client. The agent finds a workspace by its name or a pasted link and reads its diagrams with
   that person's rights, whoever has it open. With a token made for it, it changes them too: in the history as the person's, by an agent, live in open tabs, and
-  undone by the person as any change, by the agent only where it is its own. People an MCP portal names without such a token still need a tab
+  undone by the person as any change, by the agent only where it is its own. It exports them as SVG and as PNG too, which the server paints. People an MCP portal names without such a token still need a tab
   ([server](../docs/agents/server.md), "An agent without a tab"). The Cloudflare build keeps the tab.
 - Kept on GitHub or GitLab without a server (J200; the owner's call, 2026-12-28: straight from the browser, no relay): a
   workspace and one file of a repository are kept the same through the hosts' REST APIs, with a token that stays in the
@@ -2051,6 +2051,8 @@ Project started 2026-11-03.
   WebAssembly; used by the module below ([git](../docs/agents/git.md)).
 - **`packages/sync`**: that client and the core's rule for two logs in one WebAssembly module, compiled into the
   server, whose `internal/gitsync` runs it, for the API and by itself for what is due ([git](../docs/agents/git.md)).
+- **`packages/paint`**: paints a diagram's SVG for the PNG of an agent without a tab, a WebAssembly module of the server's,
+  whose `internal/paint` runs it ([server](../docs/agents/server.md), "A PNG of the server's").
 - **`apps/apple`**: the app for iPad and iPhone in Swift, on the core linked in natively, its
   canvas in Core Graphics tiles ([apple](../docs/agents/apple.md)).
 - **`deploy/licences`** (`@drillgram/licences`): the licence gate and the check of every file's licence.

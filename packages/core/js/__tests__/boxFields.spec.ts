@@ -131,6 +131,21 @@ describe('what the form of a box asks and saves (J127, #119)', () => {
     }
   })
 
+  it('says in a row what a card shows by its style: that a feature is static or abstract, and keeps it when the row is changed (J89)', () => {
+    const order: ModelObject = { id: 'order', kind: 'box', name: 'Order', uml: { metaclass: 'Class', attributes: [{ name: 'count', type: 'Integer', isStatic: true }], operations: [{ name: 'place', isStatic: true, isAbstract: true }, { name: 'total', isAbstract: true }] } }
+    const { reference, handle, client } = begun(holding(order))
+    try {
+      const ours = shownBy(core.sessions.boxForm(handle, { box: 'order' }))
+      same(ours, new WebBoxForm(reference.state().workspace, ROOT_VIEW_ID, order).answer(), 'marks')
+      expect(ours.form).toMatchObject({ 'uml.attributes': ['{static} count: Integer'], 'uml.operations': ['{static} {abstract} place()', '{abstract} total()'] })
+      const form = { ...ours.form, 'uml.attributes': ['{static} count: Long'], 'uml.operations': ['{static} {abstract} place(now)', '{abstract} total()'] }
+      const saved = core.sessions.boxSaved(handle, { box: 'order', form }, client.measure)
+      expect(saved).toMatchObject({ event: { details: { uml: { attributes: [{ name: 'count', type: 'Long', isStatic: true }], operations: [{ name: 'place', parameters: [{ name: 'now' }], isStatic: true, isAbstract: true }, { name: 'total', isAbstract: true }] } } } })
+    } finally {
+      core.sessions.free(handle)
+    }
+  })
+
   it('asks a part of SysML for what it says, a row each as SysML writes a feature, and says more of what is picked (J140, J176)', () => {
     const engine: ModelObject = { id: 'engine', kind: 'box', name: 'engine', sysml: { metaclass: 'PartUsage', type: 'Engine', multiplicity: '2', attributes: [{ name: 'dry mass', type: 'Real', shortName: 'm' }], origin: { source: 's', path: [0] } } }
     const { handle, client } = begun(holding(engine))

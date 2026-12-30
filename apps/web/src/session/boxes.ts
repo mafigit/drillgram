@@ -67,6 +67,23 @@ export function placeBoxEvent(opened: Opened, engine: LayoutEngine | undefined, 
   return { type: 'objectPlaced', view: opened.view.id, object: objectId, ...(at && { at }) }
 }
 
+/** "Add port" on a box (J109): the change that puts the port the form is of on that box's border, whatever kind the form says it is. */
+export function addPortEvent(view: string, object: string, name: string, { uml }: Pick<ObjectDetails, 'uml'>): WorkspaceEvent {
+  return { type: 'portAdded', view, object, name, ...(uml && { uml }) }
+}
+
+/** What a constraint is written on (UML 10/15, #42): a box or a line. */
+export type ConstraintOn = { object: string } | { connection: string }
+
+/**
+ * "Add constraint" on a box or a line (J113): the change that adds the note with this OCL, named by it where it is
+ * given no title. None without its OCL: the form stays open, its field to be typed into.
+ */
+export function addConstraintEvent(view: string, on: ConstraintOn, given: string, ocl = ''): WorkspaceEvent | undefined {
+  const [name, specification] = [given.trim(), ocl.trim()]
+  return specification === '' ? undefined : { type: 'constraintAdded', view, ...on, specification, ...(name && { name }) }
+}
+
 /** The change that edits a box: its card grows or shrinks with its text on the open view. */
 export function editBoxEvent(opened: Opened, { cardRoom, engine }: Placing, objectId: string, given: string, details: ObjectDetails): WorkspaceEvent {
   const { workspace, view } = opened

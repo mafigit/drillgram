@@ -239,8 +239,8 @@ import { movedWords } from './canvas/movedWords'
 import type { Standing } from './canvas/movedWords'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { composeCompared } from '../session/composeCompared'
-import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf, placeBoxEvent } from '../session/boxes'
-import type { Wanted } from '../session/boxes'
+import { addBoxEvent as addBoxOf, addConstraintEvent, addPortEvent, editBoxEvent as editBoxOf, placeBoxEvent } from '../session/boxes'
+import type { ConstraintOn, Wanted } from '../session/boxes'
 import { hintsMenu } from '../session/hintMenu'
 import { boxShownAt, modelViewsMenu, requirementsShown } from '../session/modelViews'
 import { connectTargets as connectTargetsOf, lineDrawn } from '../session/connect'
@@ -788,7 +788,7 @@ function startAddingPort(objectId: string) {
  * The box or the line a constraint is being added to (UML 10/15, #42): its form is open, and Add
  * sticks the note on that box, or ties it to that line.
  */
-const addingConstraintOn = ref<{ object: string } | { connection: string }>()
+const addingConstraintOn = ref<ConstraintOn>()
 
 /** "Add constraint" on a card (UML 10/15): the form of an OCL constraint, a note stuck on that card. */
 function startAddingConstraint(objectId: string) {
@@ -1424,8 +1424,7 @@ function commitAdding() {
   // A port (J109): on the border of the box it was asked for on, whatever the form says it is.
   const owner = addingPortOn.value
   if (kind && owner) {
-    const uml = umlOfForm(newDetails.value.uml) ?? undefined
-    addToView({ type: 'portAdded', view: viewId.value, object: owner, name: newName.value, ...(uml && { uml }) })
+    addToView(addPortEvent(viewId.value, owner, newName.value, { uml: umlOfForm(newDetails.value.uml) ?? undefined }))
     stopAdding()
     return
   }
@@ -1433,11 +1432,9 @@ function commitAdding() {
   // form stays open, its field to be typed into.
   const constrained = addingConstraintOn.value
   if (kind && constrained) {
-    const specification = newDetails.value.uml.specification?.trim() ?? ''
-    if (specification === '') return
-    // Without a title it goes by its OCL (J113).
-    const name = newName.value.trim()
-    addToView({ type: 'constraintAdded', view: viewId.value, ...constrained, specification, ...(name && { name }) })
+    const event = addConstraintEvent(viewId.value, constrained, newName.value, newDetails.value.uml.specification)
+    if (!event) return
+    addToView(event)
     stopAdding()
     return
   }

@@ -536,7 +536,12 @@ one simulator, shut down after use.
 - While editing, the inspector (`.inspector`: a column beside the canvas, a sheet where the
   width is compact, which leaves the canvas and the top bar to be pressed up to its lower
   detent and carries its own 'Delete "Customer"', as it lies over the bottom bar) shows what is
-  selected; an empty field says "None". A box: Name, Technology where its kind takes one (the
+  selected; an empty field says "None". UIKit keeps the split view's columns in the scene's saved
+  state and on iPadOS 26 brought the inspector's column back empty at the next launch (11 of 20
+  runs of EditJourney's two trips to the background): until something is selected,
+  `InspectorColumn` takes down a column UIKit brought back (`hide(.inspector)`).
+  `application(_:shouldSaveSecureApplicationState:)` does not reach it: that is the opt-in of
+  view controllers' restoration, which the app never made. A box: Name, Technology where its kind takes one (the
   core's `kind_details`, the web's `kindDetails` that its form shows: not a person, not a software
   system; code's language is its Technology here, picked from a list on the web), Description
   (lines of Markdown, with the pad below), Kind (the web's `KIND_LABEL`, `Kinds`), its colour (the web's swatches, "No colour"

@@ -352,6 +352,7 @@ struct WorkspaceScreen: View {
   @State private var answers = 0
   /// The inspector put away on the phone, until another selection.
   @State private var inspectorAway = false
+  private var inspectorShown: Bool { editing && selected != nil && !inspectorAway }
   /// The cards the last drop let go elsewhere than they land: they glide there.
   @State private var glide: CanvasView.Glide?
   /// The box just added, whose name is to be typed: the inspector's field takes the keys.
@@ -554,7 +555,9 @@ struct WorkspaceScreen: View {
     }
     // The phone's sheet swiped away (or closed under an alert) is put away until the next tap on
     // the canvas.
-    .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) { inspector }
+    // A column UIKit brings back empty at a launch is taken down until something is selected.
+    .background { InspectorColumn(shown: inspectorShown) }
+    .inspector(isPresented: Binding(get: { inspectorShown }, set: { if !$0 { inspectorAway = true } })) { inspector }
     .onChange(of: panelUp) { _, up in if !up { keysBack += 1 } }
     .onChange(of: searching) { _, open in if !open { searchText = "" } }
     .onChange(of: findingEnd) { _, open in if !open { endText = "" } }

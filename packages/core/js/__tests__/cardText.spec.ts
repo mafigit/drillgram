@@ -40,6 +40,9 @@ const HAND = [
   '| a | b |\n|---|:-:|\n| 1 | a longer one here to see |\n| x | `y` |',
   '| `a` | **b** |\n|--:|---|\n| [l](http://x.org) | ~~z~~ |',
   `|${' a |'.repeat(22)}\n|${'---|'.repeat(22)}\n|1|`,
+  '| a | b |\n|---|:-:|\n|  |  |\n| 1 | under a row with nothing in it |',
+  '|  |  |\n|---|---|\n| no | head |',
+  '- | a |\n  |---|\n  |  |\n  | x |',
   'a `code that wraps over the line because it is long` b',
   '**[bold link](http://a.b)** and [*slanted `code`*](http://a.b)',
 ]

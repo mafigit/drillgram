@@ -50,7 +50,7 @@ fn group_name(group: &SceneGroup, measure: Measure) -> GroupName {
 }
 
 /// `groupNameBox`: the room a group's name takes at its own size.
-pub(super) fn group_name_box(group: &SceneGroup, measure: Measure) -> Rect {
+pub(crate) fn group_name_box(group: &SceneGroup, measure: Measure) -> Rect {
     let name = group_name(group, measure);
     let (left, top) = (group.x + 1.0, group.y + 1.0);
     let width = js_min(name.button, group.width - 2.0 - name.beside);
@@ -199,7 +199,22 @@ pub(super) fn boundary_name_at(
 /// `boundaryNameBox`: the room it takes on its frame.
 pub(super) fn boundary_name_box(frame: &Boundary, name: BoundaryName, measure: Measure) -> Rect {
     let BoundaryName { scale, kind } = name;
-    let row = row_width(frame, kind, measure);
+    named_box(&frame.rect(), row_width(frame, kind, measure), scale)
+}
+
+/// How wide the opened box's name is at its own size, its kind beside it, for `boundary_box`.
+#[cfg(feature = "full")]
+pub(crate) fn boundary_row(frame: &Boundary, measure: Measure) -> f64 {
+    row_width(frame, true, measure)
+}
+
+/// The room the opened box's name takes on this frame at its own size, so wide (`boundary_row`).
+#[cfg(feature = "full")]
+pub(crate) fn boundary_box(frame: &Rect, row: f64) -> Rect {
+    named_box(frame, row, AS_NEAR.scale)
+}
+
+fn named_box(frame: &Rect, row: f64, scale: f64) -> Rect {
     let width = js_min(20.0 + row * scale + 20.0 + SLACK, frame.width - 4.0);
     let height = js_min(16.0 + 24.0 * scale + SLACK, FRAME_TOP - 2.0 * SLACK);
     Rect {

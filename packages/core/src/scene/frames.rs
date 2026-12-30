@@ -233,7 +233,7 @@ impl Boundary {
     }
 }
 
-fn boundary(about: &ModelObject, around: Rect) -> Boundary {
+pub(crate) fn boundary(about: &ModelObject, around: Rect) -> Boundary {
     Boundary {
         name: about.name.clone(),
         kind: about.kind.clone(),

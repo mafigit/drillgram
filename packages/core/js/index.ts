@@ -1122,6 +1122,11 @@ export interface CoreSessions extends CanvasSessions {
    */
   modelGraph(handle: number, measure?: ClientMeasure): GraphDrawn | { unported: string }
   /**
+   * What the layout engine is asked to lay the lines of the open view for (#112; apps/web scene/routes.ts
+   * `routeRequestOfView`, scene/frameLines.ts), as the reader sees it; `null` where it has none to lay.
+   */
+  linesAsked(handle: number, measure?: ClientMeasure): LinesAsked | null | { unported: string }
+  /**
    * The list of decisions (J101; apps/web session/decisionMenu.ts, `decisionsMenu`): each by its number, of one
    * `status`, `about` one box; what is said where there is none. What changes something is offered while the
    * session is not locked.
@@ -1428,6 +1433,24 @@ export interface GraphAsked {
 export interface GraphLaid {
   places: Point[]
   lines: ({ x1: number; y1: number; x2: number; y2: number } | null)[]
+}
+
+type Boxed = Point & { width: number; height: number }
+/** What the layout engine is asked to lay the lines of a view for (`RouteAsk` of apps/web scene/routes.ts), as plain data. */
+export interface LinesAsked {
+  /** The lines between cards: none where there is none. */
+  lines?: {
+    /** The cards and the names of frames in the way, and the lines with their labels' sizes: what is asked first. */
+    request: { cards: ({ id: string } & Boxed)[]; connections: { from: string; to: string; label?: { width: number; height: number } }[] }
+    /** The frames whose lines the labels keep off, and per line those that hold both its ends (`FrameLines`). */
+    keepOff: { frames: Boxed[]; holding: number[][] }
+    /** Per line whose it is, and the ports its ends are put back on. */
+    drawn: { id: string; start?: Boxed; end?: Boxed }[]
+    /** The frame of the opened box, which may go further round the lines than round its cards. */
+    opened?: { cards: Boxed[]; around: number[]; within: number[]; name: number; named: boolean }
+  }
+  /** The lines between that frame and the cards outside it, laid once the others are. */
+  toFrame?: { cards: Boxed[]; around: number[]; outside: ({ id: string } & Boxed)[]; lines: { key: string; other: string; inwards: boolean; label?: { width: number; height: number } }[] }
 }
 
 /** The model's graph as its dialog draws it (J98; `GraphDrawn`, apps/web session/modelGraph.ts). */
@@ -1806,6 +1829,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       columnsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columnsPasted' })),
       boxSaved: (handle, form, measure) => measuredRounds(core.session_editor, { ...form, handle, do: 'boxSaved', widths: [] } as object, measure) as { event: unknown } | { refused: string } | { unported: string },
       modelGraph: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'modelGraph', widths: [] } as object, measure) as GraphDrawn | { unported: string },
+      linesAsked: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'linesAsked', widths: [] } as object, measure) as LinesAsked | null | { unported: string },
       decisionsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisions' })),
       decisionOffered: (handle, number) => answered(ask(core.session_editor, { handle, do: 'decision', number })),
       decisionForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisionForm' })),

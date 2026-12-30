@@ -2435,6 +2435,14 @@ the core is compared with.
   web app. Its time grows with the square of the nodes: the client asks it off the thread its canvas is on and shows
   that it runs. What stands in focus with its neighbours (every edge either way), zoom and "Fit" are the client's; a
   box opens where `find_usages` says it stands. Exporting the graph is not in the core yet.
+- `linesAsked` (#112, J201; `routeRequestOfView` of apps/web `scene/routes.ts`, `components/canvas/portRoutes.ts`,
+  `scene/frameLines.ts`; `session/lay.rs`, `src/lines_laid.rs`, `src/port_routes.rs`, full build): what the layout engine
+  is asked to lay the lines of the open view for, as plain data; `null` where there is none to lay. `lines`: the
+  `request` (the cards, the halves of ports, the heads of containers, the names of frames; each line with its label's
+  size), `keepOff` (the frames whose lines the labels keep off, and per line those that hold both its ends), `drawn`
+  (whose each line is, and the ports its ends go back on) and `opened` (the frame of the opened box, which the lines may
+  take further). `toFrame`: the lines between that frame and the cards outside. It measures text (`{needs}`). A card
+  being dragged is not among what it is asked: the web counts it where it would land (`moved`).
 - `hints` (J87; `hintsMenu` of apps/web `session/hintMenu.ts`, `session/hint_menu.rs`): the panel of the hints, the same
   on every view. `says`, on the button that opens it ("3 hints", "No hints", "Hints off"), and `count`; the `ruleSets`
   the workspace uses, each with its switch, which `says` and is `about`; the `hints` as `check_diagram` finds them,
@@ -2518,6 +2526,11 @@ tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.
 corpus's workspaces and 1,500 seeded ones of C4, UML, OCL and SysML (24,662 panels on 2026-12-30, 85,524 hints), and
 presses what it offers: 3,010 hints ignored, 3,482 switches, each with the workspace after it, the history's sentence, an
 undo and a redo as the reference has them. `HINT_MENU_COUNTS=<file>` writes the counts.
+
+`js/__tests__/linesLaid.spec.ts` holds `linesAsked` to apps/web's `scene/routes.ts` and `scene/frameLines.ts` as JSON text:
+on the views of a quarter of the corpus's workspaces (3,510 on 2026-12-30), on those of another quarter with cards moved
+onto each other and frames around them (3,562), and on 600 interconnection views by seed, parts in parts with ports
+(3,477 halves of ports, 249 of them inward, 534 heads). `LINES_LAID_COUNTS=<file>` writes the counts.
 
 `js/__tests__/modelGraph.spec.ts` holds `modelGraph` to apps/web's `session/modelGraph.ts` as JSON text, on every
 workspace of the corpus with a deployment and a fifth of the others (2,467 graphs on 2026-12-29), and `graph_layout` to

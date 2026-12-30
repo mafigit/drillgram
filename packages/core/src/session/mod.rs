@@ -50,6 +50,8 @@ mod import_diagram;
 mod import_sysml;
 mod item_drag;
 mod landing;
+#[cfg(feature = "full")]
+mod lay;
 mod lesson;
 pub mod look;
 mod offers;

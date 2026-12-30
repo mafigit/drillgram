@@ -72,6 +72,8 @@ pub mod layout;
 pub mod lifted;
 #[cfg(feature = "canvas")]
 pub mod line_labels;
+#[cfg(feature = "full")]
+pub mod lines_laid;
 pub mod loaded;
 #[cfg(feature = "canvas")]
 mod locale;
@@ -84,6 +86,8 @@ pub mod nesting;
 pub mod ocl;
 pub mod opened;
 pub mod overview;
+#[cfg(feature = "full")]
+mod port_routes;
 pub mod profile;
 pub mod quick;
 #[cfg(feature = "full")]

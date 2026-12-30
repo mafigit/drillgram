@@ -7,7 +7,8 @@
 //! what "Import icons…" says of files (`icon_import.rs`),
 //! what the key asks where a meaning is written (J92, `shape_menus.rs`), the panel of decisions (J101,
 //! `decision_menu.rs`), the columns of a table's form (J56, `column_menu.rs`),
-//! what a form of a box saves (`edit.rs`), what "Export" offers (J5, `export_menu.rs`),
+//! what a form of a box saves (`edit.rs`), what "Export" offers (J5, `export_menu.rs`), what the layout
+//! engine is asked to lay the lines of the open view for (`lay.rs`),
 //! the comments of the open diagram with their pins' places (`session/commentsHere.ts`), a person's
 //! comment, and "Restore this version" (J149). In the full build alone: the web app has these in its own code.
 
@@ -19,7 +20,7 @@ use super::edit::box_saved;
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
     Fault, Session, box_menus, bring_menus, client, column_menu, decision_menu, error, export_menu,
-    graph_view, hint_menu, icon_import, icon_menu, shape_menus, with,
+    graph_view, hint_menu, icon_import, icon_menu, lay, shape_menus, with,
 };
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
@@ -384,6 +385,11 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
         return measuring(asked, |measure| Ok(graph_view::drawn(ws, measure)));
     }
     let opened = session.opened()?;
+    if asked["do"] == "linesAsked" {
+        return measuring(asked, |measure| {
+            Ok(json!(lay::asked(session, &opened, measure)?))
+        });
+    }
     let (ws, view) = (&opened.workspace, opened.view());
     if let Some(answer) = decision_menu::answered(session, ws, view, asked) {
         return answer;

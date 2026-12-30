@@ -59,6 +59,33 @@ jobs:
           name: products
           path: products.tgz
           retention-days: 1
+      # The version counts the runs of this workflow, so each is higher than the last.
+      - run: deploy/release/build-app.sh "0.1.$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: dist
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.repository == 'mafigit/drillgram' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+          path: dist
+      - run: deploy/release/publish-app.sh dist
 
   journeys:
     name: journeys ${{ matrix.share }}

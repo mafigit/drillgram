@@ -85,7 +85,9 @@ opens into its parts, and the three ways to run Drillgram are tabs at the top.
 <summary>Where it runs: three setups</summary>
 
 **On iPad and iPhone.** The app alone, with the core in it: no server and no account. You build it from
-its source with Xcode; it is not in the App Store.
+its source with Xcode, or let a tool like Sidelight or SideStore sign and install a
+[ready build](https://github.com/mafigit/drillgram/releases/tag/app) with your own Apple account; it
+is not in the App Store.
 
 <a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/view-2"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/on-ipad-and-iphone-dark.svg"><img src="docs/diagram/on-ipad-and-iphone-light.svg" alt="Drillgram on iPad and iPhone: a Mac with Xcode installs the Installed App on the device, and a Product Engineer edits files in it. It reads and writes workspaces in Files, and keeps a workspace that is in no file yet in its App Storage."></picture></a>
 

@@ -957,7 +957,11 @@ one simulator, shut down after use.
   45 minutes: four shares did, at 41 to 45); `ShareTests` holds that none is left out, every class is
   timed and the workflow plays every share. There the 40 % rule of memory is off (`CI`): such a
   machine runs nothing else beside. No release waits for it. A run that only had no Mac free is
-  started again by itself (`apple-again.yml`); one with anything red never is. A red share prints each failed test
+  started again by itself (`apple-again.yml`); one with anything red never is. Each run on main whose
+  `build` is green publishes the app unsigned, as a source for sideloading tools
+  (`deploy/release/build-app.sh`, `publish-app.sh`; [operations](../../context/operations.md)): so a
+  push there is on people's phones soon after, whatever the journeys on GitHub say, and the whole
+  check on the Mac before it is what stands between. A red share prints each failed test
   with its message, file and line from its result bundle (`bin/failures`), its exit code kept.
 - GitHub's Xcode can be older than the Mac's and give up on an expression the Mac's types at once
   ("unable to type-check this expression in reasonable time"; WorkspaceScreen's body in one piece

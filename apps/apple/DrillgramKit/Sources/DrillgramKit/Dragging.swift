@@ -269,6 +269,27 @@ extension Session {
     return try JSONDecoder().decode(LineDropped?.self, from: answer) ?? LineDropped(line: nil, step: nil, message: nil, refused: nil)
   }
 
+  /// A key pressed on the canvas (J35), by the web's names ("n", "/", "ArrowUp", "Delete"), with
+  /// what is held: `modified` Command or Control.
+  public struct KeyPress: Sendable, Equatable {
+    public let key: String
+    public var modified = false, alt = false, shift = false
+    public init(key: String, modified: Bool = false, alt: Bool = false, shift: Bool = false) {
+      (self.key, self.modified, self.alt, self.shift) = (key, modified, alt, shift)
+    }
+  }
+
+  /// What a key does on the canvas (`session_look`'s `key`, the web's keyPressed): its deed's `do`
+  /// ("duplicate", "group", "whyNoGroup", "addShape", "comment", "goUp" …), by the session's
+  /// selection, lock and level; `past`: a past version is shown; `comments`: comments are offered.
+  /// None where it does nothing. Nothing is changed: the client does the deed.
+  public func keyDeed(_ press: KeyPress, past: Bool = false, comments: Bool = false) throws -> String? {
+    let pressed = try JSONSerialization.data(withJSONObject: ["key": press.key, "mod": press.modified, "alt": press.alt, "shift": press.shift])
+    let open = try JSONSerialization.data(withJSONObject: ["past": past, "comments": comments])
+    struct Said: Decodable { struct Deed: Decodable { let `do`: String }; let deed: Deed? }
+    return try JSONDecoder().decode(Said.self, from: try look("key", [("press", pressed), ("where", Data("{}".utf8)), ("open", open)])).deed?.do
+  }
+
   /// A step of `session_look`, in the rounds of `text_layout`; `{unported}` and an error are thrown.
   func look(_ step: String, _ members: [(String, Data)]) throws -> Data {
     let answer = try Core.measured("session_look", [it, ("do", Core.text(step))] + members, measure: Core.measuredWith(Faces.bundled))

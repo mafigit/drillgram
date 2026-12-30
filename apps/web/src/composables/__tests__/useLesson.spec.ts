@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { computed, effectScope, shallowRef, toValue } from 'vue'
-import type { EffectScope } from 'vue'
+import type { Component, EffectScope } from 'vue'
 import type { Router } from 'vue-router'
 import { emptyWorkspace, record, startHistory } from '@drillgram/model'
 import type { WorkspaceEvent } from '@drillgram/model'
@@ -106,9 +106,9 @@ describe('the lesson of a workspace that is opened', () => {
     store = { history, workspace: computed(() => history.value.states[history.value.cursor]!), dispatch: (event: WorkspaceEvent) => (history.value = record(history.value, event, '2026-01-01T09:00:00.000Z')) } as never
   })
   afterEach(() => editor.stop())
-  function opens() {
+  function opens(panel?: () => Promise<Component>) {
     editor = effectScope()
-    lesson = editor.run(() => useLesson({ store, workspace: 'w', router, nav: computed(() => ({ view: 'landscape', trail: [] })), keyEntries: computed(() => []), go: () => {} }))!
+    lesson = editor.run(() => useLesson({ store, workspace: 'w', router, nav: computed(() => ({ view: 'landscape', trail: [] })), keyEntries: computed(() => []), go: () => {}, panel }))!
   }
 
   it('is busy at once, and at its step when the course is there', async () => {
@@ -134,6 +134,21 @@ describe('the lesson of a workspace that is opened', () => {
     await comes()
     expect(lesson.step.value!.title).toBe('Add the platform')
     expect(bookmarkOf('fixture')!.finished).toContain('kept')
+  })
+
+  it('is busy until what shows it is there too, and says so where that does not come', async () => {
+    const shows = { template: '<aside />' }
+    const panel = vi.fn<() => Promise<Component>>(async () => shows).mockRejectedValueOnce(new PartNotLoaded(false))
+    keepBookmark(newBookmark('fixture', 'w'))
+    opens(panel)
+    await comes()
+    expect(cards()).toEqual([`"${NAME}" could not be loaded. A part of Drillgram did not load. Check the connection, then try again.`])
+    expect([lesson.tutorial.value, lesson.panel.value]).toEqual([undefined, undefined])
+    lesson.retry()
+    expect(lesson.loading.value).toBe(true)
+    await comes()
+    expect(lesson.panel.value).toStrictEqual(shows)
+    expect(lesson.step.value!.title).toBe('Add the platform')
   })
 
   it('counts what was drawn while it was on its way', async () => {

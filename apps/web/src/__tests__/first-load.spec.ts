@@ -132,7 +132,7 @@ describe('the lesson of a course (J118)', () => {
   it('is no part of what a workspace opens with, nor of Home, but for where it is shown: its panel and what runs its steps come with the course', () => {
     const { files } = firstLoad(join(WEB, 'src/main.ts'), join(WEB, 'src/pages/WorkspacePage.vue'), join(WEB, 'src/pages/HomePage.vue'))
     const lesson = [...files].map((file) => file.slice(WEB.length + 1)).filter((file) => /esson/.test(file)).sort()
-    expect(lesson).toEqual(['src/components/tutorial/LessonColumn.vue', 'src/composables/useLesson.ts', 'src/lib/lessonArriving.ts'])
+    expect(lesson).toEqual(['src/components/tutorial/LessonColumn.vue', 'src/composables/useLesson.ts', 'src/lib/lessonArriving.ts', 'src/lib/lessonPanelArriving.ts'])
     const engine = [...files].filter((file) => /packages\/model\/src\/tutorial\/(?:checks|match|progress|quiz|solve)\.ts$/.test(file))
     expect(engine).toEqual([])
   })

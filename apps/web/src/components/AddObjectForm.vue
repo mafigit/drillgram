@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, inject, ref, shallowRef, useId, watch } from 'vue'
-import { BOX_SHAPES, PSEUDOSTATE_KINDS, elementHas, kindDetails, extendsMetaclass, isClassifier, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
+import { PSEUDOSTATE_KINDS, elementHas, kindDetails, extendsMetaclass, isClassifier, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
 import { ChevronDownIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
 import ColumnsField from './ColumnsField.vue'
+import FormOptions from './FormOptions.vue'
 import MarkdownField from './MarkdownField.vue'
 import UmlRowsField from './UmlRowsField.vue'
 import type { ColumnRow } from './canvas/columns'
@@ -14,16 +15,17 @@ import { PSEUDOSTATE_LABEL, constraintProblem } from './canvas/umlForm'
 import { CANVAS_STEREOTYPES } from './canvas/types'
 import type { OclParser, UmlForm } from './canvas/umlForm'
 import { SYSML_DIRECTIONS, sysmlElementHas, sysmlShape } from '@drillgram/model'
-import { SYSML_LABEL, sysmlFormGroups } from './canvas/sysmlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
 import { loadOcl } from '@/lib/lazyModel'
-import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
-import { KIND_ICON, KIND_LABEL, UML_METACLASS_GROUPS } from './canvas/kinds'
-import { BASIC_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT } from './canvas/shapes'
+import { codeOf, codeTechnology } from './canvas/codeLanguages'
+import { KIND_ICON } from './canvas/kinds'
+import { boxFormMenu, codePicked, nameProblem, rowsToType } from '@/session/boxFormMenu'
+import type { BoxFormAsked, FormField } from '@/session/boxFormMenu'
 
 // What a new object says: its name and what it does; a C4 container or component also its
 // technology, a C4 person or software system whether it is ours. Shown in the toolbar, or
-// floating where the quick menu was opened.
+// floating where the quick menu was opened. Which fields it asks, in what words and with what to pick from
+// is `boxFormMenu`'s; what a kind of UML or SysML asks beside them stands here.
 const props = defineProps<{
   kind: ElementKind
   /** Changing an object that is there, not making a new one. */
@@ -56,44 +58,33 @@ const details = defineModel<{ description: string; technology: string; instances
 })
 const emit = defineEmits<{ add: []; cancel: []; openDefinition: [] }>()
 
-// Which details the kind takes is the model's (`kindDetails`), as a native editor asks the core.
-const takes = computed(() => kindDetails(props.kind))
-const hasTechnology = computed(() => takes.value.technology)
-const canBeExternal = computed(() => takes.value.external)
 /** A box says its shape: a rectangle, or an outline that says what it is (not a person, not code). */
-const hasShape = computed(() => takes.value.shape)
+const hasShape = computed(() => kindDetails(props.kind).shape)
 // A table says its columns, row by row; there is always a row to type into.
-const isTable = computed(() => hasShape.value && details.value.shape === 'table')
 watch(
-  isTable,
-  (table) => {
-    if (table && details.value.columns.length === 0) details.value.columns.push({ name: '', type: '', key: '' })
+  () => rowsToType(props.kind, details.value),
+  (rows) => {
+    if (rows !== details.value.columns) details.value.columns = rows
   },
   { immediate: true },
 )
 
 // Code says its language and what it is there, picked from what the language has; both together
 // are its technology ("Go struct"). Any other language: the words are written out.
-const isCode = computed(() => takes.value.language)
 const code = ref(codeOf(details.value.technology))
-const constructs = computed(() => CODE_LANGUAGES.find((language) => language.name === code.value.language)?.constructs ?? [])
 watch(
   () => code.value.language,
   () => {
-    // Another language has other things: take its most usual one, unless it has the same word.
-    if (constructs.value.length > 0 && !constructs.value.includes(code.value.construct)) code.value.construct = constructs.value[0]!
+    code.value = codePicked(code.value)
   },
 )
 watch(
   code,
   (now) => {
-    if (isCode.value) details.value.technology = codeTechnology(now.language, now.construct)
+    if (kindDetails(props.kind).language) details.value.technology = codeTechnology(now.language, now.construct)
   },
   { deep: true, immediate: true },
 )
-
-/** A sticky note is its text alone (J69): no title, no shape to pick. A constraint or a class drawn as one is what it is in UML or SysML. */
-const isNote = computed(() => details.value.shape === 'stickyNote' && details.value.uml.metaclass === '' && details.value.sysml.metaclass === '')
 
 // What it is in UML (J89): any box can be a class, an interface, whatever its kind (a piece of
 // code too, J46). Its compartments are written row by row; there is a row to type into. A UML
@@ -123,8 +114,8 @@ watch(
     if (now) sysmlShown.value = true
   },
 )
-/** What it can be made, with what it was when the form opened. */
-const sysmlGroups = sysmlFormGroups(sysml.value.metaclass)
+/** What it was when the form opened. */
+const sysmlWas = sysml.value.metaclass
 /**
  * Whether a kind was picked, or the box starts as one: then its outline is that kind's. The form of a
  * box that is there leaves its outline alone on opening (`was` is undefined then).
@@ -207,15 +198,24 @@ function setTagValue(stereotype: string, tag: string, value: string) {
   values[stereotype] = { ...values[stereotype], [tag]: value }
 }
 
-// A SysML box says what it is in SysML, "Edit part def", not "Edit box" (J176).
-const title = computed(() => `${props.edit ? 'Edit' : 'New'} ${isNote.value ? 'sticky note' : sysml.value.metaclass ? SYSML_LABEL[sysml.value.metaclass].toLowerCase() : KIND_LABEL[props.kind].toLowerCase()}`)
+const asked = computed<BoxFormAsked>(() => ({
+  kind: props.kind,
+  edit: props.edit,
+  details: details.value,
+  code: code.value,
+  linked: props.linked,
+  umlShown: umlShown.value,
+  sysmlShown: sysmlShown.value,
+  sysmlWas,
+}))
+const menu = computed(() => boxFormMenu(asked.value))
+const title = computed(() => menu.value.title)
+/** The fields it asks, by their ids. */
+const at = computed<Partial<Record<string, FormField>>>(() => Object.fromEntries(menu.value.fields.map((field) => [field.id, field])))
 
-// How it looks waits under "Style", as on a line's form (J127): a Tab from the title goes on to
-// what it does, never into a list that takes the next letters. Open where a look was picked.
-const shapeShown = computed(() => hasShape.value && !isNote.value && !uml.value.metaclass && !sysml.value.metaclass)
-const umlRowShown = computed(() => !isNote.value && umlShown.value)
-const sysmlRowShown = computed(() => !isNote.value && sysmlShown.value)
-const styleOpen = ref(details.value.shape !== '' || uml.value.metaclass !== '')
+// How it looks waits under "Style", as on a line's form (J127). Open where a look was picked.
+const styled = computed(() => menu.value.fields.some((field) => field.under === 'Style'))
+const styleOpen = ref(menu.value.open.includes('Style'))
 const id = useId()
 
 // An OCL constraint (UML 10/15) is a note whose text is its OCL: typed here, and where it does not
@@ -232,16 +232,16 @@ const oclProblem = computed(() => (isConstraint.value && ocl.value ? constraintP
 
 // A box needs a name: without one the form stays open and says so at the field, keeping what
 // was typed (a note and a constraint go by their text).
-const nameMissing = ref(false)
+const nameMissing = ref<string>()
 const titleField = ref<{ $el: HTMLInputElement }>()
 watch(name, (now) => {
-  if (now.trim() !== '') nameMissing.value = false
+  if (now.trim() !== '') nameMissing.value = undefined
 })
 function add() {
   // Nothing of an inherited box is saved: its definition says it (J172).
   if (props.inherited !== undefined) return
-  if (!props.edit && !isNote.value && !isConstraint.value && props.linked === undefined && name.value.trim() === '') {
-    nameMissing.value = true
+  nameMissing.value = nameProblem(asked.value, name.value)
+  if (nameMissing.value !== undefined) {
     titleField.value?.$el.focus()
     return
   }
@@ -271,8 +271,8 @@ function add() {
     <fieldset :disabled="inherited !== undefined" class="-m-1.5 flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain border-0 p-1.5">
       <!-- "Title", not "Name": iOS Safari offers a contact for any field called "Name", whatever its
            autocomplete says, and the name of a box is no person's. Each field says its name over it (J127). -->
-      <div v-if="!isNote" class="flex flex-col gap-1">
-        <label :for="`${id}-title`" class="field-label">Title</label>
+      <div v-if="at['name']" class="flex flex-col gap-1">
+        <label :for="`${id}-title`" class="field-label">{{ at['name'].label }}</label>
         <Input
           :id="`${id}-title`"
           ref="titleField"
@@ -280,23 +280,20 @@ function add() {
           v-focus.select
           autocomplete="off"
           class="h-9"
-          :readonly="linked !== undefined"
+          :readonly="menu.linked?.fixed.includes('name')"
           :aria-invalid="nameMissing ? 'true' : undefined"
           :aria-describedby="nameMissing ? 'title-missing' : undefined"
         />
       </div>
-      <p v-if="nameMissing" id="title-missing" class="text-destructive text-xs">Give it a name.</p>
+      <p v-if="nameMissing" id="title-missing" class="text-destructive text-xs">{{ nameMissing }}</p>
       <!-- What it is in SysML v2, first after its title and in groups (J176): it decides the fields
            under it, and 43 kinds in one list under "Style" were a long way to a part. Only where
            SysML is in use (J140), as UML (J117). -->
-      <div v-if="sysmlRowShown" class="flex items-end gap-2">
+      <div v-if="at['sysml.metaclass']" class="flex items-end gap-2">
         <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <label :for="`${id}-sysml-kind`" class="field-label">SysML kind</label>
-          <select :id="`${id}-sysml-kind`" v-model="sysml.metaclass" title="What it is in SysML v2" class="form-select">
-            <option value="">None</option>
-            <optgroup v-for="group in sysmlGroups" :key="group.label" :label="group.label">
-              <option v-for="one in group.metaclasses" :key="one" :value="one">{{ SYSML_LABEL[one] }}</option>
-            </optgroup>
+          <label :for="`${id}-sysml-kind`" class="field-label">{{ at['sysml.metaclass'].label }}</label>
+          <select :id="`${id}-sysml-kind`" v-model="sysml.metaclass" :title="at['sysml.metaclass'].title" class="form-select">
+            <FormOptions :choices="at['sysml.metaclass'].choices" />
           </select>
         </div>
         <label v-if="sysmlHas('isAbstract')" class="text-muted-foreground flex h-9 shrink-0 items-center gap-1.5 text-sm">
@@ -327,7 +324,7 @@ function add() {
         />
         <p v-if="oclProblem" id="constraint-problem" data-testid="constraint-problem" class="text-destructive text-xs">{{ oclProblem }}</p>
       </template>
-      <p v-if="linked" class="text-muted-foreground text-xs">From {{ linked }}: change its name and description there. "Update from sources" on the Overview brings them here.</p>
+      <p v-if="menu.linked" class="text-muted-foreground text-xs">{{ menu.linked.says }}</p>
       <!-- Any UML element can have stereotypes; only a classifier has compartments. -->
       <template v-if="uml.metaclass">
         <input
@@ -492,53 +489,52 @@ function add() {
         </label>
       </div>
       <!-- Markdown; Enter makes a new line here, so Ctrl or Cmd with Enter saves. -->
-      <p v-if="linked && details.description" data-testid="linked-description" class="text-muted-foreground max-h-32 overflow-y-auto rounded-md border px-2 py-1.5 text-sm whitespace-pre-wrap">{{ details.description }}</p>
-      <div v-else-if="!linked && !isConstraint" class="flex flex-col gap-1">
-        <label :for="`${id}-description`" class="field-label">{{ isNote ? 'Note' : 'Description' }}</label>
+      <p v-if="linked && at['description']" data-testid="linked-description" class="text-muted-foreground max-h-32 overflow-y-auto rounded-md border px-2 py-1.5 text-sm whitespace-pre-wrap">{{ details.description }}</p>
+      <div v-else-if="at['description']" class="flex flex-col gap-1">
+        <label :for="`${id}-description`" class="field-label">{{ at['description'].label }}</label>
         <MarkdownField
           :field-id="`${id}-description`"
           v-model="details.description"
-          :label="isNote ? 'Note' : 'Description'"
-          :autofocus="isNote"
-          :placeholder="isNote ? 'What to remember. Markdown works; Ctrl or Cmd with Enter adds it.' : isCode ? 'Fields, then --- on a line of its own, then methods. Markdown works.' : 'What it does. Markdown works.'"
-          :class="isTable || uml.metaclass || sysml.metaclass ? 'h-20 text-sm' : 'h-32 text-sm'"
+          :label="at['description'].label"
+          :autofocus="!at['name']"
+          :placeholder="at['description'].hint"
+          :class="at['columns'] || uml.metaclass || sysml.metaclass ? 'h-20 text-sm' : 'h-32 text-sm'"
           @save="add()"
           @cancel="emit('cancel')"
         />
       </div>
-      <ColumnsField v-if="isTable" v-model="details.columns" @save="add()" />
-      <div v-if="isCode" class="flex gap-2">
+      <ColumnsField v-if="at['columns']" v-model="details.columns" @save="add()" />
+      <div v-if="at['language'] && at['construct']" class="flex gap-2">
         <div class="flex w-28 shrink-0 flex-col gap-1">
-          <label :for="`${id}-language`" class="field-label">Language</label>
+          <label :for="`${id}-language`" class="field-label">{{ at['language'].label }}</label>
           <select :id="`${id}-language`" v-model="code.language" class="form-select">
-            <option v-for="language in CODE_LANGUAGES" :key="language.name">{{ language.name }}</option>
-            <option>{{ OTHER_LANGUAGE }}</option>
+            <FormOptions :choices="at['language'].choices" />
           </select>
         </div>
         <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <label :for="`${id}-construct`" class="field-label">What it is</label>
-          <select v-if="constructs.length > 0" :id="`${id}-construct`" v-model="code.construct" class="form-select">
-            <option v-for="construct in constructs" :key="construct">{{ construct }}</option>
+          <label :for="`${id}-construct`" class="field-label">{{ at['construct'].label }}</label>
+          <select v-if="at['construct'].choices" :id="`${id}-construct`" v-model="code.construct" class="form-select">
+            <FormOptions :choices="at['construct'].choices" />
           </select>
-          <Input v-else :id="`${id}-construct`" v-model="code.construct" placeholder="e.g. Zig struct" class="h-9" />
+          <Input v-else :id="`${id}-construct`" v-model="code.construct" :placeholder="at['construct'].hint" class="h-9" />
         </div>
       </div>
-      <div v-if="hasTechnology" class="flex gap-1.5">
+      <div v-if="at['technology']" class="flex gap-1.5">
         <div class="flex grow flex-col gap-1">
-          <label :for="`${id}-technology`" class="field-label">Technology</label>
-          <Input :id="`${id}-technology`" v-model="details.technology" placeholder="e.g. Vue 3 or PostgreSQL" class="h-9" />
+          <label :for="`${id}-technology`" class="field-label">{{ at['technology'].label }}</label>
+          <Input :id="`${id}-technology`" v-model="details.technology" :placeholder="at['technology'].hint" class="h-9" />
         </div>
         <!-- C4's instance count of a deployment node: "1..10" is drawn "x1..10" (J84). -->
-        <div v-if="takes.instances" class="flex w-24 flex-col gap-1">
-          <label :for="`${id}-instances`" class="field-label">Instances</label>
-          <Input :id="`${id}-instances`" v-model="details.instances" title="How many instances it runs, e.g. 1..10" placeholder="x1..10" maxlength="20" class="h-9" />
+        <div v-if="at['instances']" class="flex w-24 flex-col gap-1">
+          <label :for="`${id}-instances`" class="field-label">{{ at['instances'].label }}</label>
+          <Input :id="`${id}-instances`" v-model="details.instances" :title="at['instances'].title" :placeholder="at['instances'].hint" :maxlength="at['instances'].max" class="h-9" />
         </div>
       </div>
-      <label v-if="canBeExternal" class="text-muted-foreground flex items-center gap-2 text-sm">
-        <input v-model="details.external" type="checkbox" class="accent-primary size-4" :disabled="linked !== undefined" />
-        External: not ours
+      <label v-if="at['external']" class="text-muted-foreground flex items-center gap-2 text-sm">
+        <input v-model="details.external" type="checkbox" class="accent-primary size-4" :disabled="menu.linked?.fixed.includes('external')" />
+        {{ at['external'].label }}
       </label>
-      <template v-if="shapeShown || umlRowShown">
+      <template v-if="styled">
         <Button
           type="button"
           variant="ghost"
@@ -552,25 +548,13 @@ function add() {
           <ChevronDownIcon data-icon="inline-end" class="transition-transform" :class="{ 'rotate-180': styleOpen }" aria-hidden="true" />
         </Button>
         <div v-if="styleOpen" :id="`${id}-style`" class="flex flex-col gap-2">
-          <select v-if="shapeShown" v-model="details.shape" aria-label="Shape" class="form-select">
-            <option value="">Rectangle</option>
-            <optgroup label="Basic">
-              <option v-for="shape in BASIC_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
-            </optgroup>
-            <optgroup label="Flowchart">
-              <option v-for="shape in BOX_SHAPES.filter((shape) => !BASIC_SHAPES.includes(shape) && !NETWORK_SHAPES.includes(shape))" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
-            </optgroup>
-            <optgroup label="Network">
-              <option v-for="shape in NETWORK_SHAPES" :key="shape" :value="shape">{{ SHAPE_ABOUT[shape].label }}</option>
-            </optgroup>
+          <select v-if="at['shape']" v-model="details.shape" :aria-label="at['shape'].label" class="form-select">
+            <FormOptions :choices="at['shape'].choices" />
           </select>
           <!-- What it is in UML: most boxes are no UML element; only where UML is in use (J117). -->
-          <div v-if="umlRowShown" class="flex items-center gap-2">
-            <select v-model="uml.metaclass" aria-label="UML" title="What it is in UML" class="form-select min-w-0 flex-1">
-              <option value="">UML kind: none</option>
-              <optgroup v-for="group in UML_METACLASS_GROUPS" :key="group.library" :label="group.library">
-                <option v-for="one in group.metaclasses" :key="one.metaclass" :value="one.metaclass">{{ one.label }}</option>
-              </optgroup>
+          <div v-if="at['uml.metaclass']" class="flex items-center gap-2">
+            <select v-model="uml.metaclass" :aria-label="at['uml.metaclass'].label" :title="at['uml.metaclass'].title" class="form-select min-w-0 flex-1">
+              <FormOptions :choices="at['uml.metaclass'].choices" />
             </select>
             <select v-if="uml.metaclass === 'Pseudostate'" v-model="uml.kind" aria-label="Pseudostate kind" class="form-select min-w-0 flex-1">
               <option v-for="kind in PSEUDOSTATE_KINDS" :key="kind" :value="kind">{{ PSEUDOSTATE_LABEL[kind] }}</option>

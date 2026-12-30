@@ -6218,18 +6218,22 @@ Test: `apps/web/e2e/j176-a-sysml-form-speaks-sysml.spec.ts`
 2. Add a part "tank" and draw a line from it to "engine"; open "Style" in the line's form and pick
    "Connection".
 3. Import a package of part defs and open it; zoom out once.
+4. Make a part an action, a requirement and a start in turn; each time type into every field the form
+   offers, save and open the form again.
 
 Expected: the form is titled with what it is in SysML ("Edit part"), not "Edit box". Its "SysML
 kind" comes first after the title, in groups (Structure, Interconnection, Requirements, Cases and
 occurrences, Behaviour), not 43 kinds in one list under "Style", which a SysML box no longer has.
 Each SysML field says its name over it ("Type", "Multiplicity", "Direction", "Short name", "Doc"),
-not in a placeholder that typing takes away, and the direction reads whole ("None"). The line's
-form asks for a name, as SysML names a connection, and no technology: C4's "What for?" and "How?"
-are not asked. Its "SysML kind" and the chains of its ends say their names over them and read
-whole. Delete stands in a row of no field, at the far end of the row of "Style". Zoomed out, a
-keyword («part def») stays 10 px of the screen or more, as a port's name does. A box with parts is
-marked with a square in a square, in the key too (layers are "Model views"); the magnifier is
-"Open" alone, 24 px of the screen or more. No console errors.
+not in a placeholder that typing takes away, and the direction reads whole ("None"). A kind is
+asked only for what it keeps, so all that was typed is there when the form opens again: an action
+and a requirement have no direction of their own, a start has its name alone. The line's form
+asks for a name, as SysML names a connection, and no technology: C4's "What for?" and "How?" are
+not asked. Its "SysML kind" and the chains of its ends say their names over them and read whole.
+Delete stands in a row of no field, at the far end of the row of "Style". Zoomed out, a keyword
+(«part def») stays 10 px of the screen or more, as a port's name does. A box with parts is marked
+with a square in a square, in the key too (layers are "Model views"); the magnifier is "Open"
+alone, 24 px of the screen or more. No console errors.
 
 ## J177 Words that say what they do
 

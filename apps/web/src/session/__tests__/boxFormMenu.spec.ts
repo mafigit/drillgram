@@ -142,12 +142,13 @@ describe('what the form of a box asks', () => {
     expect(sysml('RequirementDefinition')).toEqual(['metaclass', 'isAbstract', 'attributes', 'subject', 'require', 'assume', 'stakeholders', 'concerns', 'frames', 'shortName', 'doc'])
     expect(sysml('ConstraintDefinition')).toEqual(['metaclass', 'isAbstract', 'attributes', 'expression', 'shortName', 'doc'])
     expect(sysml('UseCaseDefinition')).toEqual(['metaclass', 'isAbstract', 'attributes', 'subject', 'concerns', 'frames', 'objective', 'shortName', 'doc'])
-    expect(sysml('PerformActionUsage')).toEqual(['metaclass', 'type', 'multiplicity', 'direction', 'parameters', 'performs', 'shortName', 'doc'])
+    expect(sysml('PerformActionUsage')).toEqual(['metaclass', 'type', 'multiplicity', 'parameters', 'performs', 'shortName', 'doc'])
+    expect(sysml('StartNode')).toEqual(['metaclass'])
     expect(sysml('ItemUsage')).toContain('isParameter')
     expect(sysml('Package')).toEqual(['metaclass', 'shortName', 'doc'])
-    // Whatever part a kind has is asked for, but what an import or the model alone gives it.
+    // Whatever part a kind has is asked for, but what an import or the model alone gives it; and no other: it would be gone when saved.
     for (const [kind, parts] of Object.entries(SYSML_ELEMENT_PARTS)) {
-      expect(sysml(kind as SysmlMetaclass), kind).toEqual(expect.arrayContaining(parts.filter((part) => !['origin', 'unmapped', 'inherited', 'isConjugated', 'flows'].includes(part))))
+      expect(sysml(kind as SysmlMetaclass).sort(), kind).toEqual(['metaclass', ...parts.filter((part) => !['origin', 'unmapped', 'inherited', 'isConjugated', 'flows'].includes(part))].sort())
     }
     const part = (kind: SysmlMetaclass, id: string) => field(asked('box', { sysml: kind }, { sysmlShown: true }), `sysml.${id}`)
     expect(part('PartUsage', 'attributes')).toEqual({ id: 'sysml.attributes', as: 'rows', label: 'attributes', row: 'Attribute', hint: 'mass : Real' })

@@ -80,6 +80,37 @@ test('J176 The form of a SysML box says what it is first, names each field over 
   expect(consoleErrors).toEqual([])
 })
 
+// What was typed into a field for a part the kind does not have was gone with "Save", and nothing said so.
+test('J176 The form of a SysML box offers only what its kind keeps: all typed into it is there when it opens again', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addSysml('Part', 'engine')
+  const form = page.getByRole('form', { name: /^Edit / })
+  const typed = form.getByRole('group', { name: 'SysML', exact: true })
+  const offered: Record<string, string[]> = {}
+  for (const [kind, label] of [['PartUsage', 'Edit part'], ['ActionUsage', 'Edit action'], ['RequirementUsage', 'Edit requirement'], ['StartNode', 'Edit start']] as const) {
+    await editor.openEditForm('engine')
+    await form.getByRole('combobox', { name: 'SysML kind' }).selectOption(kind)
+    await expect(page.getByRole('form', { name: label })).toBeVisible()
+    const fields = typed.locator('input:not([type="checkbox"]), textarea, select')
+    offered[kind] = await fields.evaluateAll((all) => all.map((field) => field.getAttribute('aria-label')!))
+    for (const field of await fields.all()) {
+      if (await field.evaluate((element) => element instanceof HTMLSelectElement)) await field.selectOption('in')
+      else await field.fill('abc')
+    }
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(form).toHaveCount(0)
+    await editor.openEditForm('engine')
+    for (const name of offered[kind]) await expect(typed.getByLabel(name, { exact: true }), `${kind}: ${name}`).toHaveValue(name === 'Direction' ? 'in' : 'abc')
+    await form.getByRole('button', { name: 'Cancel' }).click()
+  }
+  expect(offered['PartUsage']).toEqual(['Type', 'Multiplicity', 'Direction', 'Attribute', 'Port', 'Short name', 'Doc'])
+  // An action's parameters have a direction each, it has none of its own; a start is a dot, which says its name alone.
+  expect(offered['ActionUsage']).toEqual(['Type', 'Multiplicity', 'Parameter', 'Short name', 'Doc'])
+  expect(offered['RequirementUsage']).not.toContain('Direction')
+  expect(offered['StartNode']).toEqual([])
+  expect(consoleErrors).toEqual([])
+})
+
 test('J176 A SysML keyword reads on the screen, and the mark of a box with parts is no magnifier', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await editor.importSysml(ROBOT)

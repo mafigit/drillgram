@@ -368,6 +368,9 @@ Project started 2026-11-03.
   `classDiagram`, which the import reads back (the view it lands on takes the notation). The
   form has a row per feature as UML writes it (`+place(items: Item [*]): Order`); the card is a
   classifier box with its keywords, its name (slanted when abstract) and a compartment each. A
+  form saved with nothing typed changes nothing: what it has no field for (a package's visibility,
+  the flows of a SysML connection of three ends) and the box's outline stay until another kind is
+  picked. A
   connection's form has "UML relationship" (association, aggregation, composition,
   generalization, realization, dependency) and, for an association, a multiplicity and a role at
   each end (the form's UML fields only where UML is in use, J117, below); the line is drawn with UML's ends (`canvas/umlEnds.ts`), and the key lists them. An
